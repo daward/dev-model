@@ -1,12 +1,11 @@
 name: Build and deploy playground
 on:
   push:
-    branches: [main]
+    branches: [experiment/split-confidence]
   workflow_dispatch:
 permissions:
   contents: read
-  id-token: write
-concurrency:
+  concurrency:
   group: dev-model-deploy
   cancel-in-progress: false
 jobs:
@@ -24,9 +23,11 @@ jobs:
       - name: Build
         run: npm run build
       - name: Configure AWS credentials
+        if: false
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::455033075271:role/GithubDeployer
           aws-region: us-east-1
       - name: Deploy to dedicated bucket
+        if: false
         run: aws s3 sync dist s3://dev-model-dward

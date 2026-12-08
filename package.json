@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc && node scripts/build.mjs",
-    "test": "tsc && node --test tests/model.test.mjs"
+    "test": "tsc && node --test tests/model.test.mjs && node experiments/split-study.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"
