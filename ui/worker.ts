@@ -1,11 +1,10 @@
-import { config, simulate, type Config, type Event } from '../model.js';
-export type Scenario = { name: string; overrides: Partial<Config> };
-export type Job = { scenarios: Scenario[]; size: number; people: number; runs: number; seed: number; checkpoint: number; branches: number };
+import { simulate, type Event } from '../model.js';
+import { scenarioConfig, type Job } from './configuration.js';
 export type Run = { scenario: number; seed: number; complete: boolean; effort?: number; days?: number; rework?: number; qa?: number; open?: number; questions?: number; reviews?: number; build?: number; detection?: number; resolution?: number; other?: number; error?: number; width?: number; coverage?: number; branchCompletion?: number; events?: Event[]; reason?: string };
 self.onmessage = (message: MessageEvent<Job>) => {
  const j=message.data;
  for(let s=0;s<j.scenarios.length;s++){
-   const p=config({...j.scenarios[s].overrides,T0:j.size,R:j.people});
+   const p=scenarioConfig(j,j.scenarios[s]);
    let traced=false;
    for(let i=0;i<j.runs;i++){
      const seed=j.seed+i; let row:Run={scenario:s,seed,complete:false};

@@ -15,7 +15,7 @@ python -m http.server 8080 --directory dist
 
 Open http://localhost:8080. Python is only an optional static file server in this example, not a model dependency. Any static server works.
 
-The UI exposes economic controls, scenario comparison, forecast error, interval coverage, quality audit, confidence trajectories, shareable configurations and per-run CSV export. Means exclude non-completions, which are reported separately. Forecast coverage is not calibrated.
+The shared environment contains release confidence, initial conditions, uncertainty density and distributions, story size, variability, decay and delivery/valuation conventions. Each scenario independently selects its decision strategy and capabilities. The CA capability preset changes only detection and resolution economics. Legacy shared URLs use the first scenario's environment. The UI exposes economic controls, scenario comparison, forecast error, interval coverage, quality audit, confidence trajectories, shareable configurations and per-run CSV export. Means exclude non-completions, which are reported separately. Forecast coverage is not calibrated.
 
 ## Model
 
