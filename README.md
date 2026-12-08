@@ -20,7 +20,7 @@ The UI exposes economic controls, scenario comparison, forecast error, interval 
 ## Model
 
 - [v0.14 changes](docs/MODEL-v14.md)
-- [v0.13 base specification](docs/continuous-alignment-model-v13.md)
+- [v0.13 base specification](docs/dev-model-dward-v13.md)
 - [Mathematical core](docs/ca_mathematical_core.md)
 - [Validation](docs/REPORT-v14.md)
 - [v0.13 experimental evidence](docs/ca_report_v13.md)
@@ -29,4 +29,4 @@ TypeScript is the sole canonical implementation. The UI does not change the engi
 
 ## Hosting
 
-Build output in `dist/` is static. The AWS deployment uses GitHub OIDC and the dedicated `continuous-alignment-model` bucket in us-east-1. Direct S3 website hosting is HTTP only.
+Build output in `dist/` is static. The AWS deployment uses GitHub OIDC and the dedicated `dev-model-dward` bucket in us-east-1. Direct S3 website hosting is HTTP only.
