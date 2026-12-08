@@ -78,25 +78,26 @@ const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const axes=(xmax:number,ymax:number,xlabel:string,ylabel:string)=>{let a='';for(let i=0;i<=4;i++){const x=58+i*109,y=242-i*51;a+='<path d="M58 '+y+'H494 M'+x+' 38V242" stroke="#e2e9e3" fill="none"/>'+text(x,258,fmt(xmax*i/4,0),'text-anchor="middle"')+text(50,y+4,fmt(ymax*i/4,0),'text-anchor="end"');}return a+text(276,280,xlabel,'text-anchor="middle"')+text(12,140,ylabel,'transform="rotate(-90 12 140)" text-anchor="middle"')};
 function renderInvestment(){
  if(!lastJob)return;
- const j=lastJob, showScope=$<HTMLInputElement>('investment-scope').checked;
+ const j=lastJob, byTime=$<HTMLSelectElement>('investment-axis').value==='time', horizontal=(effort:number)=>byTime?effort/j.people:effort, showScope=$<HTMLInputElement>('investment-scope').checked;
  const series=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],run:rows.find(r=>r.scenario===i&&r.seed===j.seed&&r.comparison?.length)})).filter(s=>s.run);
  if(!series.length){$('investment').textContent='No matched-seed observations available.';return;}
  let xmax=1,ymax=1;
- for(const s of series)for(const e of s.run!.comparison!){xmax=Math.max(xmax,e.E);ymax=Math.max(ymax,e.I,showScope?e.T:0);}
+ for(const s of series)for(const e of s.run!.comparison!){xmax=Math.max(xmax,horizontal(e.E));ymax=Math.max(ymax,e.I,showScope?e.T:0);}
  const x=(v:number)=>58+v/xmax*436,y=(v:number)=>242-v/ymax*204;
- let a=axes(xmax,ymax,'Accumulated expenditure','Useful investment (units)');
+ let a=axes(xmax,ymax,byTime?'Elapsed time (days)':'Accumulated expenditure','Useful investment (units)');
  for(const s of series){
   const r=s.run!,events=r.comparison!;
   for(const key of (showScope?['T','I']:['I']) as ('T'|'I')[]){
-   const path=events.map((e,i)=>(i?'L':'M')+x(e.E).toFixed(2)+' '+y(e[key]).toFixed(2)).join(' ');
+   const path=events.map((e,i)=>(i?'L':'M')+x(horizontal(e.E)).toFixed(2)+' '+y(e[key]).toFixed(2)).join(' ');
    a+='<path d="'+path+'" stroke="'+s.color+'" stroke-width="'+(key==='I'?2:1.4)+'" '+(key==='T'?'stroke-dasharray="5 4" opacity=".65"':'')+' fill="none"><title>'+escape(s.name)+' — '+(key==='I'?'investment':'scope')+'</title></path>';
   }
-  const end=events[events.length-1];a+='<circle cx="'+x(end.E)+'" cy="'+y(end.I)+'" r="4" stroke="'+s.color+'" stroke-width="2" fill="'+(r.complete?s.color:'white')+'"><title>'+escape(s.name)+': '+fmt(end.I)+' investment at '+fmt(end.E)+' expenditure; '+(r.complete?'delivered':escape(r.reason??'incomplete'))+'</title></circle>';
+  const end=events[events.length-1];a+='<circle cx="'+x(horizontal(end.E))+'" cy="'+y(end.I)+'" r="4" stroke="'+s.color+'" stroke-width="2" fill="'+(r.complete?s.color:'white')+'"><title>'+escape(s.name)+': '+fmt(end.I)+' investment at '+fmt(horizontal(end.E))+(byTime?' days; ':' expenditure; ')+(r.complete?'delivered':escape(r.reason??'incomplete'))+'</title></circle>';
  }
  $('investment').innerHTML=svg(a)+'<div class="legend">'+series.map(s=>'<span><i style="background:'+s.color+'"></i>'+escape(s.name)+(s.run!.complete?'':' (incomplete)')+'</span>').join('')+'</div>';
  $('investment-seed').textContent='Seed '+j.seed+' · Solid: useful investment'+(showScope?' · Dashed: understood scope':'')+' · Filled endpoint: delivered · Hollow endpoint: incomplete';
 }
 $('investment-scope').onchange=renderInvestment;
+$('investment-axis').onchange=renderInvestment;
 function renderResults(){
  if(!lastJob)return;const j=lastJob,sets=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],all:rows.filter(r=>r.scenario===i),ok:rows.filter(r=>r.scenario===i&&r.complete)}));
  $('results').hidden=false;renderInvestment();const host=$('summary');host.replaceChildren();
