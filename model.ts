@@ -294,6 +294,7 @@ export interface Result {
 }
 export interface Options {
     trace?: boolean;
+    onEvent?: (event: Event) => void;
     snapshot?: Snapshot;
     budget?: number;
     checkpoints?: number[];
@@ -319,8 +320,11 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const events: Event[] = [], areas = [0, 0], gaps = [0, 0], counts = [0, 0], forecasts: Forecast[] = [], cp = o.checkpoints ?? [];
     let ci = 0;
     const branches = o.branches ?? 0;
-    const log = (action: string, kw: Record<string, number> = {}) => { if (o.trace)
-        events.push({ action, E, I, T, CI: Math.exp(-H[0]), CF: Math.exp(-H[1]), ...kw }); };
+    const log = (action: string, kw: Record<string, number> = {}) => { if (o.trace || o.onEvent) {
+        const event = { action, E, I, T, CI: Math.exp(-H[0]), CF: Math.exp(-H[1]), ...kw };
+        if (o.trace) events.push(event);
+        o.onEvent?.(event);
+    } };
     function spend(x: number, j = -1, built = 0) { if (E + x > budget + 1e-8)
         throw Error('resource limit'); const old = H.slice(); let removed = 0; for (const k of [0, 1]) {
         const [h, v] = flow(H[k], d[k] / p.R, k === j && T > 0 ? p.kD / T : 0, x);

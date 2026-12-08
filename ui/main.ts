@@ -76,9 +76,30 @@ const svg=(inner:string,w=520,h=290)=>'<svg role="img" viewBox="0 0 '+w+' '+h+'"
 const text=(x:number,y:number,t:string,extra='')=>'<text x="'+x+'" y="'+y+'" font-size="11" fill="#586e65" '+extra+'>'+t+'</text>';
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const axes=(xmax:number,ymax:number,xlabel:string,ylabel:string)=>{let a='';for(let i=0;i<=4;i++){const x=58+i*109,y=242-i*51;a+='<path d="M58 '+y+'H494 M'+x+' 38V242" stroke="#e2e9e3" fill="none"/>'+text(x,258,fmt(xmax*i/4,0),'text-anchor="middle"')+text(50,y+4,fmt(ymax*i/4,0),'text-anchor="end"');}return a+text(276,280,xlabel,'text-anchor="middle"')+text(12,140,ylabel,'transform="rotate(-90 12 140)" text-anchor="middle"')};
+function renderInvestment(){
+ if(!lastJob)return;
+ const j=lastJob, showScope=$<HTMLInputElement>('investment-scope').checked;
+ const series=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],run:rows.find(r=>r.scenario===i&&r.seed===j.seed&&r.comparison?.length)})).filter(s=>s.run);
+ if(!series.length){$('investment').textContent='No matched-seed observations available.';return;}
+ let xmax=1,ymax=1;
+ for(const s of series)for(const e of s.run!.comparison!){xmax=Math.max(xmax,e.E);ymax=Math.max(ymax,e.I,showScope?e.T:0);}
+ const x=(v:number)=>58+v/xmax*436,y=(v:number)=>242-v/ymax*204;
+ let a=axes(xmax,ymax,'Accumulated expenditure','Useful investment (units)');
+ for(const s of series){
+  const r=s.run!,events=r.comparison!;
+  for(const key of (showScope?['T','I']:['I']) as ('T'|'I')[]){
+   const path=events.map((e,i)=>(i?'L':'M')+x(e.E).toFixed(2)+' '+y(e[key]).toFixed(2)).join(' ');
+   a+='<path d="'+path+'" stroke="'+s.color+'" stroke-width="'+(key==='I'?2:1.4)+'" '+(key==='T'?'stroke-dasharray="5 4" opacity=".65"':'')+' fill="none"><title>'+escape(s.name)+' — '+(key==='I'?'investment':'scope')+'</title></path>';
+  }
+  const end=events[events.length-1];a+='<circle cx="'+x(end.E)+'" cy="'+y(end.I)+'" r="4" stroke="'+s.color+'" stroke-width="2" fill="'+(r.complete?s.color:'white')+'"><title>'+escape(s.name)+': '+fmt(end.I)+' investment at '+fmt(end.E)+' expenditure; '+(r.complete?'delivered':escape(r.reason??'incomplete'))+'</title></circle>';
+ }
+ $('investment').innerHTML=svg(a)+'<div class="legend">'+series.map(s=>'<span><i style="background:'+s.color+'"></i>'+escape(s.name)+(s.run!.complete?'':' (incomplete)')+'</span>').join('')+'</div>';
+ $('investment-seed').textContent='Seed '+j.seed+' · Solid: useful investment'+(showScope?' · Dashed: understood scope':'')+' · Filled endpoint: delivered · Hollow endpoint: incomplete';
+}
+$('investment-scope').onchange=renderInvestment;
 function renderResults(){
  if(!lastJob)return;const j=lastJob,sets=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],all:rows.filter(r=>r.scenario===i),ok:rows.filter(r=>r.scenario===i&&r.complete)}));
- $('results').hidden=false;const host=$('summary');host.replaceChildren();
+ $('results').hidden=false;renderInvestment();const host=$('summary');host.replaceChildren();
  sets.forEach(s=>{const c=el('div','summarycard');c.style.setProperty('--accent',s.color);c.append(el('small','',s.name),el('strong','',fmt(mean(s.ok,'effort'))),el('small','','Mean expenditure · '+s.ok.length+'/'+s.all.length+' complete'));const reasons=new Map<string,number>();for(const r of s.all.filter(r=>!r.complete)){const reason=r.reason??'Unknown failure';reasons.set(reason,(reasons.get(reason)??0)+1)}for(const [reason,count] of reasons)c.append(el('div','failure-detail',count+' × '+reason));host.append(c)});
  const pts=sets.map(s=>({x:mean(s.ok,'effort'),y:mean(s.ok,'error'),s})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
  if(pts.length){const xmax=Math.max(1,...pts.map(p=>p.x))*1.15,ymax=Math.max(1,...pts.map(p=>p.y))*1.2;let a=axes(xmax,ymax,'Mean total expenditure','Mean absolute forecast error');pts.forEach((p,i)=>{const x=58+p.x/xmax*436,y=242-p.y/ymax*204;a+='<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+p.s.color+'"><title>'+escape(p.s.name)+': '+fmt(p.x)+', '+fmt(p.y)+'</title></circle>'+text(x+10,y-9-i%2*8,escape(p.s.name));});$('scatter').innerHTML=svg(a)}else $('scatter').innerHTML='<div class="empty">No finite forecasts available. Enable continuations or lower the checkpoint.</div>';
