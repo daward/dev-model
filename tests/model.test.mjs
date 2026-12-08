@@ -21,3 +21,6 @@ test('forecast sample observer does not change results',()=>{const p=config({T0:
 import { forecastSchedule, forecastEvolution } from '../dist/ui/forecast-charts.js';
 test('evolving forecasts use actual observation times and retain non-delivery',()=>{const points=forecastEvolution([{day:0,samples:[20,40,Infinity]},{day:10,samples:[20,25,30]}],25,23);assert.deepEqual(points.map(p=>p.day),[0,10,23]);assert.deepEqual(points.map(p=>p.probability),[1/3,2/3,1]);assert.equal(points[0].hi,Infinity);assert.equal(points[2].mean,23);});
 test('forecast schedule starts at zero and bounds long-project sampling',()=>{assert.deepEqual(forecastSchedule(10,1,3),[0,10,20,30]);assert.ok(forecastSchedule(10,1,1000).length<=121);});
+
+import { sensitivityToPriority, priorityToSensitivity } from '../dist/ui/configuration.js';
+test('priority display preserves underlying strategy sensitivities',()=>{for(const theta of [.01,.1,.25,1,4,100])assert.ok(Math.abs(priorityToSensitivity(sensitivityToPriority(theta))-theta)<1e-12);assert.equal(sensitivityToPriority(.1),10);assert.equal(sensitivityToPriority(.25),4);});

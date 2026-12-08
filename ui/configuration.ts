@@ -17,3 +17,7 @@ export function newScenario(name:string,strategy='Balanced',capability='Traditio
 export const defaultScenarios=()=>[newScenario('Waterfall','Waterfall'),newScenario('Agile','Agile'),newScenario('Agile + CA','Agile','CA')];
 export function scenarioConfig(j:Job,s:Scenario):Config{return config({...pick({...defaults,...s.strategy},strategyKeys),...pick({...defaults,...s.capabilities},capabilityKeys),...pick({...defaults,...j.environment},environmentKeys),T0:j.size,R:j.people})}
 export function migrateScenario(s:{name:string;strategy?:Partial<Strategy>;capabilities?:Partial<Capabilities>;overrides?:Partial<Config>}):Scenario{return {name:s.name,strategy:pick({...defaults,...s.overrides,...s.strategy},strategyKeys),capabilities:pick({...defaults,...s.overrides,...s.capabilities},capabilityKeys)}}
+
+/** Display priority as the reciprocal of the engine's cost multiplier. */
+export const sensitivityToPriority=(theta:number)=>1/theta;
+export const priorityToSensitivity=(priority:number)=>1/priority;

@@ -1,18 +1,23 @@
 import { defaults, type Config } from '../model.js';
 import type { Run } from './worker.js';
 import { completionCDF,summarizeFinish,forecastEvolution } from './forecast-charts.js';
-import { defaultEnvironment, defaultScenarios, newScenario, strategies, capabilityPresets, defaultStrategy, defaultCapabilities, migrateScenario, environmentKeys, type Job, type Scenario, type Environment } from './configuration.js';
+import { sensitivityToPriority, priorityToSensitivity, defaultEnvironment, defaultScenarios, newScenario, strategies, capabilityPresets, defaultStrategy, defaultCapabilities, migrateScenario, environmentKeys, type Job, type Scenario, type Environment } from './configuration.js';
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const colors=['#a66c2b','#647a96','#167b69','#a25b7b','#82703e','#406c85'];
 let environment=defaultEnvironment(),scenarios=defaultScenarios(), rows:Run[]=[], worker:Worker|null=null, lastJob:Job|null=null;
 type NumericField=[keyof Config,string,number,number];
 const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['story_size','Story size',.1,1000],['build_variability','Building variability',0,.99],['density','Question density',0,1],['decay_external_I','Existing external decay',0,1],['decay_internal_I','Existing per-person decay',0,1],['decay_external_F','Future external decay',0,1],['decay_internal_F','Future per-person decay',0,1],['I0','Initial useful investment',0,1000]];
-const strategyFields:NumericField[]=[['thetaI','Existing sensitivity',.01,100],['thetaF','Future sensitivity',.01,100],['thetaR','Resolution sensitivity',.01,100]];
+const strategyFields:NumericField[]=[['thetaI','Existing confidence priority',.01,100],['thetaF','Future confidence priority',.01,100],['thetaR','Uncertainty resolution priority',.01,100]];
 const capabilityFields:NumericField[]=[['fD','Detection fixed cost',0,100],['kD','Detection effectiveness',.01,1000],['fR','Resolution fixed cost',0,100],['kR','Resolution effectiveness',.01,100],['kB','Building effectiveness',.01,100],['betaB','Incidental detection',0,1]];
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
 function numberField(target:object,[key,label,min,max]:NumericField,nullable=false){
  const l=el('label','',label),input=document.createElement('input'),data=target as Record<string,unknown>;
  input.type='number';input.min=String(min);input.max=String(max);input.step='any';input.required=!nullable;input.value=data[key]===null?'':String(data[key]);if(nullable)input.placeholder='Derived from density';input.oninput=()=>data[key]=nullable&&input.value===''?null:input.valueAsNumber;l.append(input);return l;
+}
+function priorityField(target:object,[key,label,min,max]:NumericField){
+ const l=el('label','',label),input=document.createElement('input'),data=target as Record<string,unknown>;
+ input.type='number';input.min=String(min);input.max=String(max);input.step='any';input.required=true;input.value=String(sensitivityToPriority(Number(data[key])));input.title='Higher priority means a greater willingness to spend effort on this activity.';
+ input.oninput=()=>data[key]=priorityToSensitivity(input.valueAsNumber);l.append(input);return l;
 }
 function selectField(target:object,key:keyof Config,label:string,values:string[]){
  const l=el('label','',label),sel=document.createElement('select'),data=target as Record<string,unknown>;values.forEach(v=>{const opt=document.createElement('option');opt.value=v;opt.textContent=v.replaceAll('_',' ');sel.append(opt)});sel.value=String(data[key]);sel.onchange=()=>data[key]=sel.value;l.append(sel);return l;
@@ -32,7 +37,7 @@ function renderScenarios(){
   const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>s.name=name.value;
   const remove=el('button','remove','×');remove.setAttribute('aria-label','Remove scenario');remove.onclick=()=>{if(scenarios.length>1){scenarios.splice(i,1);renderScenarios()}};head.append(name,remove);card.append(head);
   card.append(el('h4','group-title','Strategy'),presetSelect('Strategy preset',Object.keys(strategies),p=>{s.strategy={...defaultStrategy(),...strategies[p]};renderScenarios()}));
-  const st=el('div','fields group-fields');st.append(...strategyFields.map(f=>numberField(s.strategy,f)),selectField(s.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));card.append(st);
+  const st=el('div','fields group-fields');st.append(...strategyFields.map(f=>priorityField(s.strategy,f)),selectField(s.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));card.append(st,el('p','hint','Higher priority means greater willingness to spend effort.'));
   card.append(el('h4','group-title','Capabilities'),presetSelect('Capability preset',Object.keys(capabilityPresets),p=>{s.capabilities={...defaultCapabilities(),...capabilityPresets[p]};renderScenarios()}));
   const cap=el('div','fields group-fields');cap.append(...capabilityFields.map(f=>numberField(s.capabilities,f)));card.append(cap);host.append(card);
  });
@@ -170,10 +175,10 @@ function renderEvolution(){
  }
  for(const s of available){
   const pts=s.points;
-  // Draw only contiguous intervals with finite endpoints; unbounded ranges are marked.
+  // Draw only contiguous intervals with finite endpoints; omit unbounded ranges.
   let group:typeof pts=[];
   const flush=()=>{if(group.length>1){const polygon=[...group.map(p=>x(p.day)+','+y(p.hi)),...group.slice().reverse().map(p=>x(p.day)+','+y(p.lo))].join(' ');a+='<polygon points="'+polygon+'" fill="'+s.color+'" opacity=".13"/>';}group=[];};
-  for(const p of pts){if(Number.isFinite(p.lo)&&Number.isFinite(p.hi))group.push(p);else{flush();a+='<path d="M'+(x(p.day)-3)+' 44L'+x(p.day)+' 38L'+(x(p.day)+3)+' 44" stroke="'+s.color+'" fill="none"><title>Upper delivery percentile not reached</title></path>';}}flush();
+  for(const p of pts){if(Number.isFinite(p.lo)&&Number.isFinite(p.hi))group.push(p);else flush();}flush();
   a+='<path d="'+path(pts.map(p=>({day:p.day,v:p.mean})),y)+'" stroke="'+s.color+'" stroke-width="2.3" fill="none"/>';
   b+='<path d="'+path(pts.map(p=>({day:p.day,v:p.probability})),yp)+'" stroke="'+s.color+'" stroke-width="2.3" fill="none"/>';
   for(const p of pts){
