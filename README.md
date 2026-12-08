@@ -1,5 +1,32 @@
 # Continuous Alignment development model
 
-A stochastic what-if model of the economics of software development and knowledge acquisition. The model explores how the costs and effectiveness of building, detection and resolution influence expenditure, predictability and delivered quality. It is an uncalibrated mechanism demonstrator, not an empirical prediction of organizational savings.
+A stochastic what-if model of software development and knowledge acquisition. The model is a mechanism demonstrator, not an empirically calibrated prediction of organizational savings.
 
-The current model version is v0.14. TypeScript is intended to be the primary implementation, with Python retained as a reference for regression and reproducibility.
+## Playground
+
+The browser UI compares Waterfall-like, Agile-like and CA economics using matched seeds. It runs the canonical v0.14 TypeScript engine in a Web Worker, with no server, database or simulation infrastructure.
+
+```sh
+npm install
+npm test
+npm run build
+python -m http.server 8080 --directory dist
+```
+
+Open http://localhost:8080. Python is only an optional static file server in this example, not a model dependency. Any static server works.
+
+The UI exposes economic controls, scenario comparison, forecast error, interval coverage, quality audit, confidence trajectories, shareable configurations and per-run CSV export. Means exclude non-completions, which are reported separately. Forecast coverage is not calibrated.
+
+## Model
+
+- [v0.14 changes](docs/MODEL-v14.md)
+- [v0.13 base specification](docs/continuous-alignment-model-v13.md)
+- [Mathematical core](docs/ca_mathematical_core.md)
+- [Validation](docs/REPORT-v14.md)
+- [v0.13 experimental evidence](docs/ca_report_v13.md)
+
+TypeScript is the sole canonical implementation. The UI does not change the engine.
+
+## Hosting
+
+Build output in `dist/` is static. The AWS deployment uses GitHub OIDC and the dedicated `continuous-alignment-model` bucket in us-east-1. Direct S3 website hosting is HTTP only.
