@@ -1,5 +1,6 @@
 import { defaults, type Config } from '../model.js';
 import type { Run } from './worker.js';
+import { completionCDF,summarizeFinish } from './forecast-charts.js';
 import { defaultEnvironment, defaultScenarios, newScenario, strategies, capabilityPresets, defaultStrategy, defaultCapabilities, migrateScenario, environmentKeys, type Job, type Scenario, type Environment } from './configuration.js';
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const colors=['#a66c2b','#647a96','#167b69','#a25b7b','#82703e','#406c85'];
@@ -52,8 +53,8 @@ const num=(id:string)=>$(id) instanceof HTMLInputElement?$<HTMLInputElement>(id)
 function readJob():Job{
  for(const x of Array.from(document.querySelectorAll<HTMLInputElement>('input[type=number]'))){if(!x.checkValidity()||(x.value!==''&&!Number.isFinite(x.valueAsNumber))||(x.value===''&&x.required))throw Error('Check numeric inputs and their ranges.');}
  readDistributions();
- const j={environment:structuredClone(environment),scenarios:structuredClone(scenarios),size:num('size'),people:num('people'),runs:num('runs'),seed:num('seed'),checkpoint:num('checkpoint'),branches:num('branches')};
- if(![j.size,j.people,j.runs,j.seed,j.checkpoint,j.branches].every(Number.isFinite)||environment.I0>j.size)throw Error('Check experiment inputs; initial investment cannot exceed project size.');
+ const j={environment:structuredClone(environment),scenarios:structuredClone(scenarios),size:num('size'),people:num('people'),runs:num('runs'),seed:num('seed'),checkpoint:num('checkpoint'),branches:num('branches'),deadline:num('deadline')};
+ if(![j.size,j.people,j.runs,j.seed,j.checkpoint,j.branches,j.deadline].every(Number.isFinite)||environment.I0>j.size)throw Error('Check experiment inputs; initial investment cannot exceed project size.');
  if(![j.people,j.runs,j.seed,j.branches].every(Number.isInteger))throw Error('People, replications, seed and continuations must be integers.');
  if(j.branches*j.runs*j.scenarios.length>15000)throw Error('Use at most 15,000 forecast continuations per experiment.');
  return j;
@@ -98,9 +99,58 @@ function renderInvestment(){
 }
 $('investment-scope').onchange=renderInvestment;
 $('investment-axis').onchange=renderInvestment;
+function renderFinishCharts(){
+ if(!lastJob)return;
+ const j=lastJob,conditional=$<HTMLSelectElement>('finish-basis').value==='checkpoint';
+ const deadline=j.deadline??30;
+ const sets=j.scenarios.map((s,i)=>{
+  const runs=rows.filter(r=>r.scenario===i);
+  // Use the same first seed across strategies for conditional forecasts.
+  const first=runs.find(r=>r.seed===j.seed);
+  const samples=conditional?(first?.forecastSamples??[]):runs.map(r=>r.complete?r.days??Infinity:Infinity);
+  return {name:s.name,color:colors[i%colors.length],samples,at:first?.forecastAt,summary:summarizeFinish(samples,deadline)};
+ });
+ const available=sets.filter(s=>s.samples.length);
+ const legend='<div class="legend">'+sets.map(s=>'<span><i style="background:'+s.color+'"></i>'+escape(s.name)+'</span>').join('')+'</div>';
+ if(!available.length){$('completion-probability').textContent='No samples available. Enable forecast continuations and reach the checkpoint, or choose project start.';$('finish-uncertainty').textContent='No finish-time distribution available.';return}
+ let xmax=Math.max(1,deadline);
+ for(const s of available)for(const d of s.samples)if(Number.isFinite(d))xmax=Math.max(xmax,d);
+ xmax*=1.06;
+ const x=(v:number)=>58+Math.max(0,Math.min(v,xmax))/xmax*436,y=(v:number)=>242-v*204;
+ let a=axes(xmax,100,'Elapsed time (days)','Probability of delivery (%)');
+ const dx=x(deadline);
+ a+='<path d="M'+dx+' 38V242" stroke="#b45309" stroke-dasharray="5 4"/>'+text(dx,30,'Deadline: '+fmt(deadline,0),'text-anchor="middle"');
+ for(const s of available){
+  const p=completionCDF(s.samples);p.push({day:xmax,probability:s.summary.completed/s.summary.n});
+  const path=p.map((v,i)=>(i?'L':'M')+x(v.day).toFixed(2)+' '+y(v.probability).toFixed(2)).join(' ');
+  a+='<path d="'+path+'" stroke="'+s.color+'" stroke-width="2.5" fill="none"><title>'+escape(s.name)+': '+fmt(s.summary.probability*100,1)+'% by deadline; '+s.summary.completed+'/'+s.summary.n+' delivered</title></path>';
+  a+='<circle cx="'+dx+'" cy="'+y(s.summary.probability)+'" r="4" fill="'+s.color+'"/>';
+ }
+ $('completion-probability').innerHTML=svg(a)+legend;
+ const height=78+sets.length*62;
+ let f='';
+ for(let i=0;i<=4;i++){const day=xmax*i/4,px=x(day);f+='<path d="M'+px+' 25V'+(height-30)+'" stroke="#e2e9e3"/>'+text(px,height-12,fmt(day,0),'text-anchor="middle"');}
+ f+='<path d="M'+dx+' 25V'+(height-30)+'" stroke="#b45309" stroke-dasharray="5 4"/>'+text(dx,16,'Deadline','text-anchor="middle"');
+ sets.forEach((s,i)=>{
+  const yy=45+i*62,q=s.summary;
+  f+=text(58,yy-10,escape(s.name));
+  if(!q.n){f+=text(58,yy+14,'No forecast samples');return}
+  if(Number.isFinite(q.lo)){
+   const lo=x(q.lo),hi=x(q.hi);f+='<path d="M'+lo+' '+(yy+9)+'H'+hi+'" stroke="'+s.color+'" stroke-width="5" stroke-linecap="round"/>';
+   f+='<path d="M'+lo+' '+(yy+2)+'V'+(yy+16)+'" stroke="'+s.color+'" stroke-width="2"/>';
+   if(Number.isFinite(q.hi))f+='<path d="M'+hi+' '+(yy+2)+'V'+(yy+16)+'" stroke="'+s.color+'" stroke-width="2"/>';
+   else f+='<path d="M'+(hi-7)+' '+(yy+3)+'L'+hi+' '+(yy+9)+'L'+(hi-7)+' '+(yy+15)+'" stroke="'+s.color+'" fill="none"/>';
+  }
+  if(Number.isFinite(q.mean))f+='<circle cx="'+x(q.mean)+'" cy="'+(yy+9)+'" r="5" fill="'+s.color+'" stroke="white" stroke-width="1.5"><title>Mean of delivered samples: '+fmt(q.mean)+' days</title></circle>';
+  f+=text(58,yy+32,'Mean '+fmt(q.mean)+' d · P10–P90 '+(Number.isFinite(q.lo)?fmt(q.lo):'not reached')+' – '+(Number.isFinite(q.hi)?fmt(q.hi):'not reached')+' · '+fmt(q.probability*100,0)+'% by deadline · '+q.completed+'/'+q.n+' delivered');
+ });
+ $('finish-uncertainty').innerHTML=svg(f,520,height);
+ $('finish-note').textContent=conditional?'Conditional forecasts from first matched seed '+j.seed+'; actual checkpoint days: '+sets.map(s=>s.name+' '+(s.at===undefined?'not reached':fmt(s.at))).join(', ')+'.':'Empirical distributions from project start, using all completed and non-completed replications.';
+}
+$('finish-basis').onchange=renderFinishCharts;
 function renderResults(){
  if(!lastJob)return;const j=lastJob,sets=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],all:rows.filter(r=>r.scenario===i),ok:rows.filter(r=>r.scenario===i&&r.complete)}));
- $('results').hidden=false;renderInvestment();const host=$('summary');host.replaceChildren();
+ $('results').hidden=false;renderInvestment();renderFinishCharts();const host=$('summary');host.replaceChildren();
  sets.forEach(s=>{const c=el('div','summarycard');c.style.setProperty('--accent',s.color);c.append(el('small','',s.name),el('strong','',fmt(mean(s.ok,'effort'))),el('small','','Mean expenditure · '+s.ok.length+'/'+s.all.length+' complete'));const reasons=new Map<string,number>();for(const r of s.all.filter(r=>!r.complete)){const reason=r.reason??'Unknown failure';reasons.set(reason,(reasons.get(reason)??0)+1)}for(const [reason,count] of reasons)c.append(el('div','failure-detail',count+' × '+reason));host.append(c)});
  const pts=sets.map(s=>({x:mean(s.ok,'effort'),y:mean(s.ok,'error'),s})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
  if(pts.length){const xmax=Math.max(1,...pts.map(p=>p.x))*1.15,ymax=Math.max(1,...pts.map(p=>p.y))*1.2;let a=axes(xmax,ymax,'Mean total expenditure','Mean absolute forecast error');pts.forEach((p,i)=>{const x=58+p.x/xmax*436,y=242-p.y/ymax*204;a+='<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+p.s.color+'"><title>'+escape(p.s.name)+': '+fmt(p.x)+', '+fmt(p.y)+'</title></circle>'+text(x+10,y-9-i%2*8,escape(p.s.name));});$('scatter').innerHTML=svg(a)}else $('scatter').innerHTML='<div class="empty">No finite forecasts available. Enable continuations or lower the checkpoint.</div>';
@@ -112,9 +162,9 @@ function renderResults(){
 function renderTrace(){const idx=Number($<HTMLSelectElement>('trace-select').value),r=rows.find(r=>r.scenario===idx&&r.events);if(!r?.events?.length){$('trace').textContent='No completed trajectory.';return}const events=r.events,max=Math.max(1,r.effort??1);let a=axes(max,100,'Accumulated expenditure','Confidence (%)');for(const [key,color] of [['CI','#647a96'],['CF','#167b69']] as const){const path=events.map((e,i)=>(i?'L':'M')+(58+e.E/max*436).toFixed(2)+' '+(242-e[key]*204).toFixed(2)).join(' ');a+='<path d="'+path+'" stroke="'+color+'" stroke-width="2" fill="none"/>';} $('trace').innerHTML=svg(a)+'<div class="legend"><span><i style="background:#647a96"></i>Existing investment</span><span><i style="background:#167b69"></i>Future work</span><span>Seed '+r.seed+'</span></div>'}
 $('trace-select').onchange=renderTrace;
 $('run').onclick=run;$('cancel').onclick=()=>{worker?.terminate();worker=null;setBusy(false);status('Cancelled. Partial results are shown.');if(rows.length)renderResults()};
-$('reset').onclick=()=>{scenarios=defaultScenarios();environment=defaultEnvironment();renderEnvironment();for(const [k,v] of Object.entries({size:200,people:10,runs:24,seed:83000,checkpoint:100,branches:16}))$<HTMLInputElement>(k).value=String(v);renderScenarios();status('Defaults restored. Run a new experiment to update results.')};
+$('reset').onclick=()=>{scenarios=defaultScenarios();environment=defaultEnvironment();renderEnvironment();for(const [k,v] of Object.entries({size:200,people:10,runs:24,seed:83000,checkpoint:100,branches:16,deadline:30}))$<HTMLInputElement>(k).value=String(v);renderScenarios();status('Defaults restored. Run a new experiment to update results.')};
 $('add').onclick=()=>{if(scenarios.length>=6){status('Maximum six scenarios.');return}scenarios.push(newScenario('Balanced'));renderScenarios()};
 $('share').onclick=()=>{try{const j=readJob();location.hash=encodeURIComponent(JSON.stringify(j));status('Configuration saved in the URL. Copy the browser address to share it.')}catch(e){status(String(e),true)}};
 $('csv').onclick=()=>{const keys=['scenario','seed','complete','effort','days','rework','qa','open','questions','reviews','build','detection','resolution','error','width','coverage','branchCompletion','reason'] as const;const quote=(v:unknown)=>'"'+String(v??'').replaceAll('"','""')+'"';const csv=[keys.join(','),...rows.map(r=>keys.map(k=>quote(k==='scenario'?lastJob?.scenarios[r.scenario].name:r[k])).join(','))].join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='ca-experiment.csv';a.click();URL.revokeObjectURL(url)};
-if(location.hash.length>1){try{const j=JSON.parse(decodeURIComponent(location.hash.slice(1))) as Omit<Job,'scenarios'> & {scenarios:Array<Scenario & {overrides?:Partial<Config>}>};if(Array.isArray(j.scenarios)&&j.scenarios.length>0&&j.scenarios.length<=6&&j.scenarios.every(s=>typeof s.name==='string'&&(s.strategy||s.overrides))){scenarios=j.scenarios.map(migrateScenario);const legacy=j.scenarios[0].overrides??{};const source=j.environment??legacy;for(const key of environmentKeys){if(Object.prototype.hasOwnProperty.call(source,key))(environment as unknown as Record<string,unknown>)[key]=structuredClone((source as Partial<Config>)[key]);}if(!j.environment)status('Legacy link loaded; shared environment taken from the first scenario.');for(const k of ['size','people','runs','seed','checkpoint','branches'] as const)if(Number.isFinite(j[k]))$<HTMLInputElement>(k).value=String(j[k]);}}catch{status('Could not load shared configuration.',true)}}
+if(location.hash.length>1){try{const j=JSON.parse(decodeURIComponent(location.hash.slice(1))) as Omit<Job,'scenarios'> & {scenarios:Array<Scenario & {overrides?:Partial<Config>}>};if(Array.isArray(j.scenarios)&&j.scenarios.length>0&&j.scenarios.length<=6&&j.scenarios.every(s=>typeof s.name==='string'&&(s.strategy||s.overrides))){scenarios=j.scenarios.map(migrateScenario);const legacy=j.scenarios[0].overrides??{};const source=j.environment??legacy;for(const key of environmentKeys){if(Object.prototype.hasOwnProperty.call(source,key))(environment as unknown as Record<string,unknown>)[key]=structuredClone((source as Partial<Config>)[key]);}if(!j.environment)status('Legacy link loaded; shared environment taken from the first scenario.');for(const k of ['size','people','runs','seed','checkpoint','branches','deadline'] as const)if(Number.isFinite(j[k]))$<HTMLInputElement>(k).value=String(j[k]);}}catch{status('Could not load shared configuration.',true)}}
 renderEnvironment();renderScenarios();

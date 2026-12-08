@@ -299,6 +299,7 @@ export interface Options {
     budget?: number;
     checkpoints?: number[];
     branches?: number;
+    onForecastSamples?: (checkpoint: number, expenditure: number, samples: number[]) => void;
 }
 type Candidate = {
     kind: 'review' | 'resolve';
@@ -383,7 +384,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 throw e;
             vals.push(Infinity);
         }
-    } vals.sort((a, b) => a - b); forecasts.push({ checkpoint: nxt, investment: I, expenditure: E, CI: Math.exp(-H[0]), CF: Math.exp(-H[1]), mean: sum(vals.map(v => Math.min(budget, v))) / branches, lo: vals[Math.max(0, Math.ceil(.1 * branches) - 1)], hi: vals[Math.ceil(.9 * branches) - 1], completion: vals.filter(Number.isFinite).length / branches }); }
+    } vals.sort((a, b) => a - b); o.onForecastSamples?.(nxt,E,vals.slice()); forecasts.push({ checkpoint: nxt, investment: I, expenditure: E, CI: Math.exp(-H[0]), CF: Math.exp(-H[1]), mean: sum(vals.map(v => Math.min(budget, v))) / branches, lo: vals[Math.max(0, Math.ceil(.1 * branches) - 1)], hi: vals[Math.ceil(.9 * branches) - 1], completion: vals.filter(Number.isFinite).length / branches }); }
     for (let step = 0; step < 100000; step++) {
         const W = queue.remaining;
         check(Math.abs(W - Math.max(0, T - I)) < 1e-6, 'queue balance');
