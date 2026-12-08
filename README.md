@@ -4,7 +4,7 @@ A stochastic what-if model of software development and knowledge acquisition. Th
 
 ## Playground
 
-The browser UI compares Waterfall-like, Agile-like and CA economics using matched seeds. It runs the canonical v0.14 TypeScript engine in a Web Worker, with no server, database or simulation infrastructure.
+The browser UI compares Waterfall-like, Agile-like and CA economics using matched seeds. It runs the canonical v0.15 TypeScript engine in a Web Worker, with no server, database or simulation infrastructure.
 
 ```sh
 npm install
@@ -18,6 +18,8 @@ Open http://localhost:8080. Python is only an optional static file server in thi
 The shared environment contains release confidence, initial conditions, uncertainty density and distributions, story size, variability, decay and delivery/valuation conventions. Each scenario independently selects its decision strategy and capabilities. The CA capability preset changes only detection and resolution economics. Legacy shared URLs use the first scenario's environment. The UI exposes economic controls, scenario comparison, forecast error, interval coverage, quality audit, confidence trajectories, shareable configurations and per-run CSV export. Means exclude non-completions, which are reported separately. Forecast coverage is not calibrated.
 
 ## Model
+
+- [v0.15 confidence acquisition scaling](docs/MODEL-v15.md)
 
 - [v0.14 changes](docs/MODEL-v14.md)
 - [v0.13 base specification](docs/dev-model-dward-v13.md)

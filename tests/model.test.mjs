@@ -11,3 +11,5 @@ test('scenario overrides cannot override environment even from a legacy link',()
 
 test('event observer preserves trajectory without changing results',()=>{const p=config({T0:50});const events=[];const a=simulate(p,42,{trace:true});const b=simulate(p,42,{onEvent:e=>events.push(e)});assert.deepEqual(events,a.events);const {events:ignored,story_resolutions:ignoredStories,...scalar}=a;assert.deepEqual(b,scalar);});
 test('failed simulation retains observed partial trajectory',()=>{const events=[];assert.throws(()=>simulate(config({T0:50}),42,{budget:20,onEvent:e=>events.push(e)}),/resource limit/);assert.ok(events.length>0);assert.ok(events.every(e=>e.E<=20));});
+
+test('v0.15 matched large-project regression',()=>{for(const [settings,expected] of [[{thetaI:1,thetaF:.1},3060.818],[{thetaI:.25,thetaF:1},2342.599],[{thetaI:.25,thetaF:1,fD:.25,fR:.05,kD:100,kR:2},2166.729]]){let total=0;for(let seed=83000;seed<83024;seed++){const r=simulate(config({T0:1000,CG:.9,...settings}),seed);assert.ok(r.CI>=.9-1e-8&&r.CF>=.9-1e-8);total+=r.effort;}assert.ok(Math.abs(total/24-expected)<.001);}});

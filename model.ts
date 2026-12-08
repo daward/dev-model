@@ -1,4 +1,4 @@
-/** Continuous Alignment v0.14; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.15; pooled-resource engine, no runtime dependencies. */
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
 export type Mark = [
     channel: number,
@@ -197,10 +197,10 @@ function accept(p: Config, S: number, H: number, j: number, goal = -Math.log(p.C
     return 0; if (S <= 0 || p.kD <= 0)
     return Infinity; const b = p.kD / S, eq = decay(p)[j] / p.R / b; if (eq >= goal)
     return Infinity; return p.fD + Math.log((H + decay(p)[j] * p.fD / p.R - eq) / (goal - eq)) / b + 1e-8; }
-function acceptancePlan(p: Config, T: number, H: number[]) { const g = -Math.log(p.CG), b = p.kD / T, a = decay(p).map(d => d / p.R); let best: number[] | null = null; for (const j of [0, 1]) {
-    const k = 1 - j;
+function acceptancePlan(p: Config, S: number[], H: number[]) { const g = -Math.log(p.CG), a = decay(p).map(d => d / p.R); let best: number[] | null = null; for (const j of [0, 1]) {
+    const k = 1 - j, b = p.kD / S[j];
     for (const x of [0, ...range(-20, 25).map(i => 2 ** (i / 4) / b)]) {
-        const t = x ? x + p.fD : 0, h = flow(H[j] + a[j] * (x ? p.fD : 0), a[j], b, x)[0], y = accept(p, T, H[k] + a[k] * t, k);
+        const t = x ? x + p.fD : 0, h = flow(H[j] + a[j] * (x ? p.fD : 0), a[j], b, x)[0], y = accept(p, S[k], H[k] + a[k] * t, k);
         if (Number.isFinite(y) && h + a[j] * y <= g + 1e-10) {
             const opt = [t + y, j, t, k, y];
             if (!best || compare(opt, best) < 0)
@@ -208,7 +208,7 @@ function acceptancePlan(p: Config, T: number, H: number[]) { const g = -Math.log
         }
     }
 } return best; }
-function acceptanceIncrement(p: Config, T: number, H: number[]) { const b = p.kD / T, a = Math.max(...decay(p)) / p.R, j = H[0] >= H[1] ? 0 : 1, k = 1 - j; const peak = (x: number) => a / b + a * (x + 2 * p.fD) / Math.expm1(b * x) + a * (x + p.fD); let x = range(-24, 13).map(i => 2 ** (i / 4) / b).reduce((best, v) => peak(v) < peak(best) ? v : best); const target = accept(p, T, H[j], j); if (Number.isFinite(target) && target > 0 && H[k] + decay(p)[k] / p.R * target <= -Math.log(p.CG) + 1e-10)
+function acceptanceIncrement(p: Config, S: number[], H: number[]) { const a = Math.max(...decay(p)) / p.R, j = H[0] >= H[1] ? 0 : 1, k = 1 - j, b = p.kD / S[j]; const peak = (x: number) => a / b + a * (x + 2 * p.fD) / Math.expm1(b * x) + a * (x + p.fD); let x = range(-24, 13).map(i => 2 ** (i / 4) / b).reduce((best, v) => peak(v) < peak(best) ? v : best); const target = accept(p, S[j], H[j], j); if (Number.isFinite(target) && target > 0 && H[k] + decay(p)[k] / p.R * target <= -Math.log(p.CG) + 1e-10)
     x = Math.min(x, target - p.fD); return [j, Math.max(x, 1e-8)]; }
 function compare(a: number[], b: number[]) { for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i])
@@ -313,6 +313,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const s = new DiscoveryStreams(seed), m = [prior(p, 0), prior(p, 1)], q = m.map(x => x[0]), d = decay(p);
     check(p.R > 0 && p.kB > 0 && p.kD > 0 && p.kR > 0 && Math.min(...q) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
     let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? [p.CI0, p.CF0].map((c, j) => c === null ? q[j] * p.density * T : -Math.log(c)), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
+    const detectionSize = (j:number) => Math.max(1e-8, j===0 ? I : T-I);
     const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(p.story_size, Math.max(0, T - I)), startE = E, startI = I, startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
     let carriedRate = o.snapshot?.carried_rate ?? null;
     const currentMultiplier = () => carriedRate ?? buildMultiplier(seed, Math.trunc(trial), p.build_variability);
@@ -327,7 +328,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     } };
     function spend(x: number, j = -1, built = 0) { if (E + x > budget + 1e-8)
         throw Error('resource limit'); const old = H.slice(); let removed = 0; for (const k of [0, 1]) {
-        const [h, v] = flow(H[k], d[k] / p.R, k === j && T > 0 ? p.kD / T : 0, x);
+        const [h, v] = flow(H[k], d[k] / p.R, k === j && detectionSize(k) > 0 ? p.kD / detectionSize(k) : 0, x);
         H[k] = h;
         if (k === j)
             removed = v / q[k];
@@ -341,7 +342,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     function examine(j: number, x: number, incidental = false) { if (incidental) {
         if (!T)
             return;
-        const removed = H[j] * (-Math.expm1(-p.kD * x / T));
+        const removed = H[j] * (-Math.expm1(-p.kD * x / detectionSize(j)));
         H[j] -= removed;
         log('incidental', { channel: j, found: discover(j, removed / q[j]) });
         return;
@@ -353,7 +354,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const reviewCandidates = () => { const actions: Candidate[] = []; for (const j of [0, 1]) {
         if (T <= 1e-10 || H[j] <= 0)
             continue;
-        const v = value(j, Math.max(0, T - I)), theta = j === 0 ? p.thetaI : p.thetaF, b = p.kD / T, a = d[j] / p.R;
+        const v = value(j, Math.max(0, T - I)), theta = j === 0 ? p.thetaI : p.thetaF, b = p.kD / detectionSize(j), a = d[j] / p.R;
         for (const factor of [.125, .25, .5, 1, 2, 4]) {
             const x = factor / b, cost = p.fD + x, after = flow(H[j] + a * p.fD, a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
             if (net > 0)
@@ -434,7 +435,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 }
                 return out;
             }
-            const opt = acceptancePlan(p, T, H);
+            const opt = acceptancePlan(p, [detectionSize(0),detectionSize(1)], H);
             if (opt) {
                 const [, j, x, k, y] = opt, count = known.length;
                 if (x > 0)
@@ -443,7 +444,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                     examine(k, y - p.fD);
                 continue;
             }
-            const [j, x] = acceptanceIncrement(p, T, H);
+            const [j, x] = acceptanceIncrement(p, [detectionSize(0),detectionSize(1)], H);
             examine(j, x);
             continue;
         }
