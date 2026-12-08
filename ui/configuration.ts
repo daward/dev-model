@@ -6,7 +6,7 @@ export type Environment = Pick<Config,typeof environmentKeys[number]>;
 export type Strategy = Pick<Config,typeof strategyKeys[number]>;
 export type Capabilities = Pick<Config,typeof capabilityKeys[number]>;
 export type Scenario = {name:string; strategy:Strategy; capabilities:Capabilities};
-export type Job = {scenarios:Scenario[];environment:Environment;size:number;people:number;runs:number;seed:number;checkpoint:number;branches:number;deadline?:number};
+export type Job = {scenarios:Scenario[];environment:Environment;size:number;people:number;runs:number;seed:number;checkpoint:number;branches:number;deadline?:number;forecastInterval?:number};
 function pick<K extends keyof Config>(source:Config, keys:readonly K[]):Pick<Config,K>{return Object.fromEntries(keys.map(k=>[k,structuredClone(source[k])])) as Pick<Config,K>}
 export const defaultEnvironment=()=>pick(defaults,environmentKeys);
 export const defaultStrategy=()=>pick(defaults,strategyKeys);
