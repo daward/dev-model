@@ -1,33 +1,17 @@
-name: Build and deploy playground
+name: Split confidence experiment
 on:
   push:
     branches: [experiment/split-confidence]
   workflow_dispatch:
 permissions:
   contents: read
-  concurrency:
-  group: dev-model-deploy
-  cancel-in-progress: false
 jobs:
-  deploy:
+  study:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Install pinned TypeScript
-        run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Test
-        run: npm test
-      - name: Build
-        run: npm run build
-      - name: Configure AWS credentials
-        if: false
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::455033075271:role/GithubDeployer
-          aws-region: us-east-1
-      - name: Deploy to dedicated bucket
-        if: false
-        run: aws s3 sync dist s3://dev-model-dward
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm test
