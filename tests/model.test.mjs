@@ -24,3 +24,17 @@ test('forecast schedule starts at zero and bounds long-project sampling',()=>{as
 
 import { sensitivityToPriority, priorityToSensitivity } from '../dist/ui/configuration.js';
 test('priority display preserves underlying strategy sensitivities',()=>{for(const theta of [.01,.1,.25,1,4,100])assert.ok(Math.abs(priorityToSensitivity(sensitivityToPriority(theta))-theta)<1e-12);assert.equal(sensitivityToPriority(.1),10);assert.equal(sensitivityToPriority(.25),4);});
+
+import {activityTrace,bucketActivity,activities} from '../dist/ui/activity.js';
+test('activity buckets distinguish work, waiting, and time after delivery',()=>{
+ const t=activityTrace(2),e=(action,E,day,channel)=>({action,E,day,channel,I:0,T:10,CI:1,CF:1});
+ t.observe(e('build',2,1));t.observe(e('review',4,2,1));t.observe(e('wait_review',4,3));t.observe(e('code_review',6,4));t.observe(e('incidental',6,4,3));
+ const a=t.finish(true),b=bucketActivity([a],5,5);assert.equal(b[0][0],100);assert.equal(b[1][2],100);assert.equal(b[2][7],100);assert.equal(b[3][4],100);assert.equal(b[4].reduce((x,y)=>x+y,0),0);
+ const avg=bucketActivity([a,{intervals:[],end:0,complete:false}],5,5);assert.equal(avg[0][0],50);
+});
+test('activity trace reconciles with actual simulation elapsed time and effort',()=>{
+ const p=config({...simple,T0:20,tDB:3}),t=activityTrace(p.R),r=simulate(p,1,{onEvent:e=>t.observe(e)}),a=t.finish(true);
+ near(a.end,r.days);const total=k=>a.intervals.filter(i=>i.activity===k).reduce((n,i)=>n+i.end-i.start,0);
+ near(total(0)*p.R,r.build);near(total(1)*p.R,r.resolution);near(total(4)*p.R,r.review_effort);near(total(7),r.idle_days);near([2,3,5,6].reduce((n,k)=>n+total(k),0)*p.R,r.detect_I+r.detect_F);near(total(8),0);
+});
+test('activity preset labels are plain names',()=>assert.deepEqual(defaultScenarios().map(s=>s.name),['Waterfall','Agile','CA']));

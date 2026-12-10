@@ -1,7 +1,7 @@
 name: Build and deploy playground
 on:
   push:
-    branches: [main, integration/v16]
+    branches: [main, integration/v16, integration/activity-ui]
   workflow_dispatch:
 permissions:
   contents: read

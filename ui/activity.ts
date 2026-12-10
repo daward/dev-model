@@ -1,0 +1,24 @@
+import type {Event} from '../model.js';
+export const activities=['Building','Resolution','Future what','Future how','Code review','Existing what','Existing how','Waiting','Other'] as const;
+export const activityColors=['#647a96','#e1ac61','#9574b5','#c4b0d9','#ce8054','#287c67','#84bda7','#b8bec5','#7e8589'];
+export type Interval={start:number;end:number;activity:number};
+export type ActivityRun={intervals:Interval[];end:number;complete:boolean};
+export function appendActivity(out:Interval[],start:number,end:number,action:string,channel?:number){
+ if(!(end>start))return;
+ const activity=action==='build'?0:action==='resolve'?1:action==='code_review'?4:action==='wait_review'?7:action==='review'?({0:5,1:2,3:6,4:3}[channel as 0|1|3|4]??8):8;
+ const last=out[out.length-1];if(last&&last.activity===activity&&Math.abs(last.end-start)<1e-9)last.end=end;else out.push({start,end,activity});
+}
+export function activityTrace(people:number){
+ const intervals:Interval[]=[];let end=0;
+ return {observe(e:Event){const next=Number(e.day??e.E/people);appendActivity(intervals,end,next,e.action,Number(e.channel));end=next;},finish(complete:boolean):ActivityRun{return {intervals,end,complete};}};
+}
+/** Average share of full bucket capacity across all selected runs. Time after the observed endpoint is blank, not waiting. */
+export function bucketActivity(runs:ActivityRun[],maxDay:number,count:number){
+ const width=maxDay/count,values=Array.from({length:count},()=>Array<number>(activities.length).fill(0));
+ if(!runs.length||!(width>0))return values;
+ for(const r of runs)for(const a of r.intervals){
+  const first=Math.max(0,Math.floor(a.start/width)),last=Math.min(count-1,Math.floor(a.end/width));
+  for(let i=first;i<=last;i++){const overlap=Math.max(0,Math.min(a.end,(i+1)*width)-Math.max(a.start,i*width));values[i][a.activity]+=100*overlap/(width*runs.length);}
+ }
+ return values;
+}

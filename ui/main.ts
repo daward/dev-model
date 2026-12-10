@@ -1,3 +1,4 @@
+import {activities,activityColors,bucketActivity} from './activity.js';
 import { defaults, type Config } from '../model.js';
 import type { Run } from './worker.js';
 import { completionCDF,summarizeFinish,forecastEvolution } from './forecast-charts.js';
@@ -73,7 +74,7 @@ function run(){
  let j:Job;try{j=readJob()}catch(e){status(String(e),true);return}
  worker?.terminate();lastJob=j;rows=[];$('results').hidden=true;setBusy(true);
  const progress=$<HTMLProgressElement>('progress');progress.max=j.runs*j.scenarios.length;progress.value=0;
- status('Running matched-seed simulations…');
+ status('Running simulations…');
  worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
  worker.onmessage=e=>{if(e.data.type==='run'){rows.push(e.data.row);progress.value=rows.length;status('Completed '+rows.length+' / '+progress.max+' replications');}else if(e.data.type==='done'){worker?.terminate();worker=null;setBusy(false);status('Experiment finished. '+rows.filter(r=>r.complete).length+' of '+rows.length+' projects completed.');renderResults();}};
  worker.onerror=e=>{worker?.terminate();worker=null;setBusy(false);status('Worker error: '+e.message,true);if(rows.length)renderResults()};
@@ -89,7 +90,7 @@ function renderInvestment(){
  if(!lastJob)return;
  const j=lastJob, byTime=$<HTMLSelectElement>('investment-axis').value==='time', horizontal=(e:import('../model.js').Event)=>byTime?Number(e.day??e.E/j.people):e.E, showScope=$<HTMLInputElement>('investment-scope').checked;
  const series=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],run:rows.find(r=>r.scenario===i&&r.seed===j.seed&&r.comparison?.length)})).filter(s=>s.run);
- if(!series.length){$('investment').textContent='No matched-seed observations available.';return;}
+ if(!series.length){$('investment').textContent='No project progress observations available.';return;}
  let xmax=1,ymax=1;
  for(const s of series)for(const e of s.run!.comparison!){xmax=Math.max(xmax,horizontal(e));ymax=Math.max(ymax,e.I+Number(e.P??0),showScope?e.T:0);}
  const x=(v:number)=>58+v/xmax*436,y=(v:number)=>242-v/ymax*204;
@@ -153,7 +154,7 @@ function renderFinishCharts(){
   f+=text(58,yy+32,'Mean '+fmt(q.mean)+' d · P10–P90 '+(Number.isFinite(q.lo)?fmt(q.lo):'not reached')+' – '+(Number.isFinite(q.hi)?fmt(q.hi):'not reached')+' · '+fmt(q.probability*100,0)+'% by deadline · '+q.completed+'/'+q.n+' delivered');
  });
  $('finish-uncertainty').innerHTML=svg(f,520,height);
- $('finish-note').textContent=conditional?'Conditional forecasts from first matched seed '+j.seed+'; actual checkpoint days: '+sets.map(s=>s.name+' '+(s.at===undefined?'not reached':fmt(s.at))).join(', ')+'.':'Empirical distributions from project start, using all completed and non-completed replications.';
+ $('finish-note').textContent=conditional?'Forecasts from the first simulation (random seed '+j.seed+'); actual checkpoint days: '+sets.map(s=>s.name+' '+(s.at===undefined?'not reached':fmt(s.at))).join(', ')+'.':'Empirical distributions from project start, using all completed and non-completed replications.';
 }
 $('finish-basis').onchange=renderFinishCharts;
 function renderEvolution(){
@@ -193,9 +194,27 @@ function renderEvolution(){
  $('evolving-finish').innerHTML=svg(a)+legend;$('evolving-deadline').innerHTML=svg(b)+legend;
  $('evolution-note').textContent='Matched seed '+j.seed+' · '+j.branches+' continuations per forecast · deadline day '+deadline+' · requested active-work interval '+(j.forecastInterval??1)+' day(s). Forecasts use effort checkpoints and actual elapsed observation times, including review waits, with an adaptive minimum interval for long projects (at most 121 scheduled samples per scenario, plus the explicit checkpoint). Curves end at actual delivery or the last observed forecast.';
 }
+function renderActivity(){
+ if(!lastJob)return;
+ const j=lastJob,average=$<HTMLSelectElement>('activity-mode').value==='average';
+ const sets=j.scenarios.map((s,i)=>({name:s.name,runs:rows.filter(r=>r.scenario===i&&(average||r.seed===j.seed)&&r.activity).map(r=>r.activity!)}));
+ const maxDay=Math.max(1,...sets.flatMap(s=>s.runs.map(r=>r.end))),count=80;
+ const host=$('activity-charts');host.replaceChildren();
+ for(const set of sets){
+  const panel=el('div','activity-chart');panel.append(el('h4','',set.name));
+  if(!set.runs.length){panel.append(el('p','hint','No observed simulation.'));host.append(panel);continue;}
+  const vals=bucketActivity(set.runs,maxDay,count),width=436/count;
+  let a=axes(maxDay,100,'Elapsed time (days)','Team capacity (%)');
+  vals.forEach((v,i)=>{let base=0;v.forEach((n,k)=>{if(n>1e-9){const h=n*2.04;a+='<rect x="'+(58+i*width)+'" y="'+(242-(base+n)*2.04)+'" width="'+width+'" height="'+h+'" fill="'+activityColors[k]+'"><title>'+escape(activities[k])+': '+fmt(n)+'% · days '+fmt(i*maxDay/count)+'–'+fmt((i+1)*maxDay/count)+'</title></rect>';base+=n;}});});
+  const chart=el('div');chart.innerHTML=svg(a);panel.append(chart,el('p','hint',set.runs.filter(r=>r.complete).length+' of '+set.runs.length+' simulations delivered'+(average?'':' · '+fmt(set.runs[0].end)+' observed days')));host.append(panel);
+ }
+ $('activity-legend').innerHTML=activities.map((name,i)=>'<span><i style="background:'+activityColors[i]+'"></i>'+name+'</span>').join('');
+ $('activity-note').textContent=average?'Average across all observed simulations, including incomplete ones. Blank capacity is time after delivery or the last observed action, not waiting.':'First simulation for each strategy, using the same starting random seed. Blank space after the last observed action is not waiting.';
+}
+$('activity-mode').onchange=renderActivity;
 function renderResults(){
  if(!lastJob)return;const j=lastJob,sets=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],all:rows.filter(r=>r.scenario===i),ok:rows.filter(r=>r.scenario===i&&r.complete)}));
- $('results').hidden=false;renderInvestment();renderFinishCharts();renderEvolution();const host=$('summary');host.replaceChildren();
+ $('results').hidden=false;renderActivity();renderInvestment();renderFinishCharts();renderEvolution();const host=$('summary');host.replaceChildren();
  sets.forEach(s=>{const c=el('div','summarycard');c.style.setProperty('--accent',s.color);c.append(el('small','',s.name),el('strong','',fmt(mean(s.ok,'effort'))),el('small','','Mean expenditure · '+s.ok.length+'/'+s.all.length+' complete'));const reasons=new Map<string,number>();for(const r of s.all.filter(r=>!r.complete)){const reason=r.reason??'Unknown failure';reasons.set(reason,(reasons.get(reason)??0)+1)}for(const [reason,count] of reasons)c.append(el('div','failure-detail',count+' × '+reason));host.append(c)});
  const pts=sets.map(s=>({x:mean(s.ok,'effort'),y:mean(s.ok,'error'),s})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
  if(pts.length){const xmax=Math.max(1,...pts.map(p=>p.x))*1.15,ymax=Math.max(1,...pts.map(p=>p.y))*1.2;let a=axes(xmax,ymax,'Mean total expenditure','Mean absolute forecast error');pts.forEach((p,i)=>{const x=58+p.x/xmax*436,y=242-p.y/ymax*204;a+='<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+p.s.color+'"><title>'+escape(p.s.name)+': '+fmt(p.x)+', '+fmt(p.y)+'</title></circle>'+text(x+10,y-9-i%2*8,escape(p.s.name));});$('scatter').innerHTML=svg(a)}else $('scatter').innerHTML='<div class="empty">No finite forecasts available. Enable continuations or lower the checkpoint.</div>';
@@ -204,7 +223,7 @@ function renderResults(){
  const table=$('metrics');table.replaceChildren();const head=document.createElement('tr');['Scenario','Completed',...cols.map(c=>c[0]),'Finite forecasts'].forEach(t=>head.append(el('th','',t)));table.append(head);sets.forEach(s=>{const tr=document.createElement('tr');tr.append(el('td','',s.name),el('td','',s.ok.length+'/'+s.all.length));cols.forEach(([_,k])=>{const v=mean(s.ok,k);tr.append(el('td','',k==='coverage'||k==='branchCompletion'?(Number.isFinite(v)?fmt(v*100,0)+'%':'—'):fmt(v)))});tr.append(el('td','',String(s.ok.filter(r=>Number.isFinite(r.error)).length)));table.append(tr)});
  const sel=$<HTMLSelectElement>('trace-select');sel.replaceChildren();sets.forEach((s,i)=>{if(s.ok.some(r=>r.events)){const opt=document.createElement('option');opt.value=String(i);opt.textContent=s.name;sel.append(opt)}});renderTrace();
 }
-function renderTrace(){const idx=Number($<HTMLSelectElement>('trace-select').value),r=rows.find(r=>r.scenario===idx&&r.events);if(!r?.events?.length){$('trace').textContent='No completed trajectory.';return}const events=r.events,max=Math.max(1,r.days??1),R=lastJob?.people??1;let a=axes(max,100,'Elapsed time (days)','Confidence (%)');const series=[['CIwhat','#647a96','Existing what'],['CIhow','#a25b7b','Existing how'],['CFwhat','#167b69','Future what'],['CFhow','#a66c2b','Future how']] as const;for(const [key,color] of series){const path=events.map((e,i)=>(i?'L':'M')+(58+Number(e.day??e.E/R)/max*436).toFixed(2)+' '+(242-Number(e[key])*204).toFixed(2)).join(' ');a+='<path d="'+path+'" stroke="'+color+'" stroke-width="2" fill="none"/>';} $('trace').innerHTML=svg(a)+'<div class="legend">'+series.map(([_,color,label])=>'<span><i style="background:'+color+'"></i>'+label+'</span>').join('')+'<span>Seed '+r.seed+'</span></div>'}
+function renderTrace(){const idx=Number($<HTMLSelectElement>('trace-select').value),r=rows.find(r=>r.scenario===idx&&r.events);if(!r?.events?.length){$('trace').textContent='No completed simulation.';return}const events=r.events,max=Math.max(1,r.days??1),R=lastJob?.people??1;let a=axes(max,100,'Elapsed time (days)','Confidence (%)');const series=[['CIwhat','#647a96','Existing what'],['CIhow','#a25b7b','Existing how'],['CFwhat','#167b69','Future what'],['CFhow','#a66c2b','Future how']] as const;for(const [key,color] of series){const path=events.map((e,i)=>(i?'L':'M')+(58+Number(e.day??e.E/R)/max*436).toFixed(2)+' '+(242-Number(e[key])*204).toFixed(2)).join(' ');a+='<path d="'+path+'" stroke="'+color+'" stroke-width="2" fill="none"/>';} $('trace').innerHTML=svg(a)+'<div class="legend">'+series.map(([_,color,label])=>'<span><i style="background:'+color+'"></i>'+label+'</span>').join('')+'<span>Seed '+r.seed+'</span></div>'}
 $('trace-select').onchange=renderTrace;
 $('run').onclick=run;$('cancel').onclick=()=>{worker?.terminate();worker=null;setBusy(false);status('Cancelled. Partial results are shown.');if(rows.length)renderResults()};
 $('reset').onclick=()=>{scenarios=defaultScenarios();environment=defaultEnvironment();renderEnvironment();for(const [k,v] of Object.entries({size:200,people:10,runs:24,seed:83000,checkpoint:100,branches:16,deadline:30,'forecast-interval':1}))$<HTMLInputElement>(k).value=String(v);renderScenarios();status('Defaults restored. Run a new experiment to update results.')};

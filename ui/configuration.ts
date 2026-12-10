@@ -15,9 +15,9 @@ export const defaultEnvironment=():Environment=>({...pick(defaults,environmentKe
 export const defaultStrategy=():Strategy=>({...pick(defaults,strategyKeys),thetaR:1});
 export const defaultCapabilities=():Capabilities=>({...pick(defaults,capabilityKeys),reviewRequired:true,tDB:0,fDB:.25,kDB:5,channels:channels(4,4,50,50),futureDecayScale:1});
 export const strategies:Record<string,Partial<Strategy>>={Waterfall:{thetaI:1,thetaF:.1,thetaR:.25},Agile:{thetaI:.25,thetaF:1,thetaR:.25},Balanced:{thetaI:1,thetaF:1,thetaR:1}};
-export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional:{},'Waterfall era':{channels:channels(16,4,50,50),futureDecayScale:0},'Agile era':{channels:channels(.25,4,100,50)},CA:{channels:channels(.25,.25,100,100),fR:.05,kR:2}};
+export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional:{},'Waterfall':{channels:channels(16,4,50,50),futureDecayScale:0},'Agile':{channels:channels(.25,4,100,50)},CA:{channels:channels(.25,.25,100,100),fR:.05,kR:2}};
 export function newScenario(name:string,strategy='Balanced',capability='Traditional'):Scenario{return {name,strategy:{...defaultStrategy(),...strategies[strategy]},capabilities:{...defaultCapabilities(),...structuredClone(capabilityPresets[capability])}}}
-export const defaultScenarios=()=>[newScenario('Waterfall era','Balanced','Waterfall era'),newScenario('Agile era','Balanced','Agile era'),newScenario('CA era','Balanced','CA')];
+export const defaultScenarios=()=>[newScenario('Waterfall','Balanced','Waterfall'),newScenario('Agile','Balanced','Agile'),newScenario('CA','Balanced','CA')];
 export function scenarioConfig(j:Job,s:Scenario):Config{
  const env=j.environment,cap=s.capabilities;
  const combined=channelNames.map((_,i)=>{
