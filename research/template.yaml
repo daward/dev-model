@@ -1,0 +1,48 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Private Continuous Alignment research MCP pilot
+Parameters:
+  AccessToken:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '[a-f0-9]{64}'
+    Description: Random 32-byte hex token used as a secret URL path.
+Resources:
+  ResearchApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 2
+        ThrottlingRateLimit: 0.2
+  ResearchFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.research-package/
+      Handler: research/http.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 25
+      ReservedConcurrentExecutions: 2
+      Environment:
+        Variables:
+          MCP_ACCESS_TOKEN: !Ref AccessToken
+      Events:
+        Mcp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ResearchApi
+            Path: /mcp/{token}
+            Method: ANY
+            PayloadFormatVersion: '2.0'
+            TimeoutInMillis: 28000
+  ResearchLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ResearchFunction}'
+      RetentionInDays: 7
+Outputs:
+  ApiBaseUrl:
+    Description: Append /mcp/ and the private AccessToken locally. Do not share the resulting URL.
+    Value: !Sub 'https://${ResearchApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
