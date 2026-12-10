@@ -5,9 +5,15 @@
   "type": "module",
   "scripts": {
     "build": "tsc && node scripts/build.mjs",
-    "test": "tsc && node --test tests/model.test.mjs"
+    "test": "tsc && node --test tests/model.test.mjs",
+    "mcp": "tsc && node research/server.mjs",
+    "test:research": "tsc && node --test tests/research.test.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.26.0",
+    "zod": "3.25.76"
   }
 }
