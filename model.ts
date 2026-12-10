@@ -1,4 +1,4 @@
-/** Continuous Alignment v0.15; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.16; pooled-resource engine, no runtime dependencies. */
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
 export type Mark = [
     channel: number,
@@ -7,6 +7,9 @@ export type Mark = [
     invalidation: number
 ];
 export interface Config {
+    /** Order: existing what, future what, existing how, future how. */
+    channels?: { cost?:number; rate?:number; externalDecay?:number; internalDecay?:number; scope?:number[][]; invalidation?:number[]; resolution?:number[] }[];
+    howShare?: number;
     T0: number;
     R: number;
     tG: number | null;
@@ -16,9 +19,23 @@ export interface Config {
     CG: number;
     kB: number;
     kD: number;
+    kDI?: number;
+    kDF?: number;
     kR: number;
     betaB: number;
+    incidentalMode?: "either" | "existing";
+    incidentalScale?: number;
+    /** Enable mandatory review before crediting built investment. */
+    reviewRequired?: boolean;
+    /** Minimum elapsed days from submission to reviewer availability. */
+    tDB?: number;
+    /** Reviewer effort per submitted batch (person-days). */
+    fDB?: number;
+    /** Independent confidence acquisition effectiveness for learning by doing. */
+    kDB?: number;
     fD: number;
+    fDI?: number;
+    fDF?: number;
     fR: number;
     decay_external_I: number;
     decay_internal_I: number;
@@ -28,24 +45,35 @@ export interface Config {
     thetaF: number;
     thetaR: number;
     density: number;
+    nB?: number[][];
+    rB?: number[];
+    c_range_B?: number[];
     nI: number[][];
     nF: number[][];
     rI: number[];
     rF: number[];
     c_range: number[];
     decision_policy: Policy;
-    valuation_basis: 'W' | 'T';
+    valuation_basis: 'W' | 'T' | 'split';
     release_rule: 'strict' | 'permissive';
     story_size: number;
     build_variability: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], rI: [.65, 0, .10], rF: [.25, 0, .10], c_range: [.5, 1.5], decision_policy: 'legacy', valuation_basis: 'T', release_rule: 'permissive', story_size: 10, build_variability: 0 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], rI: [.65, 0, .10], rF: [.25, 0, .10], c_range: [.5, 1.5], decision_policy: 'legacy', valuation_basis: 'split', release_rule: 'permissive', story_size: 10, build_variability: 0 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
-const decay = (p: Config) => [p.decay_external_I + p.decay_internal_I * p.R, p.decay_external_F + p.decay_internal_F * p.R];
+const ids=[0,1,3,4];
+const isExisting=(j:number)=>j===0||j===3||j===2;
+const channel=(p:Config,j:number)=>p.channels?.[ids.indexOf(j)];
+const share=(p:Config,j:number)=>j>=3?(p.howShare??.5):1-(p.howShare??.5);
+const combined=(H:number[],j:number)=>H[j]+H[j+3];
+const confidence=(H:number[],j:number)=>Math.exp(-combined(H,j));
+const detectionCost = (p: Config, j: number) => channel(p,j)?.cost ?? (isExisting(j) ? p.fDI : p.fDF) ?? p.fD;
+const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
+const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:share(p,j)*((channel(p,j)?.externalDecay??(isExisting(j)?p.decay_external_I:p.decay_external_F))+(channel(p,j)?.internalDecay??(isExisting(j)?p.decay_internal_I:p.decay_internal_F))*p.R));
 // CPython Random integer seeding and MT19937 double generation. BigInt keeps
 // stream seeds exact even for 48-bit forecast seeds multiplied by constants.
 class Random {
@@ -119,20 +147,20 @@ class Streams {
         m -= a;
     } return n; }
 }
-export function prior(p: Config, j: number) { const nd = j === 0 ? p.nI : p.nF, rd = j === 0 ? p.rI : p.rF; const pr = rd[2] > 0 ? rd[0] : 0, pn = sum(nd.filter(x => x[1] !== 0).map(x => x[0])); return [1 - (1 - pn) * (1 - pr), sum(nd.map(x => x[0] * Math.abs(x[1]))), pr * (rd[1] + rd[2]) / 2]; }
-function draw(p: Config, j: number, rng: Random): Mark { const nd = j === 0 ? p.nI : p.nF, rd = j === 0 ? p.rI : p.rF; let v = rng.random() * sum(nd.map(x => x[0])), n = nd[nd.length - 1][1]; for (const [w, x] of nd) {
+export function prior(p: Config, j: number) { const nd = j === 2 ? (p.nB ?? [[.98,0],[.02,1]]) : (channel(p,j)?.scope ?? (isExisting(j) ? p.nI : p.nF)), rd = j === 2 ? (p.rB ?? [.25,0,.01]) : (channel(p,j)?.invalidation ?? (isExisting(j) ? p.rI : p.rF)); const pr = rd[2] > 0 ? rd[0] : 0, pn = sum(nd.filter(x => x[1] !== 0).map(x => x[0])); return [1 - (1 - pn) * (1 - pr), sum(nd.map(x => x[0] * Math.abs(x[1]))), pr * (rd[1] + rd[2]) / 2]; }
+function draw(p: Config, j: number, rng: Random): Mark { const nd = j === 2 ? (p.nB ?? [[.98,0],[.02,1]]) : (channel(p,j)?.scope ?? (isExisting(j) ? p.nI : p.nF)), rd = j === 2 ? (p.rB ?? [.25,0,.01]) : (channel(p,j)?.invalidation ?? (isExisting(j) ? p.rI : p.rF)); let v = rng.random() * sum(nd.map(x => x[0])), n = nd[nd.length - 1][1]; for (const [w, x] of nd) {
     v -= w;
     if (v < 0) {
         n = x;
         break;
     }
-} const r = rng.random() < rd[0] ? rng.uniform(rd[1], rd[2]) : 0; return [j, rng.uniform(p.c_range[0], p.c_range[1]), n, r]; }
+} const r = rng.random() < rd[0] ? rng.uniform(rd[1], rd[2]) : 0; return [j, rng.uniform(...((j === 2 ? p.c_range_B ?? [.1,.5] : (channel(p,j)?.resolution ?? p.c_range)) as [number,number])), n, r]; }
 class DiscoveryStreams {
     b: Random;
     clocks: Random[];
     marks: Random[];
     left: number[];
-    constructor(seed: number) { this.b = new Random(seedOf(seed, 16, 1)); this.clocks = [0, 1].map(j => new Random(seedOf(seed, 16, 2 + j))); this.marks = [0, 1].map(j => new Random(seedOf(seed, 16, 4 + j))); this.left = this.clocks.map(r => r.exp()); }
+    constructor(seed: number) { this.b = new Random(seedOf(seed, 16, 1)); this.clocks = [2, 3, 6, 8, 9].map(j => new Random(seedOf(seed, 16, j))); this.marks = [4, 5, 7, 10, 11].map(j => new Random(seedOf(seed, 16, j))); this.left = this.clocks.map(r => r.exp()); }
     poisson(j: number, m: number) { let n = 0; while (m >= this.left[j]) {
         m -= this.left[j];
         n++;
@@ -194,22 +222,33 @@ export function flow(H: number, a: number, b: number, x: number): [
 ] { if (b === 0)
     return [H + a * x, 0]; const f = -Math.expm1(-b * x), after = H * (1 - f) + a / b * f; return [after, Math.max(0, H + a * x - after)]; }
 function accept(p: Config, S: number, H: number, j: number, goal = -Math.log(p.CG)) { if (H <= goal + 1e-12)
-    return 0; if (S <= 0 || p.kD <= 0)
-    return Infinity; const b = p.kD / S, eq = decay(p)[j] / p.R / b; if (eq >= goal)
-    return Infinity; return p.fD + Math.log((H + decay(p)[j] * p.fD / p.R - eq) / (goal - eq)) / b + 1e-8; }
-function acceptancePlan(p: Config, S: number[], H: number[]) { const g = -Math.log(p.CG), a = decay(p).map(d => d / p.R); let best: number[] | null = null; for (const j of [0, 1]) {
-    const k = 1 - j, b = p.kD / S[j];
-    for (const x of [0, ...range(-20, 25).map(i => 2 ** (i / 4) / b)]) {
-        const t = x ? x + p.fD : 0, h = flow(H[j] + a[j] * (x ? p.fD : 0), a[j], b, x)[0], y = accept(p, S[k], H[k] + a[k] * t, k);
-        if (Number.isFinite(y) && h + a[j] * y <= g + 1e-10) {
-            const opt = [t + y, j, t, k, y];
-            if (!best || compare(opt, best) < 0)
-                best = opt;
-        }
-    }
-} return best; }
-function acceptanceIncrement(p: Config, S: number[], H: number[]) { const a = Math.max(...decay(p)) / p.R, j = H[0] >= H[1] ? 0 : 1, k = 1 - j, b = p.kD / S[j]; const peak = (x: number) => a / b + a * (x + 2 * p.fD) / Math.expm1(b * x) + a * (x + p.fD); let x = range(-24, 13).map(i => 2 ** (i / 4) / b).reduce((best, v) => peak(v) < peak(best) ? v : best); const target = accept(p, S[j], H[j], j); if (Number.isFinite(target) && target > 0 && H[k] + decay(p)[k] / p.R * target <= -Math.log(p.CG) + 1e-10)
-    x = Math.min(x, target - p.fD); return [j, Math.max(x, 1e-8)]; }
+    return 0; if (S <= 0 || detectionRate(p,j) <= 0)
+    return Infinity; const b = detectionRate(p,j) / S, eq = decay(p)[j] / p.R / b; if (eq >= goal)
+    return Infinity; return detectionCost(p,j) + Math.log((H + decay(p)[j] * detectionCost(p,j) / p.R - eq) / (goal - eq)) / b + 1e-8; }
+// Release planner: search one-pass orders, solving for each channel's final target
+// with decay during subsequent examinations. Falls back to incremental review.
+function acceptancePlan(p:Config,S:number[],H:number[]):number[][]|null {
+ const g=-Math.log(p.CG), a=decay(p).map(d=>d/p.R);
+ const perms=(xs:number[]):number[][]=>xs.length?xs.flatMap(j=>perms(xs.filter(k=>k!==j)).map(t=>[j,...t])):[[]];
+ let bestPlan:number[][]|null=null,bestCost=Infinity;
+ for(const order of perms(ids)){
+  let times=order.map(()=>0), feasible=true;
+  for(let iter=0;iter<20;iter++){
+   const prev=times.slice();let before=0;
+   for(let i=0;i<order.length;i++){
+    const j=order[i],after=sum(prev.slice(i+1)),target=g*share(p,j)-a[j]*after;
+    if(target<=0){feasible=false;break;}
+    times[i]=accept(p,S[j],H[j]+a[j]*before,j,target);if(!Number.isFinite(times[i])){feasible=false;break;}before+=times[i];
+   }
+   if(!feasible||Math.max(...times.map((t,i)=>Math.abs(t-prev[i])))<1e-8)break;
+  }
+  if(!feasible||sum(times)>=bestCost)continue;
+  const hs=H.slice();for(let i=0;i<order.length;i++){const j=order[i],t=times[i];if(t===0)continue;const f=detectionCost(p,j);for(const k of ids)hs[k]=k===j?flow(hs[k]+a[k]*f,a[k],detectionRate(p,k)/S[k],t-f)[0]:hs[k]+a[k]*t;}
+  if(Math.max(combined(hs,0),combined(hs,1))<=g+1e-9){bestCost=sum(times);bestPlan=order.map((j,i)=>[j,times[i]]).filter(x=>x[1]>0);}
+ }
+ return bestPlan;
+}
+function acceptanceIncrement(p:Config,S:number[],H:number[]){const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R);const j=ids.reduce((b,k)=>H[k]-g*share(p,k)>H[b]-g*share(p,b)?k:b);const b=detectionRate(p,j)/S[j];const target=accept(p,S[j],H[j],j,g*share(p,j)*.75);return [j,Number.isFinite(target)&&target>detectionCost(p,j)?target-detectionCost(p,j):1/b];}
 function compare(a: number[], b: number[]) { for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i])
         return a[i] - b[i];
@@ -217,7 +256,7 @@ function compare(a: number[], b: number[]) { for (let i = 0; i < a.length; i++) 
 function best<T>(items: T[], rank: (x: T) => number[]) { let b: T | undefined; for (const x of items)
     if (b === undefined || compare(rank(x), rank(b)) > 0)
         b = x; return b; }
-export function deliveryQuality(p: Config, I: number, T: number, H: number[], known: Mark[], seed: number) { const q = [0, 1].map(j => prior(p, j)[0]), audit = new Streams(seedOf(seed, 104729, 987654321)), latent: Mark[] = []; for (const j of [0, 1])
+export function deliveryQuality(p: Config, I: number, T: number, H: number[], known: Mark[], seed: number) { const q = Array.from({length:5},(_,j)=>prior(p,j)[0]), audit = new Streams(seedOf(seed, 104729, 987654321)), latent: Mark[] = []; for (const j of ids)
     for (let k = audit.poisson(H[j] / q[j]); k > 0; k--)
         latent.push(draw(p, j, audit.q)); function evaluate(items: Mark[]) { let valid = I, scope = T, missing = 0, removed = 0, bugs = 0, changes = 0; for (const [, , n, r] of items) {
     const loss = r * valid;
@@ -227,13 +266,18 @@ export function deliveryQuality(p: Config, I: number, T: number, H: number[], kn
     removed += Math.max(0, -n);
     bugs += Number(n > 0 || loss > 0);
     changes += Number(n !== 0 || loss > 0);
-} return { bugs, changes, invalidated: I - valid, scope_added: missing, scope_removed: removed, repair: Math.max(0, scope - valid), surplus: Math.max(0, valid - scope) }; } const out: Record<string, number> = { open_questions: known.length, known_U: 1 - known.reduce((v, m) => v * (1 - q[m[0]]), 1), latent_questions: latent.length }; for (const [name, items] of [['known', known], ['latent', latent], ['qa', [...known, ...latent]]] as [
+} return { bugs, changes, invalidated: I - valid, scope_added: missing, scope_removed: removed, repair: Math.max(0, scope - valid), surplus: Math.max(0, valid - scope) }; } const out: Record<string, number> = { open_questions: known.length, known_U: 1 - known.reduce((v, m) => v * (1 - prior(p,m[0])[0]), 1), latent_questions: latent.length }; for (const [name, items] of [['known', known], ['latent', latent], ['qa', [...known, ...latent]]] as [
     string,
     Mark[]
 ][])
     for (const [k, v] of Object.entries(evaluate(items)))
         out[name + '_' + k] = v; out.qa_build_effort = out.qa_repair / p.kB; return out; }
+export interface PendingReview { amount: number; ready: number; opportunities: number; }
 export interface Snapshot {
+    pending?: PendingReview[];
+    openPending?: number;
+    openOpportunities?: number;
+    elapsed?: number;
     I: number;
     T: number;
     H: number[];
@@ -254,6 +298,11 @@ export interface Forecast {
     lo: number;
     hi: number;
     completion: number;
+    mean_days?: number;
+    lo_days?: number;
+    hi_days?: number;
+    pending?: number;
+    CIwhat?:number; CIhow?:number; CFwhat?:number; CFhow?:number;
 }
 export interface Event {
     action: string;
@@ -299,7 +348,7 @@ export interface Options {
     budget?: number;
     checkpoints?: number[];
     branches?: number;
-    onForecastSamples?: (checkpoint: number, expenditure: number, samples: number[]) => void;
+    onForecastSamples?: (checkpoint: number, expenditure: number, samples: number[], elapsed?: number, daySamples?: number[]) => void;
 }
 type Candidate = {
     kind: 'review' | 'resolve';
@@ -311,53 +360,75 @@ type Candidate = {
     cost: number;
 };
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
-    const s = new DiscoveryStreams(seed), m = [prior(p, 0), prior(p, 1)], q = m.map(x => x[0]), d = decay(p);
-    check(p.R > 0 && p.kB > 0 && p.kD > 0 && p.kR > 0 && Math.min(...q) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
-    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? [p.CI0, p.CF0].map((c, j) => c === null ? q[j] * p.density * T : -Math.log(c)), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
-    const detectionSize = (j:number) => Math.max(1e-8, j===0 ? I : T-I);
-    const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(p.story_size, Math.max(0, T - I)), startE = E, startI = I, startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
+    const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
+    check(p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
+    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return share(p,j)*(c===null?q[j]*p.density*T:-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
+    const gated = p.reviewRequired ?? false, latency = p.tDB ?? 0, reviewerCost = p.fDB ?? .25, reviewRate = p.kDB ?? 5;
+    check(!gated || (p.R >= 2 && Number.isFinite(latency) && latency >= 0 && Number.isFinite(reviewerCost) && reviewerCost > 0 && Number.isFinite(reviewRate) && reviewRate >= 0), 'invalid review configuration');
+    let elapsed = o.snapshot?.elapsed ?? E/p.R, openPending = o.snapshot?.openPending ?? 0, openOpportunities = o.snapshot?.openOpportunities ?? 0;
+    const pending = o.snapshot?.pending?.map(x=>({...x})) ?? [];
+    const P = () => openPending + sum(pending.map(x=>x.amount));
+    const exposed = () => I + P();
+    const detectionSize = (j:number) => Math.max(1e-8, isExisting(j) ? exposed() : T-exposed());
+    const submit = () => { if(openPending > 1e-9) {pending.push({amount:openPending,ready:elapsed+latency,opportunities:openOpportunities});openPending=0;openOpportunities=0;} };
+    const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(p.story_size, Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
     let carriedRate = o.snapshot?.carried_rate ?? null;
     const currentMultiplier = () => carriedRate ?? buildMultiplier(seed, Math.trunc(trial), p.build_variability);
+    const startElapsed=elapsed; let reviewEffort=0, idleDays=0, reviewedBatches=0, peakPending=P(), pendingArea=0;
     let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
-    const events: Event[] = [], areas = [0, 0], gaps = [0, 0], counts = [0, 0], forecasts: Forecast[] = [], cp = o.checkpoints ?? [];
+    const events: Event[] = [], areas = [0, 0], gaps = [0, 0], counts = [0, 0, 0, 0, 0], forecasts: Forecast[] = [], cp = o.checkpoints ?? [];
     let ci = 0;
     const branches = o.branches ?? 0;
     const log = (action: string, kw: Record<string, number> = {}) => { if (o.trace || o.onEvent) {
-        const event = { action, E, I, T, CI: Math.exp(-H[0]), CF: Math.exp(-H[1]), ...kw };
+        const event = { action, E, I, T, ...(gated?{P:P(), day:elapsed}:{}), CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), ...kw };
         if (o.trace) events.push(event);
         o.onEvent?.(event);
     } };
     function spend(x: number, j = -1, built = 0) { if (E + x > budget + 1e-8)
-        throw Error('resource limit'); const old = H.slice(); let removed = 0; for (const k of [0, 1]) {
-        const [h, v] = flow(H[k], d[k] / p.R, k === j && detectionSize(k) > 0 ? p.kD / detectionSize(k) : 0, x);
+        throw Error('resource limit'); const old = H.slice(); let removed = 0; for (const k of ids) {
+        const [h, v] = flow(H[k], d[k] / p.R, k === j && detectionSize(k) > 0 ? detectionRate(p,k) / detectionSize(k) : 0, x);
         H[k] = h;
         if (k === j)
             removed = v / q[k];
-    } I += built; for (const k of [0, 1]) {
-        const c = (Math.exp(-old[k]) + Math.exp(-H[k])) / 2;
+    } pendingArea += P()*x/p.R; if(gated) openPending += built; else I += built; peakPending=Math.max(peakPending,P()); for (const k of [0,1]) {
+        const c = (confidence(old,k) + confidence(H,k)) / 2;
         areas[k] += x / p.R * c;
         gaps[k] += x / p.R * T * (1 - c);
-    } E += x; return removed; }
+    } E += x; elapsed += x/p.R; return removed; }
+    function idleUntil(day:number) {
+        const dt=Math.max(0,day-elapsed); check(dt>0,'nonpositive idle');
+        pendingArea+=P()*dt;
+        const old=H.slice();for(const k of ids)H[k]+=d[k]*dt;for(const k of [0,1]){const c=(confidence(old,k)+confidence(H,k))/2;areas[k]+=dt*c;gaps[k]+=dt*T*(1-c);}
+        elapsed+=dt; idleDays+=dt; log('wait_review',{duration:dt});
+    }
+    function completeReview() {
+        const batch=pending[0]; check(batch.ready<=elapsed+1e-9,'review not ready');
+        spend(reviewerCost); reviewEffort+=reviewerCost;
+        // Feedback applies only after reviewer effort has been spent; confidence gain is independent of deliberate examination.
+        const removed=H[3]*(-Math.expm1(-reviewRate*(batch.opportunities/p.kB)/detectionSize(3)));
+        H[3]-=removed; const found=discover(2,removed/m[2][0]);
+        pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost:reviewerCost});
+    }
     function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); counts[j] += n; for (let i = 0; i < n; i++)
         known.push(s.mark(p, j)); return n; }
     function examine(j: number, x: number, incidental = false) { if (incidental) {
         if (!T)
             return;
-        const removed = H[j] * (-Math.expm1(-p.kD * x / detectionSize(j)));
+        const removed = H[j] * (-Math.expm1(-(p.kDB ?? (detectionRate(p,j) * (p.incidentalScale ?? 1))) * x / detectionSize(j)));
         H[j] -= removed;
-        log('incidental', { channel: j, found: discover(j, removed / q[j]) });
+        log('incidental', { channel: j, found: discover(2, removed / m[2][0]) });
         return;
-    } spend(p.fD); const n = discover(j, spend(x, j)); if (j === 0)
-        D += x + p.fD;
+    } spend(detectionCost(p,j)); const n = discover(j, spend(x, j)); if (isExisting(j))
+        D += x + detectionCost(p,j);
     else
-        F += x + p.fD; log('review', { channel: j, found: n, cost: x + p.fD }); }
-    const value = (j: number, W: number) => (m[j][2] * (p.valuation_basis === 'T' ? T : W) + m[j][1]) / p.kB;
-    const reviewCandidates = () => { const actions: Candidate[] = []; for (const j of [0, 1]) {
+        F += x + detectionCost(p,j); log('review', { channel: j, found: n, cost: x + detectionCost(p,j) }); }
+    const value = (j: number, W: number) => (m[j][2] * (p.valuation_basis === 'split' ? (isExisting(j) ? exposed() : W) : p.valuation_basis === 'T' ? T : W) + m[j][1]) / p.kB;
+    const reviewCandidates = () => { const actions: Candidate[] = []; for (const j of ids) {
         if (T <= 1e-10 || H[j] <= 0)
             continue;
-        const v = value(j, Math.max(0, T - I)), theta = j === 0 ? p.thetaI : p.thetaF, b = p.kD / detectionSize(j), a = d[j] / p.R;
+        const v = value(j, Math.max(0, T - exposed())), theta = isExisting(j) ? p.thetaI : p.thetaF, b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
         for (const factor of [.125, .25, .5, 1, 2, 4]) {
-            const x = factor / b, cost = p.fD + x, after = flow(H[j] + a * p.fD, a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
+            const x = factor / b, cost = detectionCost(p,j) + x, after = flow(H[j] + a * detectionCost(p,j), a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
             if (net > 0)
                 actions.push({ kind: 'review', j, x, net, benefit, cost });
         }
@@ -374,26 +445,28 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         case 'consequence_first': return [Number(kind === 'resolve'), benefit, net / cost];
         default: throw Error('unknown policy');
     } }); }
-    function capture(nxt: number) { const fr = new Random(seedOf(seed, 7919, Math.trunc(nxt * 1000))), vals: number[] = []; for (let i = 0; i < branches; i++) {
+    function capture(nxt: number) { const fr = new Random(seedOf(seed, 7919, Math.trunc(nxt * 1000))), vals: number[] = [], dayVals:number[]=[]; for (let i = 0; i < branches; i++) {
         const ss = fr.below48(), stream = new Streams(ss + 1), marks = known.map(([j, c]) => { const a = draw(p, j, stream.q); return [j, c, a[2], a[3]] as Mark; });
         try {
-            vals.push(simulate(p, ss, { snapshot: { I, T, H, E, known: marks, gross, trial, queue, carried_rate: gross > trial - 1 + 1e-9 ? currentMultiplier() : null }, budget }).effort);
+            const result=simulate(p, ss, { snapshot: { I, T, H, E, known: marks, gross, trial, queue, pending, openPending, openOpportunities, elapsed, carried_rate: gross > trial - 1 + 1e-9 ? currentMultiplier() : null }, budget }); vals.push(result.effort); dayVals.push(result.days);
         }
         catch (e) {
             if (!(e instanceof Error) || !['resource limit', 'step limit'].includes(e.message))
                 throw e;
-            vals.push(Infinity);
+            vals.push(Infinity); dayVals.push(Infinity);
         }
-    } vals.sort((a, b) => a - b); o.onForecastSamples?.(nxt,E,vals.slice()); forecasts.push({ checkpoint: nxt, investment: I, expenditure: E, CI: Math.exp(-H[0]), CF: Math.exp(-H[1]), mean: sum(vals.map(v => Math.min(budget, v))) / branches, lo: vals[Math.max(0, Math.ceil(.1 * branches) - 1)], hi: vals[Math.ceil(.9 * branches) - 1], completion: vals.filter(Number.isFinite).length / branches }); }
+    } dayVals.sort((a,b)=>a-b); vals.sort((a, b) => a - b); o.onForecastSamples?.(nxt,E,vals.slice(),elapsed,dayVals.slice()); forecasts.push({ checkpoint: nxt, investment: I, expenditure: E, CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean: sum(vals.map(v => Math.min(budget, v))) / branches, lo: vals[Math.max(0, Math.ceil(.1 * branches) - 1)], hi: vals[Math.ceil(.9 * branches) - 1], completion: vals.filter(Number.isFinite).length / branches, ...(gated?{pending:P(),mean_days:dayVals.every(Number.isFinite)?sum(dayVals)/branches:Infinity,lo_days:dayVals[Math.max(0,Math.ceil(.1*branches)-1)],hi_days:dayVals[Math.ceil(.9*branches)-1]}:{}) }); }
     for (let step = 0; step < 100000; step++) {
         const W = queue.remaining;
-        check(Math.abs(W - Math.max(0, T - I)) < 1e-6, 'queue balance');
+        check(Math.abs(W - Math.max(0, T - exposed())) < 1e-6, 'queue balance');
         while (ci < cp.length && E >= cp[ci] - 1e-9) {
             if (branches)
                 capture(cp[ci]);
             ci++;
         }
-        const atRelease = W <= 1e-9, action = !atRelease && p.decision_policy !== 'legacy' ? selectAction(W) : undefined, eligible = atRelease ? known.filter(([j, c]) => p.release_rule === 'strict' || value(j, W) > p.thetaR * (p.fR + c / p.kR)) : [];
+        if(gated && W<=1e-9) submit();
+        if(gated && pending.length && pending[0].ready<=elapsed+1e-9) {completeReview();continue;}
+        const atRelease = W <= 1e-9 && P() <= 1e-9, action = !atRelease && p.decision_policy !== 'legacy' ? selectAction(W) : undefined, eligible = atRelease ? known.filter(([j, c]) => p.release_rule === 'strict' || value(j, W) > p.thetaR * (p.fR + c / p.kR)) : [];
         if (known.length) {
             let item: Mark;
             if (atRelease && eligible.length) {
@@ -412,41 +485,35 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 spend(cost);
                 Z += cost;
                 known.splice(known.indexOf(item), 1);
-                const loss = r * I;
-                I -= loss;
+                const loss = r * exposed();
+                I -= r*I;
+                if(gated) {openPending*=1-r; for(const b of pending)b.amount*=1-r;}
                 const actual = Math.max(-T, n);
                 T += actual;
                 L += loss;
                 N += actual;
-                queue.resize(Math.max(0, T - I));
+                queue.resize(Math.max(0, T - exposed()));
                 if (actual > 0)
-                    for (const k of [0, 1])
-                        H[k] += q[k] * p.density * actual;
+                    for (const k of ids)
+                        H[k] += share(p,k)*q[k] * p.density * actual;
                 log('resolve', { channel: j, n: actual, rework: loss });
                 continue;
             }
         }
         if (atRelease) {
-            if (Math.max(...H) <= -Math.log(p.CG) + 1e-10 && !eligible.length) {
-                check(Math.abs(E - startE - B - D - F - Z) < 1e-6 && Math.abs(I - startI - builtUnits + L) < 1e-6 && Math.abs(T - startT - N) < 1e-6, 'accounting');
-                const out: Result = { effort: E, days: E / p.R, rework: L, newwork: N, build: B, detect_I: D, detect_F: F, resolution: Z, first_build: firstBuild ?? 0, first_CF: firstCF ?? Math.exp(-H[1]), questions_I: counts[0], questions_F: counts[1], CI: Math.exp(-H[0]), CF: Math.exp(-H[1]), mean_CI: E > startE ? areas[0] / ((E - startE) / p.R) : 1, mean_CF: E > startE ? areas[1] / ((E - startE) / p.R) : 1, gap_I: gaps[0], gap_F: gaps[1], forecasts, ...deliveryQuality(p, I, T, H, known, seed), stories_completed: queue.completed, stories_cancelled: queue.cancelled, stories_added: queue.added, building_units: builtUnits };
+            if (Math.max(combined(H,0),combined(H,1)) <= -Math.log(p.CG) + 1e-10 && !eligible.length) {
+                check(Math.abs(E - startE - B - D - F - Z - reviewEffort) < 1e-6 && Math.abs(I - startI - builtUnits + L) < 1e-6 && Math.abs(T - startT - N) < 1e-6, 'accounting');
+                const out: Result = { effort: E, days: gated?elapsed:E/p.R, ...(gated?{review_effort:reviewEffort,idle_days:idleDays,reviewed_batches:reviewedBatches,peak_pending:peakPending,mean_pending:pendingArea/Math.max(1e-12,elapsed-startElapsed),pending_investment:P()}:{}), rework: L, newwork: N, build: B, detect_I: D, detect_F: F, resolution: Z, first_build: firstBuild ?? 0, first_CF: firstCF ?? confidence(H,1), questions_I: counts[0]+counts[2]+counts[3], questions_B: counts[2], questions_F: counts[1]+counts[4], CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean_CI: elapsed > startElapsed ? areas[0] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, mean_CF: elapsed > startElapsed ? areas[1] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, gap_I: gaps[0], gap_F: gaps[1], forecasts, ...deliveryQuality(p, I, T, H, known, seed), stories_completed: queue.completed, stories_cancelled: queue.cancelled, stories_added: queue.added, building_units: builtUnits };
                 if (o.trace) {
                     out.events = events;
                     out.story_resolutions = queue.resolved;
                 }
                 return out;
             }
-            const opt = acceptancePlan(p, [detectionSize(0),detectionSize(1)], H);
-            if (opt) {
-                const [, j, x, k, y] = opt, count = known.length;
-                if (x > 0)
-                    examine(j, x - p.fD);
-                if (y > 0 && known.length === count)
-                    examine(k, y - p.fD);
-                continue;
-            }
-            const [j, x] = acceptanceIncrement(p, [detectionSize(0),detectionSize(1)], H);
-            examine(j, x);
+            const sizes=Array.from({length:5},(_,j)=>detectionSize(j));
+            const opt=acceptancePlan(p,sizes,H);
+            if(opt?.length){const count=known.length;for(const [j,t] of opt){examine(j,t-detectionCost(p,j));if(known.length!==count)break;}continue;}
+            const [j,x]=acceptanceIncrement(p,sizes,H);examine(j,x);
             continue;
         }
         const review = p.decision_policy === 'legacy' ? best(reviewCandidates(), a => [a.net]) : action?.kind === 'review' ? action : undefined;
@@ -454,11 +521,12 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             examine(review.j, review.x);
             continue;
         }
+        if(gated && W<=1e-9) {check(pending.length>0,'missing pending review');idleUntil(pending[0].ready);continue;}
         if (firstBuild === undefined) {
             firstBuild = E;
-            firstCF = Math.exp(-H[1]);
+            firstCF = confidence(H,1);
         }
-        const b = Math.min(W, trial - gross), cost = b / p.kB * currentMultiplier();
+        const b = Math.min(W, trial - gross, gated?p.story_size-openPending:Infinity), cost = b / p.kB * currentMultiplier();
         spend(cost, -1, b);
         B += cost;
         builtUnits += b;
@@ -469,10 +537,11 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             trial++;
             carriedRate = null;
             if (s.b.random() < p.betaB) {
-                const j = H[0] >= H[1] ? 0 : 1;
-                examine(j, 1 / p.kB, true);
+                if(gated) openOpportunities++;
+                else {const j = 3; examine(j, 1 / p.kB, true);}
             }
         }
+        if(gated && (openPending>=p.story_size-1e-9 || queue.remaining<=1e-9)) submit();
     }
     throw Error('step limit');
 }

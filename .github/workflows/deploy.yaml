@@ -1,7 +1,7 @@
 name: Build and deploy playground
 on:
   push:
-    branches: [main]
+    branches: [main, integration/v16]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,9 +24,11 @@ jobs:
       - name: Build
         run: npm run build
       - name: Configure AWS credentials
+        if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::455033075271:role/GithubDeployer
           aws-region: us-east-1
       - name: Deploy to dedicated bucket
+        if: github.ref == 'refs/heads/main'
         run: aws s3 sync dist s3://dev-model-dward
