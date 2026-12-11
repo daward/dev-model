@@ -13,8 +13,8 @@ Resources:
     Properties:
       StageName: '$default'
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 2
-        ThrottlingRateLimit: 0.2
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
   ResearchFunction:
     Type: AWS::Serverless::Function
     Properties:
