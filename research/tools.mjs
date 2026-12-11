@@ -2,7 +2,7 @@ import {simulate} from '../dist/model.js';
 import {defaultEnvironment, newScenario, scenarioConfig, capabilityPresets, strategies} from '../dist/ui/configuration.js';
 import {activityTrace,bucketActivity,activities} from '../dist/ui/activity.js';
 import {z} from 'zod';
-const version='0.16.0', revision='7f0f2cdabbd0c28a9ec198692dc248e74308f56e', baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
+const version='0.16.0', revision='8d9b6627882e3a8f32cf477afde992f583f69d8a', baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
 const finite=(min,max)=>z.number().finite().min(min).max(max);
 const priority=finite(.01,10);
 const scope=z.array(z.tuple([finite(0,1),finite(-500,500)])).min(1).max(32).refine(a=>Math.abs(a.reduce((s,v)=>s+v[0],0)-1)<1e-8,'probabilities must sum to one');
