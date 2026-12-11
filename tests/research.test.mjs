@@ -11,3 +11,20 @@ test('sweep and constrained ranking',()=>{const q={...base,scenario,axes:[{param
 test('reject invalid or oversized experiment',()=>{assert.throws(()=>invoke('run_experiment',{...base,size:10000,scenarios:[scenario]}));assert.throws(()=>invoke('sweep_parameters',{...base,runs:24,scenario,axes:[{parameter:'people',values:[2,3,4,5,6]}]}),/budget/);assert.throws(()=>invoke('sweep_parameters',{...base,scenario,axes:[{parameter:'people',values:[1,5]}]}));});
 test('trajectory includes actual elapsed time and waiting',()=>{const r=invoke('inspect_trajectory',{...base,scenario:{...scenario,review_latency:5}});assert.equal(r.complete,true);assert.equal(r.samples.length,40);assert.ok(r.samples.some(s=>s.activity.Waiting>0));assert.ok(Math.abs(r.samples.at(-1).day-r.result.days)<1e-8);});
 test('MCP stdio end to end',async()=>{const c=new Client({name:'research-test',version:'1.0.0'});const t=new StdioClientTransport({command:process.execPath,args:['research/server.mjs']});try{await c.connect(t);const list=await c.listTools();assert.deepEqual(list.tools.map(t=>t.name).sort(),Object.keys(tools).sort());const r=await c.callTool({name:'run_experiment',arguments:{...base,scenarios:[scenario]}});assert.notEqual(r.isError,true);assert.equal(JSON.parse(r.content[0].text).results[0].completed,2);}finally{await c.close();}});
+
+test('configuration mapping covers playground keys',()=>{
+ const a=invoke('create_playground_link',{...base,environment:{...base.environment,I0:2,CI0:.8,CF0:.7,howShare:.3,channels:[{externalDecay:.01},{},{scope:[[1,2]]},{}]},scenarios:[{...scenario,review_required:false,review_cost:2,review_rate:8,resolution_cost:1,resolution_rate:3,building_confidence:.2,decision_policy:'net_value',channels:[{cost:2,rate:20},{},{cost:3,rate:30},{}]}]});
+ const c=a.job.scenarios[0];assert.equal(c.capabilities.fDB,2);assert.equal(c.capabilities.kDB,8);assert.equal(c.capabilities.reviewRequired,false);assert.equal(c.capabilities.fR,1);assert.equal(c.capabilities.kR,3);assert.equal(c.capabilities.betaB,.2);assert.equal(c.strategy.decision_policy,'net_value');assert.equal(c.capabilities.channels[2].rate,30);assert.equal(a.job.environment.channels[2].scope[0][1],2);assert.equal(a.job.environment.I0,2);
+});
+test('environment sweep and best link preserve selected values',()=>{
+ const q={...base,scenario,axes:[{parameter:'density',values:[0,.001]},{parameter:'size',values:[20,30]}]};const g=invoke('sweep_parameters',q);assert.equal(g.results.length,4);for(const r of g.results){assert.equal(r.config.density,r.parameters.density);assert.equal(r.config.T0,r.parameters.size);}
+ const o=invoke('optimize_strategy',{...q,objective:'days'});assert.ok(o.best);const j=JSON.parse(decodeURIComponent(new URL(o.best.playground_url).hash.slice(1)));assert.equal(j.environment.density,o.best.parameters.density);assert.equal(j.size,o.best.parameters.size);
+});
+test('bounded forecast branches return checkpoint distributions',()=>{
+ const a=invoke('run_experiment',{...base,runs:1,checkpoints:[0,2],branches:3,scenarios:[scenario]});assert.equal(a.results[0].completed,1);const f=a.results[0].rows[0].forecasts;assert.deepEqual(f.map(x=>x.checkpoint),[0,2]);assert.ok(f.every(x=>x.completion>=0&&x.completion<=1));assert.equal(a.playground_url,null);
+ assert.throws(()=>invoke('run_experiment',{...base,runs:24,checkpoints:[0,1],branches:24,scenarios:[scenario]}),/simulations/);
+});
+test('initialize an observed project state without pretending it is exact replay',()=>{
+ const snapshot={I:10,T:20,H:[0,0,0,0,0],E:12,elapsed:4};const a=invoke('run_experiment',{...base,runs:1,snapshot,scenarios:[{...scenario,review_required:false}]});assert.equal(a.results[0].completed,1);const r=a.results[0].rows[0];assert.equal(r.build,10);assert.equal(r.effort,22);assert.equal(a.playground_url,null);
+ assert.throws(()=>invoke('run_experiment',{...base,snapshot:{...snapshot,I:30},scenarios:[scenario]}),/snapshot/);
+});
