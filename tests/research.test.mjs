@@ -28,3 +28,16 @@ test('initialize an observed project state without pretending it is exact replay
  const snapshot={I:10,T:20,H:[0,0,0,0,0],E:12,elapsed:4};const a=invoke('run_experiment',{...base,runs:1,snapshot,scenarios:[{...scenario,review_required:false}]});assert.equal(a.results[0].completed,1);const r=a.results[0].rows[0];assert.equal(r.build,10);assert.equal(r.effort,22);assert.equal(a.playground_url,null);
  assert.throws(()=>invoke('run_experiment',{...base,snapshot:{...snapshot,I:30},scenarios:[scenario]}),/snapshot/);
 });
+
+test('stable JSON operation dispatch and live schema discovery',()=>{
+ const call=(operation,args={})=>invoke('research_json',{request_json:JSON.stringify({operation,arguments:args})});
+ const q={...base,scenarios:[{...scenario,review_cost:2}]};
+ assert.deepEqual(call('run_experiment',q),invoke('run_experiment',q));
+ const schema=call('schema').operations.run_experiment.input_schema;
+ assert.equal(schema.properties.scenarios.items.properties.review_cost.type,'number');
+ assert.equal(schema.properties.branches.maximum,24);
+ assert.throws(()=>call('run_experiment',{...q,scenarios:[{...scenario,unknown:1}]}));
+ assert.throws(()=>call('research_json',{}));
+ assert.throws(()=>invoke('research_json',{request_json:'not json'}),/valid JSON/);
+ assert.throws(()=>call('run_experiment',{...q,runs:24,branches:24,checkpoints:[0,1]}),/simulations/);
+});
