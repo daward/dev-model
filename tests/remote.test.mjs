@@ -26,3 +26,10 @@ test('Lambda adapter handles stateless JSON response',async()=>{
  const old=process.env.MCP_ACCESS_TOKEN;process.env.MCP_ACCESS_TOKEN=token;
  try{const r=await handler({rawPath:'/mcp/'+token,headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},requestContext:{http:{method:'POST'}},body:JSON.stringify(rpc('tools/list'))});assert.equal(r.statusCode,200);assert.equal(JSON.parse(r.body).result.tools.length,6);}finally{if(old===undefined)delete process.env.MCP_ACCESS_TOKEN;else process.env.MCP_ACCESS_TOKEN=old;}
 });
+
+test('IAM deployment probe exercises deployed tool and cannot be reached by API Gateway',async()=>{
+ const old=process.env.MCP_ACCESS_TOKEN;process.env.MCP_ACCESS_TOKEN=token;
+ try{assert.deepEqual(await handler({deploymentProbe:true}),{ok:true,tools:6,completed:1});
+ const r=await handler({deploymentProbe:true,requestContext:{http:{method:'POST'}},rawPath:'/mcp/wrong',body:'{}'});assert.equal(r.statusCode,404);}
+ finally{if(old===undefined)delete process.env.MCP_ACCESS_TOKEN;else process.env.MCP_ACCESS_TOKEN=old;}
+});

@@ -1,0 +1,21 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ResolveResearchStackFunction",
+      "Effect": "Allow",
+      "Action": "cloudformation:DescribeStackResource",
+      "Resource": "arn:aws:cloudformation:us-east-1:455033075271:stack/ca-research-mcp/*"
+    },
+    {
+      "Sid": "DeployOnlyResearchLambda",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:UpdateFunctionCode",
+        "lambda:GetFunctionConfiguration",
+        "lambda:InvokeFunction"
+      ],
+      "Resource": "arn:aws:lambda:us-east-1:455033075271:function:ca-research-mcp-ResearchFunction-*"
+    }
+  ]
+}

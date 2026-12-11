@@ -1,0 +1,79 @@
+name: Deploy research MCP
+on:
+  push:
+    branches: [integration/research-mcp]
+    paths:
+      - 'research/**'
+      - 'model.ts'
+      - 'ui/configuration.ts'
+      - 'ui/activity.ts'
+      - 'package*.json'
+      - 'tsconfig.json'
+      - 'tests/**'
+      - '.github/workflows/research-deploy.yaml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ca-research-mcp-deploy
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run test:research
+      - run: npm run package:research
+      - name: Zip and verify actual deployment artifact
+        run: |
+          (cd .research-package && zip -qr "$RUNNER_TEMP/research.zip" .)
+          unzip -t "$RUNNER_TEMP/research.zip" >/dev/null
+          mkdir "$RUNNER_TEMP/research-extracted"
+          unzip -q "$RUNNER_TEMP/research.zip" -d "$RUNNER_TEMP/research-extracted"
+          cd "$RUNNER_TEMP/research-extracted"
+          node --input-type=module -e "import {handler} from './research/http.mjs'; process.env.MCP_ACCESS_TOKEN='a'.repeat(64); const r=await handler({rawPath:'/mcp/'+'a'.repeat(64),requestContext:{http:{method:'POST'}},headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}); if(r.statusCode!==200||JSON.parse(r.body).result?.tools?.length!==6)throw Error('ZIP smoke test failed'); console.log('ZIP smoke test passed');"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-lambda
+          path: ${{ runner.temp }}/research.zip
+          retention-days: 7
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/integration/research-mcp'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: research-lambda
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::455033075271:role/GithubDeployer
+          aws-region: us-east-1
+      - name: Resolve existing Lambda and update code only
+        shell: bash
+        run: |
+          set -euo pipefail
+          fn=$(aws cloudformation describe-stack-resource --stack-name ca-research-mcp --logical-resource-id ResearchFunction --query StackResourceDetail.PhysicalResourceId --output text)
+          [[ "$fn" == ca-research-mcp-ResearchFunction-* ]]
+          echo "FUNCTION_NAME=$fn" >> "$GITHUB_ENV"
+          aws lambda update-function-code --function-name "$fn" --zip-file fileb://research.zip --query '{FunctionName:FunctionName,CodeSha256:CodeSha256}' --output json
+          aws lambda wait function-updated-v2 --function-name "$fn"
+      - name: Verify deployed Lambda and worker without retrieving access token
+        shell: bash
+        run: |
+          set -euo pipefail
+          # An authenticated direct Lambda invocation uses a dedicated probe, never an HTTP bypass.
+          aws lambda invoke --function-name "$FUNCTION_NAME" --cli-binary-format raw-in-base64-out --payload '{"deploymentProbe":true}' probe.json > invoke.json
+          jq -e 'has("FunctionError")|not' invoke.json >/dev/null
+          jq -e '.ok == true and .tools == 6 and .completed == 1' probe.json >/dev/null
+          echo "Live Lambda MCP tools and simulation verified."

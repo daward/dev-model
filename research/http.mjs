@@ -24,6 +24,19 @@ export async function handle(request,{accessToken=process.env.MCP_ACCESS_TOKEN,e
  finally{await server.close();}
 }
 export async function handler(event){
+ // Direct IAM-authorized deployment probe only. API Gateway always supplies requestContext.
+ if(event.deploymentProbe===true&&!event.requestContext){
+  const token=process.env.MCP_ACCESS_TOKEN;
+  if(!token||token.length<32)throw Error('Access token not configured');
+  const call=async(method,params={})=>{
+   const r=await handle(new Request('https://mcp.invalid/mcp/'+token,{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}));
+   if(r.status!==200)throw Error('Probe HTTP '+r.status);
+   const j=await r.json();if(j.error||j.result?.isError)throw Error('Probe MCP failure');return j.result;
+  };
+  const list=await call('tools/list');
+  const run=await call('tools/call',{name:'run_experiment',arguments:{size:20,people:5,runs:1,environment:{CG:.7,density:0,decay_external_I:0,decay_external_F:0,decay_internal_I:0,decay_internal_F:0},scenarios:[{name:'CA',capability:'CA'}]}});
+  return {ok:true,tools:list.tools.length,completed:JSON.parse(run.content[0].text).results[0].completed};
+ }
  const headers=new Headers(event.headers??{}),method=event.requestContext?.http?.method??'POST';
  const raw=event.body??'',body=event.isBase64Encoded?Buffer.from(raw,'base64'):Buffer.from(raw);
  if(body.length>MAX_BODY)return {statusCode:413,headers:{'content-type':'application/json'},body:'{"error":"Request too large"}'};
