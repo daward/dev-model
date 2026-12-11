@@ -8,8 +8,8 @@ const req=(body,path=url,headers={})=>new Request(path,{method:'POST',headers:{'
 test('stateless remote MCP initialize, list and call',async()=>{
  const opts={accessToken:token};
  const init=await handle(req(rpc('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'test',version:'1'}})),opts);assert.equal(init.status,200);assert.equal((await init.json()).result.serverInfo.name,'continuous-alignment-research');
- const list=await handle(req(rpc('tools/list')),opts);assert.equal(list.status,200);assert.equal((await list.json()).result.tools.length,7);
- const call=await handle(req(rpc('tools/call',{name:'run_experiment',arguments:{size:20,runs:1,people:5,environment:{CG:.7,density:0},scenarios:[{name:'CA',capability:'CA'}]}})),opts);
+ const list=await handle(req(rpc('tools/list')),opts);assert.equal(list.status,200);assert.equal((await list.json()).result.tools.map(t=>t.name).sort(),['describe_model','research_json']);
+ const call=await handle(req(rpc('tools/call',{name:'research_json',arguments:{request_json:JSON.stringify({operation:'run_experiment',arguments:{size:20,runs:1,people:5,environment:{CG:.7,density:0},scenarios:[{name:'CA',capability:'CA'}]}})}})),opts);
  assert.equal(call.status,200);const out=(await call.json()).result;assert.notEqual(out.isError,true);assert.equal(JSON.parse(out.content[0].text).results[0].completed,1);
 });
 test('access and request limits',async()=>{
@@ -24,12 +24,12 @@ test('hard worker timeout interrupts synchronous code',async()=>{
 });
 test('Lambda adapter handles stateless JSON response',async()=>{
  const old=process.env.MCP_ACCESS_TOKEN;process.env.MCP_ACCESS_TOKEN=token;
- try{const r=await handler({rawPath:'/mcp/'+token,headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},requestContext:{http:{method:'POST'}},body:JSON.stringify(rpc('tools/list'))});assert.equal(r.statusCode,200);assert.equal(JSON.parse(r.body).result.tools.length,7);}finally{if(old===undefined)delete process.env.MCP_ACCESS_TOKEN;else process.env.MCP_ACCESS_TOKEN=old;}
+ try{const r=await handler({rawPath:'/mcp/'+token,headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},requestContext:{http:{method:'POST'}},body:JSON.stringify(rpc('tools/list'))});assert.equal(r.statusCode,200);assert.equal(JSON.parse(r.body).result.tools.length,2);}finally{if(old===undefined)delete process.env.MCP_ACCESS_TOKEN;else process.env.MCP_ACCESS_TOKEN=old;}
 });
 
 test('IAM deployment probe exercises deployed tool and cannot be reached by API Gateway',async()=>{
  const old=process.env.MCP_ACCESS_TOKEN;process.env.MCP_ACCESS_TOKEN=token;
- try{assert.deepEqual(await handler({deploymentProbe:true}),{ok:true,tools:7,completed:1});
+ try{assert.deepEqual(await handler({deploymentProbe:true}),{ok:true,tools:2,completed:1});
  const r=await handler({deploymentProbe:true,requestContext:{http:{method:'POST'}},rawPath:'/mcp/wrong',body:'{}'});assert.equal(r.statusCode,404);}
  finally{if(old===undefined)delete process.env.MCP_ACCESS_TOKEN;else process.env.MCP_ACCESS_TOKEN=old;}
 });
