@@ -1,7 +1,7 @@
 import { config, defaults, type Config } from '../model.js';
 type Channel=NonNullable<Config['channels']>[number];
 export const channelNames=['Existing what','Future what','Existing how','Future how'] as const;
-export const environmentKeys = ['CG','story_size','build_variability','density','decay_external_I','decay_internal_I','decay_external_F','decay_internal_F','CI0','CF0','I0','tG','nI','nF','rI','rF','c_range','nB','rB','c_range_B','howShare','release_rule','valuation_basis'] as const;
+export const environmentKeys = ['CG','story_size','build_variability','logical_coupling','density','decay_external_I','decay_internal_I','decay_external_F','decay_internal_F','CI0','CF0','I0','tG','nI','nF','rI','rF','c_range','nB','rB','c_range_B','howShare','release_rule','valuation_basis'] as const;
 export const strategyKeys = ['thetaI','thetaF','thetaR','decision_policy'] as const;
 export const capabilityKeys = ['fR','kR','kB','betaB','reviewRequired','tDB','fDB','kDB'] as const;
 export type Environment = Pick<Config,typeof environmentKeys[number]> & {channels:Channel[]};
