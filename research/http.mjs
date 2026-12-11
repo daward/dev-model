@@ -41,6 +41,17 @@ export async function handler(event){
  const raw=event.body??'',body=event.isBase64Encoded?Buffer.from(raw,'base64'):Buffer.from(raw);
  if(body.length>MAX_BODY)return {statusCode:413,headers:{'content-type':'application/json'},body:'{"error":"Request too large"}'};
  const url='https://mcp.invalid'+(event.rawPath??'/');
- const response=await handle(new Request(url,{method,headers,body:method==='POST'?body:undefined}));
- return {statusCode:response.status,headers:Object.fromEntries(response.headers),body:await response.text()};
+ // Diagnostic metadata only: never log URLs, credentials, raw bodies or tool arguments.
+ let rpc;try{rpc=JSON.parse(body.toString('utf8'));}catch{}
+ const safeMethod=typeof rpc?.method==='string'&&/^(initialize|ping|tools\/(list|call)|resources\/(list|templates\/list|read|subscribe|unsubscribe)|prompts\/(list|get)|notifications\/[a-zA-Z]+|logging\/setLevel|completion\/complete)$/.test(rpc.method)?rpc.method:undefined;
+ const safeVersion=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:undefined;
+ const safeHeader=(name)=>{const value=headers.get(name);return value?{json:value.includes('application/json'),sse:value.includes('text/event-stream'),other:!value.includes('application/json')&&!value.includes('text/event-stream')}:undefined;};
+ console.info('MCP request',JSON.stringify({method,accept:safeHeader('accept'),contentType:safeHeader('content-type'),originPresent:headers.has('origin'),protocolVersion:safeVersion(headers.get('mcp-protocol-version')),sessionPresent:headers.has('mcp-session-id'),rpcMethod:safeMethod,rpcId:typeof rpc?.id==='number'?rpc.id:undefined,requestedVersion:safeVersion(rpc?.params?.protocolVersion)}));
+ try{
+  const response=await handle(new Request(url,{method,headers,body:method==='POST'?body:undefined}));
+  const responseBody=await response.text();
+  let result;try{result=JSON.parse(responseBody);}catch{}
+  console.info('MCP response',JSON.stringify({status:response.status,contentType:response.headers.get('content-type'),protocolVersion:safeVersion(result?.result?.protocolVersion),rpcErrorCode:result?.error?.code,toolCount:Array.isArray(result?.result?.tools)?result.result.tools.length:undefined,toolError:result?.result?.isError===true}));
+  return {statusCode:response.status,headers:Object.fromEntries(response.headers),body:responseBody};
+ }catch(e){console.error('MCP handler exception',JSON.stringify({name:e instanceof Error?e.name:'Unknown',frames:e instanceof Error?e.stack?.split('\n').slice(1).filter(line=>line.includes('/var/task/')).slice(0,8):undefined}));throw e;}
 }
