@@ -8,7 +8,7 @@ const req=(body,path=url,headers={})=>new Request(path,{method:'POST',headers:{'
 test('stateless remote MCP initialize, list and call',async()=>{
  const opts={accessToken:token};
  const init=await handle(req(rpc('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'test',version:'1'}})),opts);assert.equal(init.status,200);assert.equal((await init.json()).result.serverInfo.name,'continuous-alignment-research');
- const list=await handle(req(rpc('tools/list')),opts);assert.equal(list.status,200);assert.equal((await list.json()).result.tools.map(t=>t.name).sort(),['describe_model','research_json']);
+ const list=await handle(req(rpc('tools/list')),opts);assert.equal(list.status,200);assert.deepEqual((await list.json()).result.tools.map(t=>t.name).sort(),['describe_model','research_json']);
  const call=await handle(req(rpc('tools/call',{name:'research_json',arguments:{request_json:JSON.stringify({operation:'run_experiment',arguments:{size:20,runs:1,people:5,environment:{CG:.7,density:0},scenarios:[{name:'CA',capability:'CA'}]}})}})),opts);
  assert.equal(call.status,200);const out=(await call.json()).result;assert.notEqual(out.isError,true);assert.equal(JSON.parse(out.content[0].text).results[0].completed,1);
 });
