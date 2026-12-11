@@ -36,7 +36,7 @@ jobs:
           mkdir "$RUNNER_TEMP/research-extracted"
           unzip -q "$RUNNER_TEMP/research.zip" -d "$RUNNER_TEMP/research-extracted"
           cd "$RUNNER_TEMP/research-extracted"
-          node --input-type=module -e "import {handler} from './research/http.mjs'; process.env.MCP_ACCESS_TOKEN='a'.repeat(64); const r=await handler({rawPath:'/mcp/'+'a'.repeat(64),requestContext:{http:{method:'POST'}},headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}); if(r.statusCode!==200||JSON.parse(r.body).result?.tools?.length!==6)throw Error('ZIP smoke test failed'); console.log('ZIP smoke test passed');"
+          node --input-type=module -e "import {handler} from './research/http.mjs'; process.env.MCP_ACCESS_TOKEN='a'.repeat(64); const r=await handler({rawPath:'/mcp/'+'a'.repeat(64),requestContext:{http:{method:'POST'}},headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}); if(r.statusCode!==200||!JSON.parse(r.body).result?.tools?.some(t=>t.name==='research_json'&&t.inputSchema?.properties?.request_json?.type==='string'))throw Error('ZIP smoke test failed'); console.log('ZIP smoke test passed');"
       - uses: actions/upload-artifact@v4
         with:
           name: research-lambda
@@ -91,5 +91,5 @@ jobs:
           # An authenticated direct Lambda invocation uses a dedicated probe, never an HTTP bypass.
           aws lambda invoke --function-name "$FUNCTION_NAME" --cli-binary-format raw-in-base64-out --payload '{"deploymentProbe":true}' probe.json > invoke.json
           jq -e 'has("FunctionError")|not' invoke.json >/dev/null
-          jq -e '.ok == true and .tools == 6 and .completed == 1' probe.json >/dev/null
+          jq -e '.ok == true and .tools >= 7 and .completed == 1' probe.json >/dev/null
           echo "Live Lambda MCP tools and simulation verified."
