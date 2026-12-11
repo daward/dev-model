@@ -58,8 +58,10 @@ export interface Config {
     release_rule: 'strict' | 'permissive';
     story_size: number;
     build_variability: number;
+    /** Examination size exponent; 1 preserves linear scaling, 0 is fully local. */
+    logical_coupling?: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], rI: [.65, 0, .10], rF: [.25, 0, .10], c_range: [.5, 1.5], decision_policy: 'legacy', valuation_basis: 'split', release_rule: 'permissive', story_size: 10, build_variability: 0 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], rI: [.65, 0, .10], rF: [.25, 0, .10], c_range: [.5, 1.5], decision_policy: 'legacy', valuation_basis: 'split', release_rule: 'permissive', story_size: 10, build_variability: 0, logical_coupling: 1 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
@@ -72,6 +74,12 @@ const share=(p:Config,j:number)=>j>=3?(p.howShare??.5):1-(p.howShare??.5);
 const combined=(H:number[],j:number)=>H[j]+H[j+3];
 const confidence=(H:number[],j:number)=>Math.exp(-combined(H,j));
 const detectionCost = (p: Config, j: number) => channel(p,j)?.cost ?? (isExisting(j) ? p.fDI : p.fDF) ?? p.fD;
+/** Normalize at 100 investment units; preserve legacy behavior exactly at exponent 1. */
+export function examinationSize(size:number, coupling=1):number {
+    check(Number.isFinite(coupling)&&coupling>=0&&coupling<=1,'invalid logical coupling');
+    const s=Math.max(1e-8,size);
+    return coupling===1?s:100*Math.pow(s/100,coupling);
+}
 const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
 const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:share(p,j)*((channel(p,j)?.externalDecay??(isExisting(j)?p.decay_external_I:p.decay_external_F))+(channel(p,j)?.internalDecay??(isExisting(j)?p.decay_internal_I:p.decay_internal_F))*p.R));
 // CPython Random integer seeding and MT19937 double generation. BigInt keeps
@@ -370,7 +378,9 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const pending = o.snapshot?.pending?.map(x=>({...x})) ?? [];
     const P = () => openPending + sum(pending.map(x=>x.amount));
     const exposed = () => I + P();
-    const detectionSize = (j:number) => Math.max(1e-8, isExisting(j) ? exposed() : T-exposed());
+    const coupling=p.logical_coupling??1;
+    check(Number.isFinite(coupling)&&coupling>=0&&coupling<=1,'invalid logical coupling');
+    const detectionSize = (j:number) => examinationSize(isExisting(j) ? exposed() : T-exposed(),coupling);
     const submit = () => { if(openPending > 1e-9) {pending.push({amount:openPending,ready:elapsed+latency,opportunities:openOpportunities});openPending=0;openOpportunities=0;} };
     const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(p.story_size, Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
     let carriedRate = o.snapshot?.carried_rate ?? null;
