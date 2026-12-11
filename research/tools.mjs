@@ -60,8 +60,31 @@ function grid(x){
  const b=clock(),results=jobs.map((j,i)=>({parameters:cells[i],people:j.people,...evaluate(j,j.scenarios[0],b)}));
  return {...metadata(),axes,environment:x.environment,base_scenario:x.scenario,size:x.size,people:x.people,seed:x.seed,runs:x.runs,results,truncated:results.some(r=>r.attempted<x.runs)};
 }
+function describeSchema(s){
+ const d=s._def,t=d.typeName;
+ if(t==='ZodOptional')return {...describeSchema(d.innerType),optional:true};
+ if(t==='ZodDefault')return {...describeSchema(d.innerType),optional:true,default:d.defaultValue()};
+ if(t==='ZodNullable')return {...describeSchema(d.innerType),nullable:true};
+ if(t==='ZodEffects')return {...describeSchema(d.schema),additional_validation:true};
+ if(t==='ZodObject')return {type:'object',properties:Object.fromEntries(Object.entries(s.shape).map(([k,v])=>[k,describeSchema(v)])),required:Object.entries(s.shape).filter(([,v])=>!v.isOptional()).map(([k])=>k),additionalProperties:false};
+ if(t==='ZodArray')return {type:'array',items:describeSchema(d.type),...(d.minLength?{minItems:d.minLength.value}:{}),...(d.maxLength?{maxItems:d.maxLength.value}:{}),...(d.exactLength?{minItems:d.exactLength.value,maxItems:d.exactLength.value}:{})};
+ if(t==='ZodTuple')return {type:'array',items:d.items.map(describeSchema),minItems:d.items.length,maxItems:d.items.length};
+ if(t==='ZodEnum')return {type:'string',enum:d.values};
+ if(t==='ZodBoolean')return {type:'boolean'};
+ if(t==='ZodNumber'||t==='ZodString'){const out={type:t==='ZodNumber'?'number':'string'};for(const c of d.checks??[]){if(c.kind==='int')out.type='integer';if(c.kind==='min')out[t==='ZodNumber'?'minimum':'minLength']=c.value;if(c.kind==='max')out[t==='ZodNumber'?'maximum':'maxLength']=c.value;}return out;}
+ return {type:'unknown'};
+}
 const define=(description,schema,run)=>({description,schema,run});
 export const tools={
+ research_json:define('Stable research entry point. Set request_json to a JSON string with operation (describe_model, run_experiment, sweep_parameters, optimize_strategy, inspect_trajectory, create_playground_link, or schema) and arguments (object). Use operation schema with arguments {} to discover current argument schemas. All requests use the same validation and compute limits as typed tools.',z.object({request_json:z.string().min(2).max(24000)}).strict(),({request_json})=>{
+  let parsed;try{parsed=JSON.parse(request_json);}catch{throw Error('request_json must contain valid JSON');}
+  const envelope=z.object({operation:z.enum(['schema','describe_model','run_experiment','sweep_parameters','optimize_strategy','inspect_trajectory','create_playground_link']),arguments:z.record(z.unknown()).default({})}).strict().parse(parsed);
+  if(envelope.operation==='schema'){
+   z.object({}).strict().parse(envelope.arguments);
+   return {...metadata(),limits,operations:Object.fromEntries(Object.entries(tools).filter(([name])=>name!=='research_json').map(([name,t])=>[name,{description:t.description,input_schema:describeSchema(t.schema)}]))};
+  }
+  return invoke(envelope.operation,envelope.arguments);
+ }),
  describe_model:define('Describe model, defaults, supported parameters and limits. Read this before designing an experiment.',z.object({}).strict(),()=>({...metadata(),limits,environment_defaults:defaultEnvironment(),capability_presets:capabilityPresets,strategy_presets:strategies,priority_convention:'Higher priority means greater willingness to spend effort; theta=1/priority.',comparison_guidance:'Use identical environments and seeds; compare completion rates first. Validate screening winners on fresh seeds.',schema_guidance:'Scenario fields override capability and strategy presets. Costs/rates apply to both what/how within existing or future unless overridden by channels. Channel order: existing what, future what, existing how, future how. Environment channels override distributions and decay; scenario channels override cost and rate. For same future decay set multiplier 1 in all scenarios.'})),
  run_experiment:define('Compare up to six scenarios on matched seeds. Returns per-seed results, conditional metrics, failures and a reproducible playground link.',z.object({...common,scenarios:z.array(scenarioSchema).min(1).max(6)}).strict(),execute),
  sweep_parameters:define('Evaluate a one- or two-dimensional grid of supported parameters. Suitable for sensitivity charts and heatmaps.',z.object({...common,scenario:scenarioSchema,axes:z.array(axis).min(1).max(2)}).strict(),grid),
