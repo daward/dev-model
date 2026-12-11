@@ -64,11 +64,12 @@ test('confidence channel accounting reconciles for completed run',()=>{
  assert.equal(r.questions_F,r.discoveries_future_what+r.discoveries_future_how);
 });
 
-test('logical coupling scales examination at a fixed 100-unit reference',()=>{
+test('logical coupling scales examination without reference normalization',()=>{
  assert.equal(examinationSize(1000,1),1000);
- assert.equal(examinationSize(1000,0),100);
- for(const c of [0,.25,.5,.75,1])assert.equal(examinationSize(100,c),100);
- assert.ok(Math.abs(examinationSize(1000,.5)-100*Math.sqrt(10))<1e-10);
+ assert.equal(examinationSize(1000,0),1);
+ for(const c of [0,.25,.5,.75,1])assert.equal(examinationSize(1,c),1);
+ for(const size of [10,50,100,1000,5000]){assert.ok(examinationSize(size,.25)<=examinationSize(size,.5));assert.ok(examinationSize(size,.5)<=examinationSize(size,1));}
+ assert.ok(Math.abs(examinationSize(1000,.5)-Math.sqrt(1000))<1e-10);
  assert.ok(Number.isFinite(examinationSize(0,.5)));
  assert.throws(()=>examinationSize(100,1.1),/logical coupling/);
 });
