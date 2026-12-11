@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
-import {simulate} from '../dist/model.js';
+import {simulate,examinationSize} from '../dist/model.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,decay_external_I:0,decay_external_F:0,decay_internal_I:0,decay_internal_F:0}};
@@ -62,4 +62,21 @@ test('confidence channel accounting reconciles for completed run',()=>{
  assert.ok(Math.abs(r.detect_F-r.examination_future_what-r.examination_future_how)<1e-6);
  assert.equal(r.questions_I,r.discoveries_existing_what+r.discoveries_existing_how+r.questions_B);
  assert.equal(r.questions_F,r.discoveries_future_what+r.discoveries_future_how);
+});
+
+test('logical coupling scales examination at a fixed 100-unit reference',()=>{
+ assert.equal(examinationSize(1000,1),1000);
+ assert.equal(examinationSize(1000,0),100);
+ for(const c of [0,.25,.5,.75,1])assert.equal(examinationSize(100,c),100);
+ assert.ok(Math.abs(examinationSize(1000,.5)-100*Math.sqrt(10))<1e-10);
+ assert.ok(Number.isFinite(examinationSize(0,.5)));
+ assert.throws(()=>examinationSize(100,1.1),/logical coupling/);
+});
+test('logical coupling is an environmental sweep and defaults preserve results',()=>{
+ const q={...base,runs:1,environment:{...base.environment,CI0:.5,CF0:.5},scenarios:[scenario]};
+ const a=invoke('run_experiment',q),b=invoke('run_experiment',{...q,environment:{...q.environment,logical_coupling:1}});
+ assert.deepEqual(a.results[0].rows,b.results[0].rows);
+ const g=invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'logical_coupling',values:[0,.5,1]}]});
+ assert.deepEqual(g.results.map(r=>r.config.logical_coupling),[0,.5,1]);
+ assert.throws(()=>invoke('run_experiment',{...q,environment:{logical_coupling:1.1}}));
 });
