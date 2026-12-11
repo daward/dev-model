@@ -41,3 +41,25 @@ test('stable JSON operation dispatch and live schema discovery',()=>{
  assert.throws(()=>invoke('research_json',{request_json:'not json'}),/valid JSON/);
  assert.throws(()=>call('run_experiment',{...q,runs:24,branches:24,checkpoints:[0,1]}),/simulations/);
 });
+
+test('larger project and configurable expenditure limit retain completed accounting',()=>{
+ const a=invoke('run_experiment',{...base,size:5000,runs:1,expenditure_multiplier:20,scenarios:[{...scenario,review_required:false}]});
+ const row=a.results[0].rows[0];assert.equal(row.complete,true);assert.equal(row.expenditure_limit,100000);assert.equal(a.playground_url,null);
+});
+test('censored rows preserve partial expenditure, scope, investment and examination accounting',()=>{
+ const q={...base,runs:1,expenditure_multiplier:1,environment:{...base.environment,CI0:.1,CF0:.1},scenarios:[{...scenario,review_cost:5}]};
+ const a=invoke('run_experiment',q),r=a.results[0].rows[0];assert.equal(r.complete,false);assert.equal(r.reason,'resource limit');assert.ok(r.effort<=r.expenditure_limit);assert.ok(Number.isFinite(r.investment)&&Number.isFinite(r.scope));assert.equal(r.qa_bugs,null);
+ assert.ok(Math.abs(r.effort-r.build-r.detect_I-r.detect_F-r.resolution-r.review_effort)<1e-6);
+ assert.ok(Math.abs(r.detect_I-r.examination_existing_what-r.examination_existing_how)<1e-6);
+ assert.ok(Math.abs(r.detect_F-r.examination_future_what-r.examination_future_how)<1e-6);
+ assert.equal(a.results[0].metrics.effort,null);
+ const t=invoke('inspect_trajectory',{...base,expenditure_multiplier:1,environment:q.environment,scenario:q.scenarios[0]});assert.equal(t.complete,false);assert.ok(Number.isFinite(t.result.effort));
+});
+test('confidence channel accounting reconciles for completed run',()=>{
+ const a=invoke('run_experiment',{...base,runs:1,environment:{...base.environment,CI0:.6,CF0:.6},scenarios:[scenario]});
+ const r=a.results[0].rows[0];assert.equal(r.complete,true);assert.ok(r.detect_I+r.detect_F>0);
+ assert.ok(Math.abs(r.detect_I-r.examination_existing_what-r.examination_existing_how)<1e-6);
+ assert.ok(Math.abs(r.detect_F-r.examination_future_what-r.examination_future_how)<1e-6);
+ assert.equal(r.questions_I,r.discoveries_existing_what+r.discoveries_existing_how+r.questions_B);
+ assert.equal(r.questions_F,r.discoveries_future_what+r.discoveries_future_how);
+});
