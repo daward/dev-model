@@ -83,7 +83,7 @@ jobs:
           [[ "$fn" == ca-research-mcp-ResearchFunction-* ]]
           echo "FUNCTION_NAME=$fn" >> "$GITHUB_ENV"
           aws lambda update-function-code --function-name "$fn" --zip-file fileb://research.zip --query '{FunctionName:FunctionName,CodeSha256:CodeSha256}' --output json
-          aws lambda wait function-updated-v2 --function-name "$fn"
+          aws lambda wait function-updated --function-name "$fn"
       - name: Verify deployed Lambda and worker without retrieving access token
         shell: bash
         run: |
