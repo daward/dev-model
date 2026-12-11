@@ -16,6 +16,15 @@
         "lambda:InvokeFunction"
       ],
       "Resource": "arn:aws:lambda:us-east-1:455033075271:function:ca-research-mcp-ResearchFunction-*"
+    },
+    {
+      "Sid": "ManageOnlyResearchApiDefaultStage",
+      "Effect": "Allow",
+      "Action": [
+        "apigateway:GET",
+        "apigateway:PATCH"
+      ],
+      "Resource": "arn:aws:apigateway:us-east-1::/apis/m2af3cr845/stages/$default"
     }
   ]
 }
