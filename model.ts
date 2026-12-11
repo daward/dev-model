@@ -74,11 +74,10 @@ const share=(p:Config,j:number)=>j>=3?(p.howShare??.5):1-(p.howShare??.5);
 const combined=(H:number[],j:number)=>H[j]+H[j+3];
 const confidence=(H:number[],j:number)=>Math.exp(-combined(H,j));
 const detectionCost = (p: Config, j: number) => channel(p,j)?.cost ?? (isExisting(j) ? p.fDI : p.fDF) ?? p.fD;
-/** Normalize at 100 investment units; preserve legacy behavior exactly at exponent 1. */
+/** Sublinear examination scaling, without an arbitrary reference project size. */
 export function examinationSize(size:number, coupling=1):number {
     check(Number.isFinite(coupling)&&coupling>=0&&coupling<=1,'invalid logical coupling');
-    const s=Math.max(1e-8,size);
-    return coupling===1?s:100*Math.pow(s/100,coupling);
+    return Math.pow(Math.max(1e-8,size),coupling);
 }
 const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
 const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:share(p,j)*((channel(p,j)?.externalDecay??(isExisting(j)?p.decay_external_I:p.decay_external_F))+(channel(p,j)?.internalDecay??(isExisting(j)?p.decay_internal_I:p.decay_internal_F))*p.R));
