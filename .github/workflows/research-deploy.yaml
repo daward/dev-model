@@ -52,6 +52,7 @@ jobs:
     env:
       AWS_REGION: us-east-1
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: research-lambda
@@ -59,6 +60,21 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::455033075271:role/GithubDeployer
           aws-region: us-east-1
+      - name: Reconcile research API stage throttling
+        shell: bash
+        run: |
+          set -euo pipefail
+          api=$(aws cloudformation describe-stack-resource --stack-name ca-research-mcp --logical-resource-id ResearchApi --query StackResourceDetail.PhysicalResourceId --output text)
+          [[ "$api" == m2af3cr845 ]]
+          burst=$(awk '/^[[:space:]]+ThrottlingBurstLimit:/ {print $2}' research/template.yaml)
+          rate=$(awk '/^[[:space:]]+ThrottlingRateLimit:/ {print $2}' research/template.yaml)
+          [[ "$burst" =~ ^[0-9]+$ && "$rate" =~ ^[0-9]+([.][0-9]+)?$ ]]
+          settings=$(aws apigatewayv2 get-stage --api-id "$api" --stage-name '$default' --query DefaultRouteSettings --output json)
+          desired=$(jq -c --argjson burst "$burst" --argjson rate "$rate" '(. // {}) | .ThrottlingBurstLimit=$burst | .ThrottlingRateLimit=$rate' <<< "$settings")
+          if ! jq -e --argjson burst "$burst" --argjson rate "$rate" '.ThrottlingBurstLimit==$burst and .ThrottlingRateLimit==$rate' <<< "$settings" >/dev/null; then
+            aws apigatewayv2 update-stage --api-id "$api" --stage-name '$default' --default-route-settings "$desired" --query DefaultRouteSettings --output json
+          fi
+          aws apigatewayv2 get-stage --api-id "$api" --stage-name '$default' --query DefaultRouteSettings --output json | jq -e --argjson burst "$burst" --argjson rate "$rate" '.ThrottlingBurstLimit==$burst and .ThrottlingRateLimit==$rate'
       - name: Resolve existing Lambda and update code only
         shell: bash
         run: |
