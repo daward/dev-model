@@ -9,7 +9,6 @@ export type Mark = [
 export interface Config {
     /** Order: existing what, future what, existing how, future how. */
     channels?: { cost?:number; rate?:number; externalDecay?:number; internalDecay?:number; scope?:number[][]; resolution?:number[] }[];
-    howShare?: number;
     T0: number;
     R: number;
     tG: number | null;
@@ -67,7 +66,7 @@ const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => 
 const ids=[0,1,3,4];
 const isExisting=(j:number)=>j===0||j===3||j===2;
 const channel=(p:Config,j:number)=>p.channels?.[ids.indexOf(j)];
-const share=(p:Config,j:number)=>j>=3?(p.howShare??.5):1-(p.howShare??.5);
+const uncertaintyShare=.5;
 const combined=(H:number[],j:number)=>H[j]+H[j+3];
 const confidence=(H:number[],j:number)=>Math.exp(-combined(H,j));
 const detectionCost = (p: Config, j: number) => channel(p,j)?.cost ?? (isExisting(j) ? p.fDI : p.fDF) ?? p.fD;
@@ -88,7 +87,7 @@ export function invalidatedWork(p:Config,j:number,size:number,severity:number):n
     return affectedWork(size,questionComplexity(p,j))*severity;
 }
 const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
-const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:share(p,j)*((channel(p,j)?.externalDecay??(isExisting(j)?p.decay_external_I:p.decay_external_F))+(channel(p,j)?.internalDecay??(isExisting(j)?p.decay_internal_I:p.decay_internal_F))*p.R));
+const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:uncertaintyShare*((channel(p,j)?.externalDecay??(isExisting(j)?p.decay_external_I:p.decay_external_F))+(channel(p,j)?.internalDecay??(isExisting(j)?p.decay_internal_I:p.decay_internal_F))*p.R));
 // CPython Random integer seeding and MT19937 double generation. BigInt keeps
 // stream seeds exact even for 48-bit forecast seeds multiplied by constants.
 class Random {
@@ -251,7 +250,7 @@ function acceptancePlan(p:Config,S:number[],H:number[]):number[][]|null {
   for(let iter=0;iter<20;iter++){
    const prev=times.slice();let before=0;
    for(let i=0;i<order.length;i++){
-    const j=order[i],after=sum(prev.slice(i+1)),target=g*share(p,j)-a[j]*after;
+    const j=order[i],after=sum(prev.slice(i+1)),target=g*uncertaintyShare-a[j]*after;
     if(target<=0){feasible=false;break;}
     times[i]=accept(p,S[j],H[j]+a[j]*before,j,target);if(!Number.isFinite(times[i])){feasible=false;break;}before+=times[i];
    }
@@ -263,7 +262,7 @@ function acceptancePlan(p:Config,S:number[],H:number[]):number[][]|null {
  }
  return bestPlan;
 }
-function acceptanceIncrement(p:Config,S:number[],H:number[]){const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R);const j=ids.reduce((b,k)=>H[k]-g*share(p,k)>H[b]-g*share(p,b)?k:b);const b=detectionRate(p,j)/S[j];const target=accept(p,S[j],H[j],j,g*share(p,j)*.75);return [j,Number.isFinite(target)&&target>detectionCost(p,j)?target-detectionCost(p,j):1/b];}
+function acceptanceIncrement(p:Config,S:number[],H:number[]){const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R);const j=ids.reduce((b,k)=>H[k]-g*uncertaintyShare>H[b]-g*share(p,b)?k:b);const b=detectionRate(p,j)/S[j];const target=accept(p,S[j],H[j],j,g*uncertaintyShare*.75);return [j,Number.isFinite(target)&&target>detectionCost(p,j)?target-detectionCost(p,j):1/b];}
 function compare(a: number[], b: number[]) { for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i])
         return a[i] - b[i];
@@ -391,7 +390,7 @@ type Candidate = {
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
     check(p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
-    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return share(p,j)*(c===null?q[j]*p.density*T:-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
+    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*T:-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
     const gated = p.reviewRequired ?? false, latency = p.tDB ?? 0, reviewerCost = p.fDB ?? .25, reviewRate = p.kDB ?? 5;
     check(!gated || (p.R >= 2 && Number.isFinite(latency) && latency >= 0 && Number.isFinite(reviewerCost) && reviewerCost > 0 && Number.isFinite(reviewRate) && reviewRate >= 0), 'invalid review configuration');
     let elapsed = o.snapshot?.elapsed ?? E/p.R, openPending = o.snapshot?.openPending ?? 0, openOpportunities = o.snapshot?.openOpportunities ?? 0;
@@ -537,7 +536,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 queue.resize(Math.max(0, T - exposed()));
                 if (actual > 0)
                     for (const k of ids)
-                        H[k] += share(p,k)*q[k] * p.density * actual;
+                        H[k] += uncertaintyShare*q[k] * p.density * actual;
                 log('resolve', { channel: j, n: actual, rework: loss });
                 continue;
             }
