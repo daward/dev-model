@@ -25,8 +25,8 @@ export const researchParameterDefinitions = [
     "legacy": "review_cost",
     "name": "reviewer_effort_per_batch",
     "symbol": "fDB",
-    "label": "Reviewer effort per batch",
-    "description": "Fixed person-days per submitted review batch."
+    "label": "Minimum reviewer effort per batch",
+    "description": "Minimum person-days per review; actual effort scales with batch size and both complexities, capped at 24.5 times the minimum."
   },
   {
     "legacy": "review_latency",
