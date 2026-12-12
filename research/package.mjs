@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 const dest=resolve('.research-package');
 rmSync(dest,{recursive:true,force:true});mkdirSync(dest,{recursive:true});
-for(const path of ['dist/model.js','dist/ui/configuration.js','dist/ui/activity.js','research/tools.mjs','research/mcp.mjs','research/worker.mjs','research/bounded.mjs','research/http.mjs']){
+for(const path of ['dist/model.js','dist/ui/configuration.js','dist/ui/parameter-definitions.js','dist/ui/activity.js','research/tools.mjs','research/mcp.mjs','research/worker.mjs','research/bounded.mjs','research/http.mjs']){
  const dir=path.slice(0,path.lastIndexOf('/'));mkdirSync(join(dest,dir),{recursive:true});cpSync(path,join(dest,path));
 }
 const p=JSON.parse(readFileSync('package.json','utf8'));writeFileSync(join(dest,'package.json'),JSON.stringify({private:true,type:'module',dependencies:p.dependencies}));
