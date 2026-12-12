@@ -1,7 +1,7 @@
 import { config, defaults, type Config } from '../model.js';
 type Channel=NonNullable<Config['channels']>[number];
 export const channelNames=['Existing what','Future what','Existing how','Future how'] as const;
-export const environmentKeys = ['CG','story_size','build_variability','requirements_complexity','code_complexity','density','decay_external_I','decay_internal_I','decay_external_F','decay_internal_F','CI0','CF0','I0','tG','nI','nF','c_range','nB','c_range_B','howShare','release_rule'] as const;
+export const environmentKeys = ['CG','story_size','build_variability','requirements_complexity','code_complexity','density','decay_external_I','decay_internal_I','decay_external_F','decay_internal_F','CI0','CF0','I0','tG','nI','nF','c_range','nB','c_range_B','release_rule'] as const;
 export const strategyKeys = ['thetaI','thetaF','thetaR','decision_policy'] as const;
 export const capabilityKeys = ['fR','kR','kB','betaB','reviewRequired','tDB','fDB','kDB'] as const;
 export type Environment = Pick<Config,typeof environmentKeys[number]> & {channels:Channel[]};
@@ -11,7 +11,7 @@ export type Scenario = {name:string; strategy:Strategy; capabilities:Capabilitie
 export type Job = {scenarios:Scenario[];environment:Environment;size:number;people:number;runs:number;seed:number;checkpoint:number;branches:number;deadline?:number;forecastInterval?:number};
 function pick<K extends keyof Config>(source:Config, keys:readonly K[]):Pick<Config,K>{return Object.fromEntries(keys.map(k=>[k,structuredClone(source[k])])) as Pick<Config,K>}
 const channels=(ic:number,fc:number,ir:number,fr:number)=>[{cost:ic,rate:ir},{cost:fc,rate:fr},{cost:ic,rate:ir},{cost:fc,rate:fr}];
-export const defaultEnvironment=():Environment=>({...pick(defaults,environmentKeys),howShare:.5,nB:[[.98,0],[.02,1]],c_range_B:[.1,.5],channels:[{},{},{},{}]});
+export const defaultEnvironment=():Environment=>({...pick(defaults,environmentKeys),nB:[[.98,0],[.02,1]],c_range_B:[.1,.5],channels:[{},{},{},{}]});
 export const defaultStrategy=():Strategy=>({...pick(defaults,strategyKeys),thetaR:1});
 export const defaultCapabilities=():Capabilities=>({...pick(defaults,capabilityKeys),reviewRequired:true,tDB:0,fDB:.25,kDB:5,channels:channels(4,4,50,50),futureDecayScale:1});
 export const strategies:Record<string,Partial<Strategy>>={Waterfall:{thetaI:1,thetaF:.1,thetaR:.25},Agile:{thetaI:.25,thetaF:1,thetaR:.25},Balanced:{thetaI:1,thetaF:1,thetaR:1}};
