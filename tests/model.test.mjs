@@ -58,3 +58,5 @@ test('wrong what and how decisions invalidate actual work according to their own
   near(a.effort,a.build+a.resolution);near(b.effort,b.build+b.resolution);
  }
 });
+
+test('equal what/how weights and retired allocation migration',()=>{const env=migrateEnvironment({howShare:.2});assert.ok(!('howShare' in env));const r=simulate(config({...simple,betaB:0}),1,{trace:true});near(r.events[0].CIwhat,.9);near(r.events[0].CIhow,.9);near(r.events[0].CFwhat,.9);near(r.events[0].CFhow,.9);});
