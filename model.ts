@@ -262,7 +262,7 @@ function acceptancePlan(p:Config,S:number[],H:number[]):number[][]|null {
  }
  return bestPlan;
 }
-function acceptanceIncrement(p:Config,S:number[],H:number[]){const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R);const j=ids.reduce((b,k)=>H[k]-g*uncertaintyShare>H[b]-g*share(p,b)?k:b);const b=detectionRate(p,j)/S[j];const target=accept(p,S[j],H[j],j,g*uncertaintyShare*.75);return [j,Number.isFinite(target)&&target>detectionCost(p,j)?target-detectionCost(p,j):1/b];}
+function acceptanceIncrement(p:Config,S:number[],H:number[]){const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R);const j=ids.reduce((b,k)=>H[k]-g*uncertaintyShare>H[b]-g*uncertaintyShare?k:b);const b=detectionRate(p,j)/S[j];const target=accept(p,S[j],H[j],j,g*uncertaintyShare*.75);return [j,Number.isFinite(target)&&target>detectionCost(p,j)?target-detectionCost(p,j):1/b];}
 function compare(a: number[], b: number[]) { for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i])
         return a[i] - b[i];
