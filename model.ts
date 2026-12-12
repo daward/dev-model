@@ -295,6 +295,18 @@ export interface Snapshot {
     queue?: BuildQueue;
     carried_rate?: number | null;
 }
+export interface ResearchCheckpoint {
+    checkpoint: number;
+    expenditure: number;
+    build: number;
+    detect_I: number;
+    detect_F: number;
+    resolution: number;
+    review_effort: number;
+    investment: number;
+    scope: number;
+    pending: number;
+}
 export interface Forecast {
     checkpoint: number;
     investment: number;
@@ -340,13 +352,14 @@ export interface Result {
     gap_I: number;
     gap_F: number;
     forecasts: Forecast[];
+    checkpoints?: ResearchCheckpoint[];
     events?: Event[];
     story_resolutions?: StoryResolution[];
     stories_completed: number;
     stories_cancelled: number;
     stories_added: number;
     building_units: number;
-    [key: string]: number | Forecast[] | Event[] | StoryResolution[] | undefined;
+    [key: string]: number | Forecast[] | ResearchCheckpoint[] | Event[] | StoryResolution[] | undefined;
 }
 export interface Options {
     trace?: boolean;
@@ -388,6 +401,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const examination = [0,0,0,0,0];
     let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
     const events: Event[] = [], areas = [0, 0], gaps = [0, 0], counts = [0, 0, 0, 0, 0], forecasts: Forecast[] = [], cp = o.checkpoints ?? [];
+    const checkpoints: ResearchCheckpoint[] = [];
     let ci = 0;
     const branches = o.branches ?? 0;
     const log = (action: string, kw: Record<string, number> = {}) => { if (o.trace || o.onEvent) {
@@ -468,6 +482,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     } dayVals.sort((a,b)=>a-b); vals.sort((a, b) => a - b); o.onForecastSamples?.(nxt,E,vals.slice(),elapsed,dayVals.slice()); forecasts.push({ checkpoint: nxt, investment: I, expenditure: E, CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean: sum(vals.map(v => Math.min(budget, v))) / branches, lo: vals[Math.max(0, Math.ceil(.1 * branches) - 1)], hi: vals[Math.ceil(.9 * branches) - 1], completion: vals.filter(Number.isFinite).length / branches, ...(gated?{pending:P(),mean_days:dayVals.every(Number.isFinite)?sum(dayVals)/branches:Infinity,lo_days:dayVals[Math.max(0,Math.ceil(.1*branches)-1)],hi_days:dayVals[Math.ceil(.9*branches)-1]}:{}) }); }
     function result(complete: boolean): Result {
                 const out: Result = { investment: I, scope: T, expenditure_limit: budget, examination_existing_what: examination[0], examination_future_what: examination[1], examination_existing_how: examination[3], examination_future_how: examination[4], discoveries_existing_what: counts[0], discoveries_future_what: counts[1], discoveries_existing_how: counts[3], discoveries_future_how: counts[4], effort: E, days: gated?elapsed:E/p.R, ...(gated?{review_effort:reviewEffort,idle_days:idleDays,reviewed_batches:reviewedBatches,peak_pending:peakPending,mean_pending:pendingArea/Math.max(1e-12,elapsed-startElapsed),pending_investment:P()}:{}), rework: L, newwork: N, build: B, detect_I: D, detect_F: F, resolution: Z, first_build: firstBuild ?? 0, first_CF: firstCF ?? confidence(H,1), questions_I: counts[0]+counts[2]+counts[3], questions_B: counts[2], questions_F: counts[1]+counts[4], CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean_CI: elapsed > startElapsed ? areas[0] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, mean_CF: elapsed > startElapsed ? areas[1] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, gap_I: gaps[0], gap_F: gaps[1], forecasts, ...(complete ? deliveryQuality(p, I, T, H, known, seed) : {open_questions:known.length}), stories_completed: queue.completed, stories_cancelled: queue.cancelled, stories_added: queue.added, building_units: builtUnits };
+                if (cp.length) out.checkpoints = checkpoints.slice();
                 if (o.trace) {
                     out.events = events;
                     out.story_resolutions = queue.resolved;
@@ -479,6 +494,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         const W = queue.remaining;
         check(Math.abs(W - Math.max(0, T - exposed())) < 1e-6, 'queue balance');
         while (ci < cp.length && E >= cp[ci] - 1e-9) {
+            checkpoints.push({checkpoint:cp[ci], expenditure:E, build:B, detect_I:D, detect_F:F, resolution:Z, review_effort:reviewEffort, investment:I, scope:T, pending:P()});
             if (branches)
                 capture(cp[ci]);
             ci++;
