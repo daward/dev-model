@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
-import {simulate,examinationSize} from '../dist/model.js';
+import {simulate,examinationSize,affectedWork,invalidatedWork,config,questionComplexity} from '../dist/model.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,decay_external_I:0,decay_external_F:0,decay_internal_I:0,decay_internal_F:0}};
@@ -64,22 +64,22 @@ test('confidence channel accounting reconciles for completed run',()=>{
  assert.equal(r.questions_F,r.discoveries_future_what+r.discoveries_future_how);
 });
 
-test('logical coupling scales examination without reference normalization',()=>{
+test('complexity scales examination without reference normalization',()=>{
  assert.equal(examinationSize(1000,1),1000);
  assert.equal(examinationSize(1000,0),1);
  for(const c of [0,.25,.5,.75,1])assert.equal(examinationSize(1,c),1);
  for(const size of [10,50,100,1000,5000]){assert.ok(examinationSize(size,.25)<=examinationSize(size,.5));assert.ok(examinationSize(size,.5)<=examinationSize(size,1));}
  assert.ok(Math.abs(examinationSize(1000,.5)-Math.sqrt(1000))<1e-10);
  assert.ok(Number.isFinite(examinationSize(0,.5)));
- assert.throws(()=>examinationSize(100,1.1),/logical coupling/);
+ assert.throws(()=>examinationSize(100,1.1),/complexity/);
 });
-test('logical coupling is an environmental sweep and defaults preserve results',()=>{
+test('complexity is an environmental sweep and defaults preserve results',()=>{
  const q={...base,runs:1,environment:{...base.environment,CI0:.5,CF0:.5},scenarios:[scenario]};
- const a=invoke('run_experiment',q),b=invoke('run_experiment',{...q,environment:{...q.environment,logical_coupling:1}});
+ const a=invoke('run_experiment',q),b=invoke('run_experiment',{...q,environment:{...q.environment,requirements_complexity:1}});
  assert.deepEqual(a.results[0].rows,b.results[0].rows);
- const g=invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'logical_coupling',values:[0,.5,1]}]});
- assert.deepEqual(g.results.map(r=>r.config.logical_coupling),[0,.5,1]);
- assert.throws(()=>invoke('run_experiment',{...q,environment:{logical_coupling:1.1}}));
+ const g=invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'requirements_complexity',values:[0,.5,1]}]});
+ assert.deepEqual(g.results.map(r=>r.config.requirements_complexity),[0,.5,1]);
+ assert.throws(()=>invoke('run_experiment',{...q,environment:{requirements_complexity:1.1}}));
 });
 
 test('activity checkpoints without forecast branches preserve outcome and effort accounting',()=>{
@@ -120,4 +120,21 @@ test('UI-aligned MCP vocabulary maps identically to deprecated aliases',()=>{
  const desc=invoke('describe_model',{});assert.ok(desc.parameter_definitions.some(p=>p.name==='building_effectiveness'&&p.symbol==='kB'));
  const schema=invoke('research_json',{request_json:JSON.stringify({operation:'schema'})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
  assert.match(schema.building_effectiveness.description,/Building effectiveness/);assert.match(schema.building_rate.description,/Deprecated alias/);
+});
+
+test('requirements and code complexity independently govern examination and loss',()=>{
+ const a=config({requirements_complexity:0,code_complexity:1}),b=config({requirements_complexity:1,code_complexity:0});
+ for(const j of [0,1,2,3,4]){
+  const isWhat=j===0||j===1;
+  assert.equal(questionComplexity(a,j),isWhat?0:1);
+  assert.equal(invalidatedWork(a,j,100,1),isWhat?1:100);
+  assert.equal(invalidatedWork(b,j,100,1),isWhat?100:1);
+  assert.equal(invalidatedWork(a,j,0,1),0);
+  assert.ok(invalidatedWork(a,j,.5,1)<=.5);
+ }
+ assert.equal(affectedWork(100,.5),10);
+ const q={...base,runs:1,scenario,axes:[{parameter:'requirements_complexity',values:[0,1]},{parameter:'code_complexity',values:[0,1]}]};
+ const r=invoke('sweep_parameters',q);assert.equal(r.results.length,4);
+ for(const x of r.results){assert.equal(x.config.requirements_complexity,x.parameters.requirements_complexity);assert.equal(x.config.code_complexity,x.parameters.code_complexity);}
+ for(const env of [{logical_coupling:.5},{valuation_basis:'split'},{rI:[1,0,.2]},{invalidation_max:.1},{channels:[{invalidation:[1,0,.2]},{},{},{}]}])assert.throws(()=>invoke('run_experiment',{...base,runs:1,environment:env,scenarios:[scenario]}));
 });
