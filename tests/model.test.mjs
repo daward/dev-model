@@ -44,3 +44,17 @@ test('legacy coupling maps to both complexity controls',()=>{
  assert.equal(env.requirements_complexity,.4);assert.equal(env.code_complexity,.4);
  assert.ok(!('rI' in env)&&!('valuation_basis' in env)&&!('logical_coupling' in env));
 });
+
+test('wrong what and how decisions invalidate actual work according to their own complexity',()=>{
+ const initial={I:100,T:100,H:[0,0,0,0,0],E:0};
+ const base=config({...simple,T0:100,I0:100,reviewRequired:false,release_rule:'strict',CG:.7,betaB:0});
+ for(const j of [0,1,2,3,4]){
+  const isWhat=j===0||j===1;
+  const run=(requirements_complexity,code_complexity)=>simulate(config({...base,requirements_complexity,code_complexity}),42,{snapshot:{...initial,known:[[j,1,0,1]]},trace:true});
+  const a=run(0,1),b=run(1,0);
+  near(a.rework,isWhat?1:100);near(b.rework,isWhat?100:1);
+  near(a.build,a.rework);near(b.build,b.rework);
+  near(a.investment,100);near(b.investment,100);
+  near(a.effort,a.build+a.resolution);near(b.effort,b.build+b.resolution);
+ }
+});
