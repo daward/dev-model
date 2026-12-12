@@ -1,0 +1,87 @@
+// Shared UI labels and research vocabulary; model symbols remain unchanged.
+export const researchParameterDefinitions = [
+  {
+    "legacy": "building_rate",
+    "name": "building_effectiveness",
+    "symbol": "kB",
+    "label": "Building effectiveness",
+    "description": "Implementation units per person-day; building cost = units / kB times variability."
+  },
+  {
+    "legacy": "building_confidence",
+    "name": "learning_by_doing_probability",
+    "symbol": "betaB",
+    "label": "Learning-by-doing probability per built unit",
+    "description": "Probability of a learning-by-doing opportunity per built unit."
+  },
+  {
+    "legacy": "review_rate",
+    "name": "code_review_effectiveness",
+    "symbol": "kDB",
+    "label": "Code review effectiveness",
+    "description": "Confidence acquisition effectiveness, not reviewer throughput."
+  },
+  {
+    "legacy": "review_cost",
+    "name": "reviewer_effort_per_batch",
+    "symbol": "fDB",
+    "label": "Reviewer effort per batch",
+    "description": "Fixed person-days per submitted review batch."
+  },
+  {
+    "legacy": "review_latency",
+    "name": "review_waiting_time",
+    "symbol": "tDB",
+    "label": "Review waiting time (days)",
+    "description": "Minimum elapsed days before a submitted batch becomes reviewable."
+  },
+  {
+    "legacy": "resolution_rate",
+    "name": "resolution_effectiveness",
+    "symbol": "kR",
+    "label": "Resolution effectiveness",
+    "description": "Divisor of variable resolution effort: fR + c/kR."
+  },
+  {
+    "legacy": "resolution_cost",
+    "name": "resolution_fixed_cost",
+    "symbol": "fR",
+    "label": "Resolution fixed cost",
+    "description": "Fixed person-days per resolution, in addition to variable effort."
+  },
+  {
+    "legacy": "existing_cost",
+    "name": "existing_examination_fixed_cost",
+    "symbol": "channels[0,2].cost",
+    "label": "Fixed examination cost",
+    "description": "Fixed person-days per existing-work examination, both what and how."
+  },
+  {
+    "legacy": "future_cost",
+    "name": "future_examination_fixed_cost",
+    "symbol": "channels[1,3].cost",
+    "label": "Fixed examination cost",
+    "description": "Fixed person-days per future-work examination, both what and how."
+  },
+  {
+    "legacy": "existing_rate",
+    "name": "existing_examination_effectiveness",
+    "symbol": "channels[0,2].rate",
+    "label": "Examination effectiveness",
+    "description": "Existing-work confidence acquisition effectiveness; divided by effective examination size."
+  },
+  {
+    "legacy": "future_rate",
+    "name": "future_examination_effectiveness",
+    "symbol": "channels[1,3].rate",
+    "label": "Examination effectiveness",
+    "description": "Future-work confidence acquisition effectiveness; divided by effective examination size."
+  }
+] as const;
+export const parameterLabels: Record<string,string> = Object.fromEntries(researchParameterDefinitions.map(p=>[p.symbol,p.label]));
+export const examinationLabels = {cost:'Fixed examination cost',rate:'Examination effectiveness'} as const;
+export const priorityDefinitions = [
+ {name:'existing_priority',symbol:'thetaI',label:'Existing confidence priority'},
+ {name:'future_priority',symbol:'thetaF',label:'Future confidence priority'},
+ {name:'resolution_priority',symbol:'thetaR',label:'Uncertainty resolution priority'}
+] as const;
