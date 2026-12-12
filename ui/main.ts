@@ -1,3 +1,4 @@
+import {parameterLabels,examinationLabels,priorityDefinitions} from './parameter-definitions.js';
 import {activities,activityColors,bucketActivity} from './activity.js';
 import { defaults, type Config } from '../model.js';
 import type { Run } from './worker.js';
@@ -8,8 +9,8 @@ const colors=['#a66c2b','#647a96','#167b69','#a25b7b','#82703e','#406c85'];
 let environment=defaultEnvironment(),scenarios=defaultScenarios(), rows:Run[]=[], worker:Worker|null=null, lastJob:Job|null=null;
 type NumericField=[string,string,number,number];
 const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['story_size','Story size',.1,1000],['build_variability','Building variability',0,.99],['density','Question density',0,1],['decay_external_I','Existing external decay',0,1],['decay_internal_I','Existing per-person decay',0,1],['decay_external_F','Future external decay',0,1],['decay_internal_F','Future per-person decay',0,1],['I0','Initial accepted investment',0,1000],['howShare','How share of initial uncertainty and decay',.01,.99]];
-const strategyFields:NumericField[]=[['thetaI','Existing confidence priority',.01,100],['thetaF','Future confidence priority',.01,100],['thetaR','Uncertainty resolution priority',.01,100]];
-const capabilityFields:NumericField[]=[['fR','Resolution fixed cost',0,100],['kR','Resolution effectiveness',.01,100],['kB','Building effectiveness',.01,100],['betaB','Learning-by-doing probability per built unit',0,1],['kDB','Code review effectiveness',0,1000],['fDB','Reviewer effort per batch',.000001,100],['tDB','Review waiting time (days)',0,1000],['futureDecayScale','Future decay multiplier (1 = shared, 0 = stable)',0,10]];
+const strategyFields:NumericField[]=[['thetaI',priorityDefinitions[0].label,.01,100],['thetaF',priorityDefinitions[1].label,.01,100],['thetaR',priorityDefinitions[2].label,.01,100]];
+const capabilityFields:NumericField[]=[['fR',parameterLabels.fR,0,100],['kR',parameterLabels.kR,.01,100],['kB',parameterLabels.kB,.01,100],['betaB',parameterLabels.betaB,0,1],['kDB',parameterLabels.kDB,0,1000],['fDB',parameterLabels.fDB,.000001,100],['tDB',parameterLabels.tDB,0,1000],['futureDecayScale','Future decay multiplier (1 = shared, 0 = stable)',0,10]];
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
 function numberField(target:object,[key,label,min,max]:NumericField,nullable=false){
  const l=el('label','',label),input=document.createElement('input'),data=target as Record<string,unknown>;
@@ -41,7 +42,7 @@ function renderScenarios(){
   card.append(el('h4','group-title','Strategy'),presetSelect('Strategy preset',Object.keys(strategies),p=>{s.strategy={...defaultStrategy(),...strategies[p]};renderScenarios()}));
   const st=el('div','fields group-fields');st.append(...strategyFields.map(f=>priorityField(s.strategy,f)),selectField(s.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));card.append(st,el('p','hint','Higher priority means greater willingness to spend effort.'));
   card.append(el('h4','group-title','Capabilities'),presetSelect('Capability preset',Object.keys(capabilityPresets),p=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])};renderScenarios()}));
-  const cap=el('div','fields group-fields');cap.append(...capabilityFields.map(f=>numberField(s.capabilities,f)));const review=el('label','scope-toggle','Require code review before crediting investment'),check=document.createElement('input');check.type='checkbox';check.checked=!!s.capabilities.reviewRequired;check.onchange=()=>s.capabilities.reviewRequired=check.checked;review.prepend(check);card.append(cap,review);s.capabilities.channels.forEach((c,k)=>{card.append(el('h4','group-title',channelNames[k]+' examination'));const fields=el('div','fields group-fields');fields.append(numberField(c,['cost','Fixed examination cost',0,100]),numberField(c,['rate','Examination effectiveness',.01,1000]));card.append(fields)});host.append(card);
+  const cap=el('div','fields group-fields');cap.append(...capabilityFields.map(f=>numberField(s.capabilities,f)));const review=el('label','scope-toggle','Require code review before crediting investment'),check=document.createElement('input');check.type='checkbox';check.checked=!!s.capabilities.reviewRequired;check.onchange=()=>s.capabilities.reviewRequired=check.checked;review.prepend(check);card.append(cap,review);s.capabilities.channels.forEach((c,k)=>{card.append(el('h4','group-title',channelNames[k]+' examination'));const fields=el('div','fields group-fields');fields.append(numberField(c,['cost',examinationLabels.cost,0,100]),numberField(c,['rate',examinationLabels.rate,.01,1000]));card.append(fields)});host.append(card);
  });
 }
 function readDistributions(){
