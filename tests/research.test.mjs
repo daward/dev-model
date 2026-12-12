@@ -105,3 +105,19 @@ test('failed runs retain activity checkpoints',()=>{
  assert.equal(r.checkpoints[0].checkpoint,0);assert.equal(r.checkpoints[0].build,0);
  for(const c of r.checkpoints)assert.ok(Math.abs(c.expenditure-c.build-c.detect_I-c.detect_F-c.resolution-c.review_effort)<1e-6);
 });
+
+test('UI-aligned MCP vocabulary maps identically to deprecated aliases',()=>{
+ const old={name:'same',building_rate:2,building_confidence:.1,review_rate:7,review_cost:2,review_latency:1,resolution_rate:3,resolution_cost:.4,existing_cost:.5,future_cost:.6,existing_rate:60,future_rate:70,existing_priority:2};
+ const modern={name:'same',building_effectiveness:2,learning_by_doing_probability:.1,code_review_effectiveness:7,reviewer_effort_per_batch:2,review_waiting_time:1,resolution_effectiveness:3,resolution_fixed_cost:.4,existing_examination_fixed_cost:.5,future_examination_fixed_cost:.6,existing_examination_effectiveness:60,future_examination_effectiveness:70,existing_priority:2};
+ const q={...base,runs:1,scenarios:[old,modern]};
+ const [a,b]=invoke('run_experiment',q).results;assert.deepEqual(a.config,b.config);assert.deepEqual(a.rows,b.rows);
+ assert.equal(b.config.kB,2);assert.equal(b.config.betaB,.1);assert.equal(b.config.kDB,7);assert.equal(b.config.fDB,2);assert.equal(b.config.tDB,1);assert.equal(b.config.kR,3);assert.equal(b.config.fR,.4);assert.equal(b.config.thetaI,.5);
+ assert.deepEqual(b.config.channels.map(c=>[c.cost,c.rate]),[[.5,60],[.6,70],[.5,60],[.6,70]]);
+ assert.throws(()=>invoke('run_experiment',{...q,scenarios:[{...modern,building_rate:3}]}),/Conflicting values/);
+ const grid=invoke('sweep_parameters',{...base,runs:1,scenario:old,axes:[{parameter:'building_effectiveness',values:[1,2]}]});
+ assert.deepEqual(grid.results.map(r=>r.config.kB),[1,2]);
+ assert.throws(()=>invoke('sweep_parameters',{...base,runs:1,scenario:old,axes:[{parameter:'building_effectiveness',values:[1,2]},{parameter:'building_rate',values:[1,2]}]}),/distinct/);
+ const desc=invoke('describe_model',{});assert.ok(desc.parameter_definitions.some(p=>p.name==='building_effectiveness'&&p.symbol==='kB'));
+ const schema=invoke('research_json',{request_json:JSON.stringify({operation:'schema'})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
+ assert.match(schema.building_effectiveness.description,/Building effectiveness/);assert.match(schema.building_rate.description,/Deprecated alias/);
+});
