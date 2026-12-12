@@ -1,4 +1,4 @@
-/** Continuous Alignment v0.16; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.17; pooled-resource engine, no runtime dependencies. */
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
 export type Mark = [
     channel: number,
@@ -8,7 +8,7 @@ export type Mark = [
 ];
 export interface Config {
     /** Order: existing what, future what, existing how, future how. */
-    channels?: { cost?:number; rate?:number; externalDecay?:number; internalDecay?:number; scope?:number[][]; invalidation?:number[]; resolution?:number[] }[];
+    channels?: { cost?:number; rate?:number; externalDecay?:number; internalDecay?:number; scope?:number[][]; resolution?:number[] }[];
     howShare?: number;
     T0: number;
     R: number;
@@ -46,22 +46,19 @@ export interface Config {
     thetaR: number;
     density: number;
     nB?: number[][];
-    rB?: number[];
     c_range_B?: number[];
     nI: number[][];
     nF: number[][];
-    rI: number[];
-    rF: number[];
     c_range: number[];
     decision_policy: Policy;
-    valuation_basis: 'W' | 'T' | 'split';
     release_rule: 'strict' | 'permissive';
     story_size: number;
     build_variability: number;
-    /** Examination size exponent; 1 preserves linear scaling, 0 is fully local. */
-    logical_coupling?: number;
+    /** 0 is fully local; 1 can affect the whole relevant work. */
+    requirements_complexity: number;
+    code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], rI: [.65, 0, .10], rF: [.25, 0, .10], c_range: [.5, 1.5], decision_policy: 'legacy', valuation_basis: 'split', release_rule: 'permissive', story_size: 10, build_variability: 0, logical_coupling: 1 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], c_range: [.5, 1.5], decision_policy: 'legacy', release_rule: 'permissive', story_size: 10, build_variability: 0, requirements_complexity: 1, code_complexity: 1 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
@@ -75,9 +72,20 @@ const combined=(H:number[],j:number)=>H[j]+H[j+3];
 const confidence=(H:number[],j:number)=>Math.exp(-combined(H,j));
 const detectionCost = (p: Config, j: number) => channel(p,j)?.cost ?? (isExisting(j) ? p.fDI : p.fDF) ?? p.fD;
 /** Sublinear examination scaling, without an arbitrary reference project size. */
-export function examinationSize(size:number, coupling=1):number {
-    check(Number.isFinite(coupling)&&coupling>=0&&coupling<=1,'invalid logical coupling');
-    return Math.pow(Math.max(1e-8,size),coupling);
+export function examinationSize(size:number, complexity=1):number {
+    check(Number.isFinite(complexity)&&complexity>=0&&complexity<=1,'invalid complexity');
+    return Math.pow(Math.max(1e-8,size),complexity);
+}
+/** Code-review and incidental questions are how questions. */
+export const questionComplexity=(p:Config,j:number)=>j===0||j===1?p.requirements_complexity:p.code_complexity;
+/** A wrong decision can affect at most one unit locally or all available work globally. */
+export function affectedWork(size:number,complexity:number):number {
+    return Math.min(Math.max(0,size),examinationSize(size,complexity));
+}
+/** Fixed question occurrence convention inherited from v0.16; not configurable. */
+const consequenceProbability=(j:number)=>j===0||j===3?.65:.25;
+export function invalidatedWork(p:Config,j:number,size:number,severity:number):number {
+    return affectedWork(size,questionComplexity(p,j))*severity;
 }
 const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
 const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:share(p,j)*((channel(p,j)?.externalDecay??(isExisting(j)?p.decay_external_I:p.decay_external_F))+(channel(p,j)?.internalDecay??(isExisting(j)?p.decay_internal_I:p.decay_internal_F))*p.R));
@@ -154,14 +162,14 @@ class Streams {
         m -= a;
     } return n; }
 }
-export function prior(p: Config, j: number) { const nd = j === 2 ? (p.nB ?? [[.98,0],[.02,1]]) : (channel(p,j)?.scope ?? (isExisting(j) ? p.nI : p.nF)), rd = j === 2 ? (p.rB ?? [.25,0,.01]) : (channel(p,j)?.invalidation ?? (isExisting(j) ? p.rI : p.rF)); const pr = rd[2] > 0 ? rd[0] : 0, pn = sum(nd.filter(x => x[1] !== 0).map(x => x[0])); return [1 - (1 - pn) * (1 - pr), sum(nd.map(x => x[0] * Math.abs(x[1]))), pr * (rd[1] + rd[2]) / 2]; }
-function draw(p: Config, j: number, rng: Random): Mark { const nd = j === 2 ? (p.nB ?? [[.98,0],[.02,1]]) : (channel(p,j)?.scope ?? (isExisting(j) ? p.nI : p.nF)), rd = j === 2 ? (p.rB ?? [.25,0,.01]) : (channel(p,j)?.invalidation ?? (isExisting(j) ? p.rI : p.rF)); let v = rng.random() * sum(nd.map(x => x[0])), n = nd[nd.length - 1][1]; for (const [w, x] of nd) {
+export function prior(p: Config, j: number) { const nd = j === 2 ? (p.nB ?? [[.98,0],[.02,1]]) : (channel(p,j)?.scope ?? (isExisting(j) ? p.nI : p.nF)), pr = consequenceProbability(j); const pn = sum(nd.filter(x => x[1] !== 0).map(x => x[0])); return [1 - (1 - pn) * (1 - pr), sum(nd.map(x => x[0] * Math.abs(x[1]))), pr / 2]; }
+function draw(p: Config, j: number, rng: Random): Mark { const nd = j === 2 ? (p.nB ?? [[.98,0],[.02,1]]) : (channel(p,j)?.scope ?? (isExisting(j) ? p.nI : p.nF)), pr = consequenceProbability(j); let v = rng.random() * sum(nd.map(x => x[0])), n = nd[nd.length - 1][1]; for (const [w, x] of nd) {
     v -= w;
     if (v < 0) {
         n = x;
         break;
     }
-} const r = rng.random() < rd[0] ? rng.uniform(rd[1], rd[2]) : 0; return [j, rng.uniform(...((j === 2 ? p.c_range_B ?? [.1,.5] : (channel(p,j)?.resolution ?? p.c_range)) as [number,number])), n, r]; }
+} const r = rng.random() < pr ? rng.uniform(0, 1) : 0; return [j, rng.uniform(...((j === 2 ? p.c_range_B ?? [.1,.5] : (channel(p,j)?.resolution ?? p.c_range)) as [number,number])), n, r]; }
 class DiscoveryStreams {
     b: Random;
     clocks: Random[];
@@ -265,8 +273,8 @@ function best<T>(items: T[], rank: (x: T) => number[]) { let b: T | undefined; f
         b = x; return b; }
 export function deliveryQuality(p: Config, I: number, T: number, H: number[], known: Mark[], seed: number) { const q = Array.from({length:5},(_,j)=>prior(p,j)[0]), audit = new Streams(seedOf(seed, 104729, 987654321)), latent: Mark[] = []; for (const j of ids)
     for (let k = audit.poisson(H[j] / q[j]); k > 0; k--)
-        latent.push(draw(p, j, audit.q)); function evaluate(items: Mark[]) { let valid = I, scope = T, missing = 0, removed = 0, bugs = 0, changes = 0; for (const [, , n, r] of items) {
-    const loss = r * valid;
+        latent.push(draw(p, j, audit.q)); function evaluate(items: Mark[]) { let valid = I, scope = T, missing = 0, removed = 0, bugs = 0, changes = 0; for (const [j, , n, r] of items) {
+    const loss = invalidatedWork(p,j,valid,r);
     valid -= loss;
     scope += Math.max(-scope, n);
     missing += Math.max(0, n);
@@ -390,9 +398,8 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const pending = o.snapshot?.pending?.map(x=>({...x})) ?? [];
     const P = () => openPending + sum(pending.map(x=>x.amount));
     const exposed = () => I + P();
-    const coupling=p.logical_coupling??1;
-    check(Number.isFinite(coupling)&&coupling>=0&&coupling<=1,'invalid logical coupling');
-    const detectionSize = (j:number) => examinationSize(isExisting(j) ? exposed() : T-exposed(),coupling);
+    examinationSize(1,p.requirements_complexity); examinationSize(1,p.code_complexity);
+    const detectionSize = (j:number) => examinationSize(isExisting(j) ? exposed() : T-exposed(),questionComplexity(p,j));
     const submit = () => { if(openPending > 1e-9) {pending.push({amount:openPending,ready:elapsed+latency,opportunities:openOpportunities});openPending=0;openOpportunities=0;} };
     const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(p.story_size, Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
     let carriedRate = o.snapshot?.carried_rate ?? null;
@@ -446,7 +453,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     } const overhead=detectionCost(p,j); spend(overhead); examination[j]+=overhead; if(isExisting(j)) D+=overhead; else F+=overhead;
     const removed=spend(x,j); examination[j]+=x; if(isExisting(j)) D+=x; else F+=x;
     const n=discover(j,removed); log('review', { channel: j, found: n, cost: x + overhead }); }
-    const value = (j: number, W: number) => (m[j][2] * (p.valuation_basis === 'split' ? (isExisting(j) ? exposed() : W) : p.valuation_basis === 'T' ? T : W) + m[j][1]) / p.kB;
+    const value = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
     const reviewCandidates = () => { const actions: Candidate[] = []; for (const j of ids) {
         if (T <= 1e-10 || H[j] <= 0)
             continue;
@@ -520,9 +527,9 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 spend(cost);
                 Z += cost;
                 known.splice(known.indexOf(item), 1);
-                const loss = r * exposed();
-                I -= r*I;
-                if(gated) {openPending*=1-r; for(const b of pending)b.amount*=1-r;}
+                const loss = invalidatedWork(p,j,exposed(),r), fraction=exposed()>0?loss/exposed():0;
+                I -= fraction*I;
+                if(gated) {openPending*=1-fraction; for(const b of pending)b.amount*=1-fraction;}
                 const actual = Math.max(-T, n);
                 T += actual;
                 L += loss;
