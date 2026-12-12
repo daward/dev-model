@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate} from '../dist/model.js';
+import {config,simulate,resolutionWork} from '../dist/model.js';
 import {defaultEnvironment,defaultScenarios,scenarioConfig,migrateScenario,migrateEnvironment,newScenario} from '../dist/ui/configuration.js';
 const near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
 const simple={T0:10,R:5,CG:.7,CI0:.81,CF0:.81,density:0,decay_external_I:0,decay_external_F:0,decay_internal_I:0,decay_internal_F:0,betaB:0,story_size:5,reviewRequired:true,fDB:.5,kDB:5,thetaI:100,thetaF:100};
@@ -60,3 +60,5 @@ test('wrong what and how decisions invalidate actual work according to their own
 });
 
 test('equal what/how weights and retired allocation migration',()=>{const env=migrateEnvironment({howShare:.2});assert.ok(!('howShare' in env));const r=simulate(config({...simple,betaB:0}),1,{trace:true});near(r.events[0].CIwhat,.9);near(r.events[0].CIhow,.9);near(r.events[0].CFwhat,.9);near(r.events[0].CFhow,.9);});
+
+test('resolution work depends only on appropriate complexity and relevant size',()=>{const p=config({requirements_complexity:0,code_complexity:1});for(const j of [0,1])near(resolutionWork(p,j,100),1);for(const j of [2,3,4])near(resolutionWork(p,j,100),100);near(resolutionWork(p,3,0),0);near(resolutionWork(config({code_complexity:.5}),3,100),10);const env=migrateEnvironment({c_range:[1,2],c_range_B:[1,2],channels:[{resolution:[1,2]},{},{},{}]});assert.ok(!('c_range' in env)&&!('c_range_B' in env)&&!('resolution' in env.channels[0]));});
