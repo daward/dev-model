@@ -81,3 +81,27 @@ test('logical coupling is an environmental sweep and defaults preserve results',
  assert.deepEqual(g.results.map(r=>r.config.logical_coupling),[0,.5,1]);
  assert.throws(()=>invoke('run_experiment',{...q,environment:{logical_coupling:1.1}}));
 });
+
+test('activity checkpoints without forecast branches preserve outcome and effort accounting',()=>{
+ const q={...base,runs:1,environment:{...base.environment,CI0:.5,CF0:.5},scenarios:[scenario]};
+ const plain=invoke('run_experiment',q).results[0].rows[0];
+ const r=invoke('run_experiment',{...q,checkpoints:[0,1,5,10,15],branches:0}).results[0].rows[0];
+ const {checkpoints,...rest}=r;assert.deepEqual(rest,plain);
+ assert.equal(checkpoints[0].expenditure,0);assert.equal(checkpoints[0].build,0);
+ assert.ok(checkpoints.length>1);assert.ok(!('forecasts' in r));
+ for(let i=0;i<checkpoints.length;i++){
+  const c=checkpoints[i];assert.ok(c.expenditure+1e-8>=c.checkpoint);
+  assert.ok(Math.abs(c.expenditure-c.build-c.detect_I-c.detect_F-c.resolution-c.review_effort)<1e-6);
+  if(i)assert.ok(c.build>=checkpoints[i-1].build&&c.expenditure>=checkpoints[i-1].expenditure);
+  assert.ok(c.build<=r.build+1e-8);
+ }
+ const withForecast=invoke('run_experiment',{...q,checkpoints:[0,1,5,10,15],branches:1}).results[0].rows[0];
+ assert.deepEqual(withForecast.checkpoints,checkpoints);
+ assert.ok(withForecast.forecasts.length>0);
+});
+test('failed runs retain activity checkpoints',()=>{
+ const r=invoke('run_experiment',{...base,runs:1,expenditure_multiplier:1,checkpoints:[0,1,2],environment:{...base.environment,CI0:.1,CF0:.1},scenarios:[{...scenario,review_cost:5}]}).results[0].rows[0];
+ assert.equal(r.complete,false);assert.ok(r.checkpoints.length>0);
+ assert.equal(r.checkpoints[0].checkpoint,0);assert.equal(r.checkpoints[0].build,0);
+ for(const c of r.checkpoints)assert.ok(Math.abs(c.expenditure-c.build-c.detect_I-c.detect_F-c.resolution-c.review_effort)<1e-6);
+});
