@@ -13,7 +13,7 @@ test('trajectory includes actual elapsed time and waiting',()=>{const r=invoke('
 test('MCP stdio end to end',async()=>{const c=new Client({name:'research-test',version:'1.0.0'});const t=new StdioClientTransport({command:process.execPath,args:['research/server.mjs']});try{await c.connect(t);const list=await c.listTools();assert.deepEqual(list.tools.map(t=>t.name).sort(),['describe_model','research_json']);const r=await c.callTool({name:'research_json',arguments:{request_json:JSON.stringify({operation:'run_experiment',arguments:{...base,scenarios:[scenario]}})}});assert.notEqual(r.isError,true);assert.equal(JSON.parse(r.content[0].text).results[0].completed,2);}finally{await c.close();}});
 
 test('configuration mapping covers playground keys',()=>{
- const a=invoke('create_playground_link',{...base,environment:{...base.environment,I0:2,CI0:.8,CF0:.7,howShare:.3,channels:[{externalDecay:.01},{},{scope:[[1,2]]},{}]},scenarios:[{...scenario,review_required:false,review_cost:2,review_rate:8,resolution_cost:1,resolution_rate:3,building_confidence:.2,decision_policy:'net_value',channels:[{cost:2,rate:20},{},{cost:3,rate:30},{}]}]});
+ const a=invoke('create_playground_link',{...base,environment:{...base.environment,I0:2,CI0:.8,CF0:.7,channels:[{externalDecay:.01},{},{scope:[[1,2]]},{}]},scenarios:[{...scenario,review_required:false,review_cost:2,review_rate:8,resolution_cost:1,resolution_rate:3,building_confidence:.2,decision_policy:'net_value',channels:[{cost:2,rate:20},{},{cost:3,rate:30},{}]}]});
  const c=a.job.scenarios[0];assert.equal(c.capabilities.fDB,2);assert.equal(c.capabilities.kDB,8);assert.equal(c.capabilities.reviewRequired,false);assert.equal(c.capabilities.fR,1);assert.equal(c.capabilities.kR,3);assert.equal(c.capabilities.betaB,.2);assert.equal(c.strategy.decision_policy,'net_value');assert.equal(c.capabilities.channels[2].rate,30);assert.equal(a.job.environment.channels[2].scope[0][1],2);assert.equal(a.job.environment.I0,2);
 });
 test('environment sweep and best link preserve selected values',()=>{
@@ -138,3 +138,5 @@ test('requirements and code complexity independently govern examination and loss
  for(const x of r.results){assert.equal(x.config.requirements_complexity,x.parameters.requirements_complexity);assert.equal(x.config.code_complexity,x.parameters.code_complexity);}
  for(const env of [{logical_coupling:.5},{valuation_basis:'split'},{rI:[1,0,.2]},{invalidation_max:.1},{channels:[{invalidation:[1,0,.2]},{},{},{}]}])assert.throws(()=>invoke('run_experiment',{...base,runs:1,environment:env,scenarios:[scenario]}));
 });
+
+test('retired howShare is rejected by experiment and sweep schemas',()=>{assert.throws(()=>invoke('run_experiment',{...base,runs:1,environment:{...base.environment,howShare:.3},scenarios:[scenario]}));assert.throws(()=>invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'howShare',values:[.2,.8]}]}));});
