@@ -4,7 +4,7 @@ import {activityTrace,bucketActivity,activities} from '../dist/ui/activity.js';
 import {z} from 'zod';
 import {researchParameterDefinitions,priorityDefinitions,examinationLabels,parameterGroups,complexityLabels} from '../dist/ui/parameter-definitions.js';
 import {priorityToSensitivity} from '../dist/ui/configuration.js';
-const version='0.17.1', revision='9f23e8ed8d252df6a8da6763f174cc701a87ab98', baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
+const version='0.17.1', revision='27716aa2387cb492f7017e7c967501690432564d', baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
 const finite=(min,max)=>z.number().finite().min(min).max(max);
 const priority=finite(.01,10);
 const scope=z.array(z.tuple([finite(0,1),finite(-500,500)])).min(1).max(32).refine(a=>Math.abs(a.reduce((s,v)=>s+v[0],0)-1)<1e-8,'probabilities must sum to one');
