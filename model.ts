@@ -2,13 +2,13 @@
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
 export type Mark = [
     channel: number,
-    cost: number,
+    cost: number, // complexity-scaled resolution work at discovery, not expenditure
     scope: number,
     invalidation: number
 ];
 export interface Config {
     /** Order: existing what, future what, existing how, future how. */
-    channels?: { cost?:number; rate?:number; externalDecay?:number; internalDecay?:number; scope?:number[][]; resolution?:number[] }[];
+    channels?: { cost?:number; rate?:number; externalDecay?:number; internalDecay?:number; scope?:number[][] }[];
     T0: number;
     R: number;
     tG: number | null;
@@ -45,10 +45,8 @@ export interface Config {
     thetaR: number;
     density: number;
     nB?: number[][];
-    c_range_B?: number[];
     nI: number[][];
     nF: number[][];
-    c_range: number[];
     decision_policy: Policy;
     release_rule: 'strict' | 'permissive';
     story_size: number;
@@ -57,7 +55,7 @@ export interface Config {
     requirements_complexity: number;
     code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], c_range: [.5, 1.5], decision_policy: 'legacy', release_rule: 'permissive', story_size: 10, build_variability: 0, requirements_complexity: 1, code_complexity: 1 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], decision_policy: 'legacy', release_rule: 'permissive', story_size: 10, build_variability: 0, requirements_complexity: 1, code_complexity: 1 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
@@ -85,6 +83,10 @@ export function affectedWork(size:number,complexity:number):number {
 const consequenceProbability=(j:number)=>j===0||j===3?.65:.25;
 export function invalidatedWork(p:Config,j:number,size:number,severity:number):number {
     return affectedWork(size,questionComplexity(p,j))*severity;
+}
+/** Resolution work is determined at discovery, before team effectiveness and fixed overhead. */
+export function resolutionWork(p:Config,j:number,size:number):number {
+    return affectedWork(Math.max(0,size),questionComplexity(p,j));
 }
 const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
 const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:uncertaintyShare*((channel(p,j)?.externalDecay??(isExisting(j)?p.decay_external_I:p.decay_external_F))+(channel(p,j)?.internalDecay??(isExisting(j)?p.decay_internal_I:p.decay_internal_F))*p.R));
@@ -168,7 +170,8 @@ function draw(p: Config, j: number, rng: Random): Mark { const nd = j === 2 ? (p
         n = x;
         break;
     }
-} const r = rng.random() < pr ? rng.uniform(0, 1) : 0; return [j, rng.uniform(...((j === 2 ? p.c_range_B ?? [.1,.5] : (channel(p,j)?.resolution ?? p.c_range)) as [number,number])), n, r]; }
+} const r = rng.random() < pr ? rng.uniform(0, 1) : 0; rng.random(); // preserve the random stream previously consumed by resolution difficulty
+ return [j, 0, n, r]; }
 class DiscoveryStreams {
     b: Random;
     clocks: Random[];
@@ -441,7 +444,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost:reviewerCost});
     }
     function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); counts[j] += n; for (let i = 0; i < n; i++)
-        known.push(s.mark(p, j)); return n; }
+        { const item=s.mark(p,j); item[1]=resolutionWork(p,j,isExisting(j)?exposed():T-exposed()); known.push(item); } return n; }
     function examine(j: number, x: number, incidental = false) { if (incidental) {
         if (!T)
             return;
