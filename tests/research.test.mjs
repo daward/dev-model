@@ -140,3 +140,5 @@ test('requirements and code complexity independently govern examination and loss
 });
 
 test('retired howShare is rejected by experiment and sweep schemas',()=>{assert.throws(()=>invoke('run_experiment',{...base,runs:1,environment:{...base.environment,howShare:.3},scenarios:[scenario]}));assert.throws(()=>invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'howShare',values:[.2,.8]}]}));});
+
+test('retired resolution distributions are rejected',()=>{for(const environment of [{c_range:[1,2]},{c_range_B:[1,2]},{channels:[{resolution:[1,2]},{},{},{}]}])assert.throws(()=>invoke('run_experiment',{...base,runs:1,environment:{...base.environment,...environment},scenarios:[scenario]}));});
