@@ -11,3 +11,7 @@ Old shared playground URLs map logical coupling to both complexities and discard
 Project, team, process, environment, model settings and experiment controls are identified in the shared parameter definitions and exposed in research discovery. Existing shared/scenario storage is retained to avoid breaking unrelated controls and presets. Balanced priorities remain a research constraint, not a new engine default.
 
 This is a mathematical simplification, not empirical calibration. No CESAW data was used to select the new severity distribution.
+
+## v0.17.1 — Equal uncertainty weights
+
+The configurable howShare allocation is removed. The fixed weight 0.5 applies to each what/how channel for initial uncertainty, new scope, decay and release-planning targets, preserving previous default behavior. Channel-specific decay overrides remain available. Old playground links discard the obsolete setting; research requests reject it. Non-default historical allocations are not reproducible in this revision.
