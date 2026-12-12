@@ -4,7 +4,7 @@ import {activityTrace,bucketActivity,activities} from '../dist/ui/activity.js';
 import {z} from 'zod';
 import {researchParameterDefinitions,priorityDefinitions,examinationLabels,parameterGroups,complexityLabels} from '../dist/ui/parameter-definitions.js';
 import {priorityToSensitivity} from '../dist/ui/configuration.js';
-const version='0.17.2', revision='5bb5496ddea2fbf6a4d6e680d18c388a3f3f5279', baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
+const version='0.17.3', revision='9bebbcc6df04ba072ea49b40a5ce464670109542', baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
 const finite=(min,max)=>z.number().finite().min(min).max(max);
 const priority=finite(.01,10);
 const scope=z.array(z.tuple([finite(0,1),finite(-500,500)])).min(1).max(32).refine(a=>Math.abs(a.reduce((s,v)=>s+v[0],0)-1)<1e-8,'probabilities must sum to one');
@@ -32,7 +32,7 @@ function prepare(x,scenarios){
  return out;});
  return {expenditure_multiplier:x.expenditure_multiplier,size:x.size,people:x.people,seed:x.seed,runs:x.runs,environment:env,scenarios:ss,checkpoint:x.checkpoints[0]??100,branches:x.branches,deadline:x.deadline,forecastInterval:1,researchCheckpoints:[...new Set(x.checkpoints)].sort((a,b)=>a-b),...(x.snapshot?{researchSnapshot:x.snapshot}:{})};
 }
-const metadata=()=>({model_version:version,model_revision:revision,units:{effort:'person-days',days:'elapsed days',rework:'investment units invalidated',qa_repair:'release audit of remaining building requirements'},limitations:['Illustrative, uncalibrated stochastic model.','Means and percentiles are conditional on delivery.','Rework is invalidated investment, not necessarily corrected effort.','QA repair is not full lifecycle liability.','Resolution work is derived from complexity at discovery; earlier snapshot resolution work is not comparable. Initial uncertainty and decay use fixed equal what/how weights. Experimental latent initial scope is not included. v0.17 changes invalidation semantics; pre-v0.17 snapshots and results are not comparable. Checkpoints report the first reached action boundary at or after requested expenditure; activity totals exclude any pre-snapshot effort.']});
+const metadata=()=>({model_version:version,model_revision:revision,units:{effort:'person-days',days:'elapsed days',rework:'investment units invalidated',qa_repair:'release audit of remaining building requirements'},limitations:['Illustrative, uncalibrated stochastic model.','Means and percentiles are conditional on delivery.','Rework is invalidated investment, not necessarily corrected effort.','QA repair is not full lifecycle liability.','Reviewer effort per batch is now a minimum; actual review expenditure scales with batch size and both complexities. Resolution work is derived from complexity at discovery; earlier snapshot resolution work is not comparable. Initial uncertainty and decay use fixed equal what/how weights. Experimental latent initial scope is not included. v0.17 changes invalidation semantics; pre-v0.17 snapshots and results are not comparable. Checkpoints report the first reached action boundary at or after requested expenditure; activity totals exclude any pre-snapshot effort.']});
 // Arbitrary snapshots/checkpoint lists cannot be reproduced by the current playground.
 const link=j=>j.researchSnapshot||j.branches||j.expenditure_multiplier!==10||j.size>500?null:baseUrl+'/#'+encodeURIComponent(JSON.stringify(j));
 const cost=j=>1+j.branches*j.researchCheckpoints.length;
