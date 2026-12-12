@@ -28,7 +28,7 @@ export interface Config {
     reviewRequired?: boolean;
     /** Minimum elapsed days from submission to reviewer availability. */
     tDB?: number;
-    /** Reviewer effort per submitted batch (person-days). */
+    /** Minimum reviewer effort per submitted batch (person-days). */
     fDB?: number;
     /** Independent confidence acquisition effectiveness for learning by doing. */
     kDB?: number;
@@ -87,6 +87,14 @@ export function invalidatedWork(p:Config,j:number,size:number,severity:number):n
 /** Resolution work is determined at discovery, before team effectiveness and fixed overhead. */
 export function resolutionWork(p:Config,j:number,size:number):number {
     return affectedWork(Math.max(0,size),questionComplexity(p,j));
+}
+/** Observed team-61 gross review-session P90/P10 = 147.2/6; rounded to 24.5. */
+export const REVIEW_EFFORT_MAX_MULTIPLIER=24.5;
+/** Nominal build days normalize the work unit; both complexities increase review effort. */
+export function reviewCost(p:Config,amount:number):number {
+    const minimum=p.fDB??.25;
+    const multiplier=1+Math.max(0,amount)/p.kB*(1+p.requirements_complexity+p.code_complexity);
+    return minimum*Math.min(REVIEW_EFFORT_MAX_MULTIPLIER,multiplier);
 }
 const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
 const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:uncertaintyShare*((channel(p,j)?.externalDecay??(isExisting(j)?p.decay_external_I:p.decay_external_F))+(channel(p,j)?.internalDecay??(isExisting(j)?p.decay_internal_I:p.decay_internal_F))*p.R));
@@ -437,11 +445,11 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     }
     function completeReview() {
         const batch=pending[0]; check(batch.ready<=elapsed+1e-9,'review not ready');
-        spend(reviewerCost); reviewEffort+=reviewerCost;
+        const cost=reviewCost(p,batch.amount); spend(cost); reviewEffort+=cost;
         // Feedback applies only after reviewer effort has been spent; confidence gain is independent of deliberate examination.
         const removed=H[3]*(-Math.expm1(-reviewRate*(batch.opportunities/p.kB)/detectionSize(3)));
         H[3]-=removed; const found=discover(2,removed/m[2][0]);
-        pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost:reviewerCost});
+        pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost});
     }
     function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); counts[j] += n; for (let i = 0; i < n; i++)
         { const item=s.mark(p,j); item[1]=resolutionWork(p,j,isExisting(j)?exposed():T-exposed()); known.push(item); } return n; }
