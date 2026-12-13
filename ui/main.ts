@@ -33,20 +33,62 @@ function renderEnvironment(){
  const details=$('channel-environment');details.replaceChildren();environment.channels.forEach((c,i)=>{const panel=el('div','channel-fields');panel.append(el('h4','',channelNames[i]));for(const [key,label] of [['externalDecay','External decay override'],['internalDecay','Per-person decay override']]){const field=numberField(c,[key,label,0,1],true);const input=field.querySelector('input')!;input.oninput=()=>{if(input.value==='')delete (c as Record<string,unknown>)[key];else (c as Record<string,unknown>)[key]=input.valueAsNumber;};panel.append(field)}for(const [key,label] of [['scope','Scope distribution override']]){const l=el('label','',label),a=document.createElement('textarea');a.rows=2;a.placeholder='Inherit shared distribution';const v=(c as Record<string,unknown>)[key];a.value=v==null?'':JSON.stringify(v);a.dataset.channelIndex=String(i);a.dataset.channelKey=key;l.append(a);panel.append(l)}details.append(panel)});
 }
 function presetSelect(label:string,values:string[],apply:(v:string)=>void){const l=el('label','',label),sel=document.createElement('select');for(const p of ['Apply preset…',...values]){const o=document.createElement('option');o.textContent=p;sel.append(o)}sel.onchange=()=>{if(values.includes(sel.value))apply(sel.value)};l.append(sel);return l}
+const splitParameters=new Set<string>();
 function renderScenarios(){
  const host=$('scenarios');host.replaceChildren();
+ const cards=el('div','scenario-cards');
  scenarios.forEach((s,i)=>{
   const card=el('article','scenario');card.style.setProperty('--accent',colors[i%colors.length]);
-  const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>s.name=name.value;
-  const remove=el('button','remove','×');remove.setAttribute('aria-label','Remove scenario');remove.onclick=()=>{if(scenarios.length>1){scenarios.splice(i,1);renderScenarios()}};head.append(name,remove);card.append(head);
-  card.append(el('h4','group-title','Process: decision priorities'),presetSelect('Process preset',Object.keys(strategies),p=>{applyStrategyPreset(s,p);renderScenarios()}));
-  const st=el('div','fields group-fields');st.append(...strategyFields.map(f=>priorityField(s.strategy,f)));card.append(st,el('p','hint','Higher priority means greater willingness to spend effort. TSP defaults are empirically informed by 21 CESAW development projects across four teams, not independently validated.'));
-  const process=s.process??(s.process={});const overrides=el('div','fields group-fields');
-  for(const field of environmentFields.filter(f=>['CG','story_size'].includes(f[0]))){const control=numberField(process,field,true),input=control.querySelector('input')!;input.placeholder='Shared: '+String(environment[field[0] as 'CG'|'story_size']);input.oninput=()=>{const key=field[0] as 'CG'|'story_size';if(input.value==='')delete process[key];else process[key]=input.valueAsNumber;};overrides.append(control);}
-  const rule=el('label','','Delivery rule'),ruleSelect=document.createElement('select');for(const v of ['inherit','permissive','strict']){const o=document.createElement('option');o.value=v;o.textContent=v==='inherit'?'Shared default':v;ruleSelect.append(o);}ruleSelect.value=process.release_rule??'inherit';ruleSelect.onchange=()=>{if(ruleSelect.value==='inherit')delete process.release_rule;else process.release_rule=ruleSelect.value as 'permissive'|'strict';};rule.append(ruleSelect);overrides.append(rule);card.append(el('h4','group-title','Process: scenario overrides'),overrides);
-  card.append(el('h4','group-title','Team and process preset'),presetSelect('Capability preset',Object.keys(capabilityPresets),p=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])};renderScenarios()}));
-  card.append(el('h4','group-title','Team effectiveness'));const team=el('div','fields group-fields');team.append(...capabilityFields.filter(f=>['kR','kB','betaB','kDB'].includes(f[0])).map(f=>numberField(s.capabilities,f)));card.append(team);card.append(el('h4','group-title','Process: fixed costs and review'));const cap=el('div','fields group-fields');cap.append(...capabilityFields.filter(f=>['fR','fDB','tDB'].includes(f[0])).map(f=>numberField(s.capabilities,f)));const review=el('label','scope-toggle','Require code review before crediting investment'),check=document.createElement('input');check.type='checkbox';check.checked=!!s.capabilities.reviewRequired;check.onchange=()=>s.capabilities.reviewRequired=check.checked;review.prepend(check);card.append(cap,review);s.capabilities.channels.forEach((c,k)=>{card.append(el('h4','group-title',channelNames[k]+' examination'));const fields=el('div','fields group-fields');fields.append(numberField(c,['cost',examinationLabels.cost,0,100]),numberField(c,['rate',examinationLabels.rate,.01,1000]));card.append(fields)});card.append(el('h4','group-title','Environment'),numberField(s.capabilities,capabilityFields.find(f=>f[0]==='futureDecayScale')!),el('h4','group-title','Model settings'),selectField(s.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));host.append(card);
- });
+  const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>{s.name=name.value;host.querySelectorAll<HTMLElement>('[data-scenario-name="'+i+'"]').forEach(n=>n.textContent=s.name)};
+  const remove=el('button','remove','×');remove.setAttribute('aria-label','Remove scenario');remove.disabled=scenarios.length===1;remove.onclick=()=>{if(scenarios.length>1){scenarios.splice(i,1);renderScenarios()}};head.append(name,remove);card.append(head);
+  card.append(presetSelect('Decision priorities preset',Object.keys(strategies),p=>{applyStrategyPreset(s,p);renderScenarios()}),presetSelect('Capability preset',Object.keys(capabilityPresets),p=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])};renderScenarios()}));cards.append(card);
+ });host.append(cards);
+ type Value=number|string|boolean|undefined;
+ type Field={id:string;label:string;get:(s:Scenario)=>Value;set:(s:Scenario,v:Value)=>void;min?:number;max?:number;options?:string[];priority?:boolean;inherited?:()=>Value};
+ const field=(f:NumericField,area:'strategy'|'capabilities',priority=false):Field=>({id:area+'.'+f[0],label:f[1],min:f[2],max:f[3],priority,get:s=>(s[area] as unknown as Record<string,Value>)[f[0]],set:(s,v)=>{(s[area] as unknown as Record<string,Value>)[f[0]]=v}});
+ const cap=(keys:string[])=>capabilityFields.filter(f=>keys.includes(f[0])).map(f=>field(f,'capabilities'));
+ const processFields:Field[]=environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>{const k=f[0] as 'CG'|'story_size';return {id:'process.'+k,label:f[1],min:f[2],max:f[3],get:s=>s.process?.[k],set:(s,v)=>{const p=s.process??(s.process={});if(v===undefined)delete p[k];else p[k]=Number(v)},inherited:()=>environment[k]}});
+ processFields.push({id:'process.release_rule',label:'Delivery rule',options:['permissive','strict'],get:s=>s.process?.release_rule,set:(s,v)=>{const p=s.process??(s.process={});if(v===undefined)delete p.release_rule;else p.release_rule=v as 'permissive'|'strict'},inherited:()=>environment.release_rule});
+ const review:Field={id:'reviewRequired',label:'Require code review',get:s=>!!s.capabilities.reviewRequired,set:(s,v)=>{s.capabilities.reviewRequired=Boolean(v)}};
+ const policy:Field={id:'decision_policy',label:'Decision policy',options:['legacy','efficiency','net_value','exposure','resolution_first','consequence_first'],get:s=>s.strategy.decision_policy,set:(s,v)=>{s.strategy.decision_policy=v as Scenario['strategy']['decision_policy']}};
+ function examination(kind:'cost'|'rate',future:boolean):Field[]{
+  const a=future?1:0,b=a+2,base=(future?'Future':'Existing')+' '+(kind==='cost'?'examination fixed cost':'examination effectiveness');
+  const paired=scenarios.every(s=>s.capabilities.channels[a][kind]===s.capabilities.channels[b][kind]);
+  const key='dimension.'+kind+'.'+a;
+  const one=(indices:number[],label:string):Field=>({id:'channel.'+kind+'.'+indices.join('-'),label,min:kind==='cost'?0:.01,max:kind==='cost'?100:1000,get:s=>s.capabilities.channels[indices[0]][kind],set:(s,v)=>indices.forEach(i=>{s.capabilities.channels[i][kind]=Number(v)})});
+  if(!paired||splitParameters.has(key))return [one([a],base+' · what'),one([b],base+' · how')];
+  return [one([a,b],base+' (what & how)')];
+ }
+ function control(f:Field,targets:Scenario[],label:string){
+  const value=f.get(targets[0]),wrap=el('div','parameter-control');
+  let input:HTMLInputElement|HTMLSelectElement;
+  if(f.options){const sel=document.createElement('select');if(f.inherited){const o=document.createElement('option');o.value='';o.textContent='Shared default';sel.append(o)}for(const v of f.options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');sel.append(o)}sel.value=String(value??'');sel.onchange=()=>targets.forEach(s=>f.set(s,sel.value||undefined));input=sel}
+  else {const n=document.createElement('input');if(typeof value==='boolean'){n.type='checkbox';n.checked=value;n.onchange=()=>targets.forEach(s=>f.set(s,n.checked))}else{n.type='number';n.step='any';n.min=String(f.min);n.max=String(f.max);n.required=!f.inherited;n.value=value===undefined?'':String(f.priority?sensitivityToPriority(Number(value)):value);if(f.inherited)n.placeholder='Shared default';n.oninput=()=>targets.forEach(s=>f.set(s,n.value===''&&f.inherited?undefined:f.priority?priorityToSensitivity(n.valueAsNumber):n.valueAsNumber))}input=n}
+  input.setAttribute('aria-label',f.label+' — '+label);wrap.append(input);return wrap;
+ }
+ function group(title:string,fields:Field[],advanced=false){
+  const box=document.createElement('details');box.className='parameter-group';box.open=!advanced;box.append(el('summary','',title));
+  for(const f of fields){
+   const row=el('div','parameter-row'),label=el('div','parameter-label',f.label),values=el('div','parameter-values');
+   const same=scenarios.every(s=>Object.is(f.get(s),f.get(scenarios[0]))),split=!same||splitParameters.has(f.id);
+   if(split){scenarios.forEach((s,i)=>{const cell=el('div','parameter-cell'),n=el('span','parameter-scenario',s.name);n.dataset.scenarioName=String(i);cell.append(n,control(f,[s],s.name));values.append(cell)})}
+   else values.append(control(f,scenarios,'All scenarios'),el('span','shared-tag','All scenarios'));
+   if(scenarios.length>1){const toggle=el('button','secondary parameter-toggle',split?'Share':'Split');toggle.type='button';toggle.title=split?'Use the first scenario value for all scenarios':'Edit each scenario independently';toggle.onclick=()=>{if(split){if(!same&&!confirm('Use the first scenario value for all scenarios?'))return;const v=f.get(scenarios[0]);scenarios.forEach(s=>f.set(s,v));splitParameters.delete(f.id)}else splitParameters.add(f.id);renderScenarios()};label.append(toggle)}
+   row.append(label,values);box.append(row);
+  }host.append(box);
+ }
+ group('Decision priorities',strategyFields.map(f=>field(f,'strategy',true)));
+ group('Team effectiveness',[...cap(['kB','betaB','kDB','kR']),...examination('rate',false),...examination('rate',true)]);
+ group('Process costs and review',[...cap(['fR','fDB','tDB']),review,...examination('cost',false),...examination('cost',true)]);
+ group('Process overrides',processFields,true);
+ group('Environment and model settings',[...cap(['futureDecayScale']),policy],true);
+ const dimensions=el('div','dimension-actions');
+ for(const kind of ['cost','rate'] as const)for(const a of [0,1]){
+  const key='dimension.'+kind+'.'+a,paired=scenarios.every(s=>s.capabilities.channels[a][kind]===s.capabilities.channels[a+2][kind]);
+  const button=el('button','secondary', (paired&&!splitParameters.has(key)?'Separate ':'Combine ')+(a?'future ':'existing ')+kind+' by what/how');
+  button.onclick=()=>{if(paired&&!splitParameters.has(key))splitParameters.add(key);else{if(!paired&&!confirm('Use what values for how in each scenario?'))return;scenarios.forEach(s=>s.capabilities.channels[a+2][kind]=s.capabilities.channels[a][kind]);splitParameters.delete(key)}renderScenarios()};dimensions.append(button);
+ }
+ const advanced=document.createElement('details');advanced.className='parameter-group';advanced.append(el('summary','','Advanced examination dimensions'),dimensions);host.append(advanced);
 }
 function readDistributions(){
  for(const a of Array.from(document.querySelectorAll<HTMLTextAreaElement>('#distributions textarea'))){
@@ -239,7 +281,7 @@ function renderResults(){
 function renderTrace(){const idx=Number($<HTMLSelectElement>('trace-select').value),r=rows.find(r=>r.scenario===idx&&r.events);if(!r?.events?.length){$('trace').textContent='No completed simulation.';return}const events=r.events,max=Math.max(1,r.days??1),R=lastJob?.people??1;let a=axes(max,100,'Elapsed time (days)','Confidence (%)');const series=[['CIwhat','#647a96','Existing what'],['CIhow','#a25b7b','Existing how'],['CFwhat','#167b69','Future what'],['CFhow','#a66c2b','Future how']] as const;for(const [key,color] of series){const path=events.map((e,i)=>(i?'L':'M')+(58+Number(e.day??e.E/R)/max*436).toFixed(2)+' '+(242-Number(e[key])*204).toFixed(2)).join(' ');a+='<path d="'+path+'" stroke="'+color+'" stroke-width="2" fill="none"/>';} $('trace').innerHTML=svg(a)+'<div class="legend">'+series.map(([_,color,label])=>'<span><i style="background:'+color+'"></i>'+label+'</span>').join('')+'<span>Seed '+r.seed+'</span></div>'}
 $('trace-select').onchange=renderTrace;
 $('run').onclick=run;$('cancel').onclick=()=>{worker?.terminate();worker=null;setBusy(false);status('Cancelled. Partial results are shown.');if(rows.length)renderResults()};
-$('reset').onclick=()=>{scenarios=defaultScenarios();environment=defaultEnvironment();renderEnvironment();for(const [k,v] of Object.entries({size:200,people:10,runs:24,seed:83000,checkpoint:100,branches:16,deadline:30,'forecast-interval':1}))$<HTMLInputElement>(k).value=String(v);renderScenarios();status('Defaults restored. Run a new experiment to update results.')};
+$('reset').onclick=()=>{splitParameters.clear();scenarios=defaultScenarios();environment=defaultEnvironment();renderEnvironment();for(const [k,v] of Object.entries({size:200,people:10,runs:24,seed:83000,checkpoint:100,branches:16,deadline:30,'forecast-interval':1}))$<HTMLInputElement>(k).value=String(v);renderScenarios();status('Defaults restored. Run a new experiment to update results.')};
 $('add').onclick=()=>{if(scenarios.length>=6){status('Maximum six scenarios.');return}scenarios.push(newScenario('Balanced'));renderScenarios()};
 $('share').onclick=()=>{try{const j=readJob();location.hash=encodeURIComponent(JSON.stringify(j));status('Configuration saved in the URL. Copy the browser address to share it.')}catch(e){status(String(e),true)}};
 $('csv').onclick=()=>{const keys=['scenario','seed','complete','effort','days','rework','qa','open','questions','reviews','build','detection','resolution','reviewEffort','idleDays','meanPending','error','width','coverage','branchCompletion','reason'] as const;const quote=(v:unknown)=>'"'+String(v??'').replaceAll('"','""')+'"';const csv=[keys.join(','),...rows.map(r=>keys.map(k=>quote(k==='scenario'?lastJob?.scenarios[r.scenario].name:r[k])).join(','))].join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='ca-experiment.csv';a.click();URL.revokeObjectURL(url)};
