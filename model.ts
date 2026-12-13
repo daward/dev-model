@@ -55,7 +55,7 @@ export interface Config {
     requirements_complexity: number;
     code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], decision_policy: 'legacy', release_rule: 'permissive', story_size: 10, build_variability: 0, requirements_complexity: 1, code_complexity: 1 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, decay_external_I: .015, decay_internal_I: .001, decay_external_F: .015, decay_internal_F: .001, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], decision_policy: 'legacy', release_rule: 'permissive', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
