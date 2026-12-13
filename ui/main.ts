@@ -1,5 +1,5 @@
 import {parameterLabels,examinationLabels,priorityDefinitions,complexityLabels} from './parameter-definitions.js';
-import {activities,activityColors,bucketActivity} from './activity.js';
+import {activities,activityColors,bucketActivity,activeActivityRuns} from './activity.js';
 import { defaults, type Config } from '../model.js';
 import type { Run } from './worker.js';
 import { completionCDF,summarizeFinish,forecastEvolution } from './forecast-charts.js';
@@ -205,13 +205,24 @@ function renderActivity(){
  for(const set of sets){
   const panel=el('div','activity-chart');panel.append(el('h4','',set.name));
   if(!set.runs.length){panel.append(el('p','hint','No observed simulation.'));host.append(panel);continue;}
-  const vals=bucketActivity(set.runs,maxDay,count),width=436/count;
+  const vals=bucketActivity(set.runs,maxDay,count,average),width=436/count;
+  const active=activeActivityRuns(set.runs,maxDay,count);
   let a=axes(maxDay,100,'Elapsed time (days)','Team capacity (%)');
-  vals.forEach((v,i)=>{let base=0;v.forEach((n,k)=>{if(n>1e-9){const h=n*2.04;a+='<rect x="'+(58+i*width)+'" y="'+(242-(base+n)*2.04)+'" width="'+width+'" height="'+h+'" fill="'+activityColors[k]+'"><title>'+escape(activities[k])+': '+fmt(n)+'% · days '+fmt(i*maxDay/count)+'–'+fmt((i+1)*maxDay/count)+'</title></rect>';base+=n;}});});
-  const chart=el('div');chart.innerHTML=svg(a);panel.append(chart,el('p','hint',set.runs.filter(r=>r.complete).length+' of '+set.runs.length+' simulations delivered'+(average?'':' · '+fmt(set.runs[0].end)+' observed days')));host.append(panel);
+  vals.forEach((v,i)=>{let base=0;v.forEach((n,k)=>{if(n>1e-9){const h=n*2.04;a+='<rect x="'+(58+i*width)+'" y="'+(242-(base+n)*2.04)+'" width="'+width+'" height="'+h+'" fill="'+activityColors[k]+'"><title>'+escape(activities[k])+': '+fmt(n)+'%'+(average?' · '+active[i]+'/'+set.runs.length+' observed runs active':'')+' · days '+fmt(i*maxDay/count)+'–'+fmt((i+1)*maxDay/count)+'</title></rect>';base+=n;}});});
+  const chart=el('div');chart.innerHTML=svg(a);panel.append(chart);
+  if(average){
+   const activeChart=el('div');
+   const y=(n:number)=>48-36*n/set.runs.length;
+   let line='<path d="M58 12H494 M58 48H494" stroke="#e2e9e3" fill="none"/>'+text(50,16,String(set.runs.length),'text-anchor="end"')+text(50,52,'0','text-anchor="end"');
+   line+='<path d="'+active.map((n,i)=>(i?'L':'M')+(58+i*width)+' '+y(n)+' H'+(58+(i+1)*width)).join(' ')+'" stroke="#586e65" stroke-width="1.6" fill="none"/>';
+   active.forEach((n,i)=>{line+='<rect x="'+(58+i*width)+'" y="8" width="'+width+'" height="44" fill="transparent"><title>'+n+' of '+set.runs.length+' observed runs active · days '+fmt(i*maxDay/count)+'–'+fmt((i+1)*maxDay/count)+'</title></rect>';});
+   line+=text(276,67,'Observed simulations active in each time bucket','text-anchor="middle"');
+   activeChart.innerHTML=svg(line,520,73);panel.append(activeChart);
+  }
+  panel.append(el('p','hint',set.runs.filter(r=>r.complete).length+' of '+set.runs.length+' simulations delivered'+(average?'':' · '+fmt(set.runs[0].end)+' observed days')));host.append(panel);
  }
  $('activity-legend').innerHTML=activities.map((name,i)=>'<span><i style="background:'+activityColors[i]+'"></i>'+name+'</span>').join('');
- $('activity-note').textContent=average?'Average across all observed simulations, including incomplete ones. Blank capacity is time after delivery or the last observed action, not waiting.':'First simulation for each strategy, using the same starting random seed. Blank space after the last observed action is not waiting.';
+ $('activity-note').textContent=average?'Activity shares among observed active simulations, weighted by active time in each bucket. Waiting remains an activity. The lower chart counts runs with any observed active time in each bucket; completed or truncated runs stop contributing. Late estimates may represent very few runs.':'First simulation for each strategy, using the same starting random seed. Blank space after the last observed action is not waiting.';
 }
 $('activity-mode').onchange=renderActivity;
 function renderResults(){

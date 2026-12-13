@@ -25,12 +25,12 @@ test('forecast schedule starts at zero and bounds long-project sampling',()=>{as
 import { sensitivityToPriority, priorityToSensitivity } from '../dist/ui/configuration.js';
 test('priority display preserves underlying strategy sensitivities',()=>{for(const theta of [.01,.1,.25,1,4,100])assert.ok(Math.abs(priorityToSensitivity(sensitivityToPriority(theta))-theta)<1e-12);assert.equal(sensitivityToPriority(.1),10);assert.equal(sensitivityToPriority(.25),4);});
 
-import {activityTrace,bucketActivity,activities} from '../dist/ui/activity.js';
+import {activityTrace,bucketActivity,activities,activeActivityRuns} from '../dist/ui/activity.js';
 test('activity buckets distinguish work, waiting, and time after delivery',()=>{
  const t=activityTrace(2),e=(action,E,day,channel)=>({action,E,day,channel,I:0,T:10,CI:1,CF:1});
  t.observe(e('build',2,1));t.observe(e('review',4,2,1));t.observe(e('wait_review',4,3));t.observe(e('code_review',6,4));t.observe(e('incidental',6,4,3));
  const a=t.finish(true),b=bucketActivity([a],5,5);assert.equal(b[0][0],100);assert.equal(b[1][2],100);assert.equal(b[2][7],100);assert.equal(b[3][4],100);assert.equal(b[4].reduce((x,y)=>x+y,0),0);
- const avg=bucketActivity([a,{intervals:[],end:0,complete:false}],5,5);assert.equal(avg[0][0],50);
+ const avg=bucketActivity([a,{intervals:[],end:0,complete:false}],5,5);assert.equal(avg[0][0],100);assert.equal(bucketActivity([a,{intervals:[],end:0,complete:false}],5,5,false)[0][0],50);
 });
 test('activity trace reconciles with actual simulation elapsed time and effort',()=>{
  const p=config({...simple,T0:20,tDB:3}),t=activityTrace(p.R),r=simulate(p,1,{onEvent:e=>t.observe(e)}),a=t.finish(true);
@@ -67,3 +67,13 @@ test('review expense scales with actual batch size and both complexities, within
 test('actual partial review batch is cheaper than a full batch, with accounting preserved',()=>{const p=config({...simple,T0:7,fDB:.1,story_size:5});const r=simulate(p,42,{trace:true});const reviews=r.events.filter(e=>e.action==='code_review');assert.equal(reviews.length,2);near(reviews[0].accepted,5);near(reviews[1].accepted,2);near(reviews[0].cost,reviewCost(p,5));near(reviews[1].cost,reviewCost(p,2));assert.ok(reviews[0].cost>reviews[1].cost);near(r.review_effort,reviews.reduce((n,e)=>n+e.cost,0));near(r.effort,r.build+r.review_effort+r.detect_I+r.detect_F+r.resolution);});
 
  test('TSP process preset preserves team effectiveness and shared environment',()=>{const environment=defaultEnvironment();environment.CG=.8;environment.story_size=7;environment.release_rule='strict';const s=newScenario('test'),other=newScenario('other');s.capabilities.kB=3.5;s.capabilities.kR=.7;s.capabilities.kDB=9;s.capabilities.betaB=.12;s.capabilities.futureDecayScale=.6;s.capabilities.channels.forEach((c,i)=>c.rate=i+1);const before=structuredClone(s.capabilities);applyStrategyPreset(s,'TSP');const j={environment,size:200,people:10};const p=scenarioConfig(j,s);assert.deepEqual([p.thetaI,p.thetaF,p.thetaR],[1,.125,.1]);assert.deepEqual([p.CG,p.story_size,p.release_rule],[.9,2.27,'permissive']);assert.deepEqual([p.reviewRequired,p.tDB,p.fDB,p.fR],[true,0,.155,.5]);assert.deepEqual(p.channels.map(c=>c.cost),[1,2,1,2]);assert.deepEqual(p.channels.map(c=>c.rate),[1,2,3,4]);for(const k of ['kB','kR','kDB','betaB'])assert.equal(p[k],before[k]);assert.equal(s.capabilities.futureDecayScale,before.futureDecayScale);assert.equal(p.density,environment.density);assert.deepEqual([environment.CG,environment.story_size,environment.release_rule],[.8,7,'strict']);assert.equal(scenarioConfig(j,other).CG,.8);assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(s))),s);assert.equal(scenarioConfig(j,newScenario('TSP','TSP')).fDB,.155);});
+
+test('average activity conditions on observed active duration and preserves waiting',()=>{
+ const short={intervals:[{start:0,end:1.5,activity:0}],end:1.5,complete:true};
+ const long={intervals:[{start:0,end:1,activity:0},{start:1,end:3,activity:7}],end:3,complete:false};
+ const empty={intervals:[],end:0,complete:false};
+ const runs=[short,long,empty],b=bucketActivity(runs,4,4);
+ assert.deepEqual(activeActivityRuns(runs,4,4),[2,2,1,0]);
+ near(b[0][0],100);near(b[1][0],100/3);near(b[1][7],200/3);near(b[2][7],100);near(b[3].reduce((s,n)=>s+n,0),0);
+ assert.equal(bucketActivity([short],4,4,false)[1][0],50);
+});

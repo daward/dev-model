@@ -12,13 +12,21 @@ export function activityTrace(people:number){
  const intervals:Interval[]=[];let end=0;
  return {observe(e:Event){const next=Number(e.day??e.E/people);appendActivity(intervals,end,next,e.action,Number(e.channel));end=next;},finish(complete:boolean):ActivityRun{return {intervals,end,complete};}};
 }
-/** Average share of full bucket capacity across all selected runs. Time after the observed endpoint is blank, not waiting. */
-export function bucketActivity(runs:ActivityRun[],maxDay:number,count:number){
+/** Observed active run-time per bucket, excluding time after delivery or observation ends. */
+export function activeActivityRuns(runs:ActivityRun[],maxDay:number,count:number){
+ const width=maxDay/count;
+ return Array.from({length:count},(_,i)=>runs.filter(r=>Math.min(r.end,(i+1)*width)>i*width).length);
+}
+/** Capacity allocation conditional on observed active run-time, including waiting.
+ * Partial endpoint buckets contribute only their observed duration.
+ */
+export function bucketActivity(runs:ActivityRun[],maxDay:number,count:number,activeOnly=true){
  const width=maxDay/count,values=Array.from({length:count},()=>Array<number>(activities.length).fill(0));
  if(!runs.length||!(width>0))return values;
+ const capacity=Array.from({length:count},(_,i)=>activeOnly?runs.reduce((sum,r)=>sum+Math.max(0,Math.min(r.end,(i+1)*width)-i*width),0):width*runs.length);
  for(const r of runs)for(const a of r.intervals){
   const first=Math.max(0,Math.floor(a.start/width)),last=Math.min(count-1,Math.floor(a.end/width));
-  for(let i=first;i<=last;i++){const overlap=Math.max(0,Math.min(a.end,(i+1)*width)-Math.max(a.start,i*width));values[i][a.activity]+=100*overlap/(width*runs.length);}
+  for(let i=first;i<=last;i++){const overlap=Math.max(0,Math.min(a.end,r.end,(i+1)*width)-Math.max(a.start,i*width));if(capacity[i]>0)values[i][a.activity]+=100*overlap/capacity[i];}
  }
  return values;
 }
