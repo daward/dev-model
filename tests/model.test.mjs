@@ -77,3 +77,5 @@ test('average activity conditions on observed active duration and preserves wait
  near(b[0][0],100);near(b[1][0],100/3);near(b[1][7],200/3);near(b[2][7],100);near(b[3].reduce((s,n)=>s+n,0),0);
  assert.equal(bucketActivity([short],4,4,false)[1][0],50);
 });
+
+ test('empirical Agile process preset preserves team capabilities',()=>{const environment=defaultEnvironment();environment.story_size=7;environment.CG=.8;const s=newScenario('test');s.capabilities.kB=3;s.capabilities.kR=.7;s.capabilities.kDB=9;s.capabilities.betaB=.12;s.capabilities.channels.forEach((c,i)=>c.rate=i+1);applyStrategyPreset(s,'Agile');const p=scenarioConfig({environment,size:200,people:10},s);assert.deepEqual([p.thetaI,p.thetaF,p.thetaR],[1,1,.1]);assert.deepEqual([p.CG,p.story_size,p.release_rule],[.9,2.7,'permissive']);assert.deepEqual([p.reviewRequired,p.tDB,p.fDB,p.fR],[true,0,.081,1]);assert.deepEqual(p.channels.map(c=>c.cost),[1,4,1,4]);assert.deepEqual(p.channels.map(c=>c.rate),[1,2,3,4]);assert.deepEqual([p.kB,p.kR,p.kDB,p.betaB],[3,.7,9,.12]);assert.equal(environment.story_size,7);assert.equal(environment.CG,.8);assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(s))),s);});

@@ -15,11 +15,17 @@ const channels=(ic:number,fc:number,ir:number,fr:number)=>[{cost:ic,rate:ir},{co
 export const defaultEnvironment=():Environment=>({...pick(defaults,environmentKeys),nB:[[.98,0],[.02,1]],channels:[{},{},{},{}]});
 export const defaultStrategy=():Strategy=>({...pick(defaults,strategyKeys),thetaR:1});
 export const defaultCapabilities=():Capabilities=>({...pick(defaults,capabilityKeys),reviewRequired:true,tDB:0,fDB:.25,kDB:5,channels:channels(4,4,50,50),futureDecayScale:1});
-export const strategies:Record<string,Partial<Strategy>>={Waterfall:{thetaI:1,thetaF:.1,thetaR:.25},Agile:{thetaI:.25,thetaF:1,thetaR:.25},Balanced:{thetaI:1,thetaF:1,thetaR:1},TSP:{thetaI:1,thetaF:1/8,thetaR:1/10}};
+export const strategies:Record<string,Partial<Strategy>>={Waterfall:{thetaI:1,thetaF:.1,thetaR:.25},Agile:{thetaI:1,thetaF:1,thetaR:.1},'Agile (original)':{thetaI:.25,thetaF:1,thetaR:.25},Balanced:{thetaI:1,thetaF:1,thetaR:1},TSP:{thetaI:1,thetaF:1/8,thetaR:1/10}};
 export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional:{},'Waterfall':{channels:channels(16,4,50,50),futureDecayScale:0},'Agile':{channels:channels(.25,4,100,50)},CA:{channels:channels(.25,.25,100,100),fR:.05,kR:2}};
-// Empirically informed defaults, not a validated universal TSP configuration.
+// Empirically informed process reference points, not universal methodology configurations.
 export function applyStrategyPreset(s:Scenario,preset:string):void {
  s.strategy={...defaultStrategy(),...strategies[preset]};
+ if(preset==='Agile'){
+  s.process={CG:.9,story_size:2.7,release_rule:'permissive'};
+  Object.assign(s.capabilities,{reviewRequired:true,tDB:0,fDB:.081,fR:1});
+  s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:i%2===0?1:4}));
+  return;
+ }
  if(preset!=='TSP')return;
  s.process={CG:.9,story_size:2.27,release_rule:'permissive'};
  Object.assign(s.capabilities,{reviewRequired:true,tDB:0,fDB:.155,fR:.5});
