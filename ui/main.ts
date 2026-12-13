@@ -19,30 +19,7 @@ function numberField(target:object,[key,label,min,max]:NumericField,nullable=fal
 function renderEnvironment(){
  const host=$('environment-fields');host.replaceChildren(...environmentFields.filter(f=>['build_variability','density','requirements_complexity','code_complexity'].includes(f[0])).map(f=>numberField(environment,f)));
  const advanced=$('environment-advanced');advanced.replaceChildren(...environmentFields.filter(f=>['I0'].includes(f[0])).map(f=>numberField(environment,f)),numberField(environment,['CI0','Initial existing confidence',.000001,1],true),numberField(environment,['CF0','Initial future confidence',.000001,1],true));$('shared-environment-fields').replaceChildren(...environmentFields.filter(f=>f[0].startsWith('decay_')).map(f=>numberField(environment,f)));
- const distributions=$('distributions');distributions.replaceChildren();
- type Distribution=number[][];
- function distributionEditor(label:string,get:()=>Distribution|undefined,set:(v:Distribution|undefined)=>void,fallback?:()=>Distribution){
-  const panel=el('div','distribution-editor'),heading=el('h4','',label);panel.append(heading);
-  const body=el('div');panel.append(body);
-  function draw(){
-   body.replaceChildren();const own=get(),values=own??fallback?.()??[];
-   if(!own&&fallback){const inherit=el('p','hint','Inherited: '+values.map(([p,d])=>(p*100).toLocaleString(undefined,{maximumFractionDigits:4})+'% → '+d).join(' · '));const edit=el('button','secondary','Override');edit.onclick=()=>{set(structuredClone(values));draw()};body.append(inherit,edit);return}
-   const table=el('div','distribution-table');table.append(el('span','hint','Probability (%)'),el('span','hint','Scope change'),el('span'));
-   const total=el('p','hint');const refresh=()=>{const sum=values.reduce((n,[p])=>n+p,0);total.textContent='Total probability: '+(sum*100).toFixed(2)+'%';total.classList.toggle('error',Math.abs(sum-1)>1e-8)};
-   values.forEach((pair,i)=>{const p=document.createElement('input'),d=document.createElement('input'),remove=el('button','remove','×');p.type=d.type='number';p.min='0';p.max='100';p.step=d.step='any';p.required=d.required=true;p.value=String(pair[0]*100);d.value=String(pair[1]);p.setAttribute('aria-label',label+' probability '+(i+1));d.setAttribute('aria-label',label+' scope change '+(i+1));p.oninput=()=>{pair[0]=p.valueAsNumber/100;refresh()};d.oninput=()=>{pair[1]=d.valueAsNumber};(remove as HTMLButtonElement).disabled=values.length<=1;remove.setAttribute('aria-label','Remove outcome');remove.onclick=()=>{values.splice(i,1);draw()};table.append(p,d,remove)});
-   const add=el('button','secondary','+ Outcome');add.onclick=()=>{values.push([0,0]);draw()};body.append(table,total,add);if(fallback){const reset=el('button','secondary','Inherit');reset.onclick=()=>{set(undefined);draw()};body.append(reset)}refresh();
-  }draw();return panel;
- }
- for(const [key,label] of [['nI','Existing work'],['nF','Future work'],['nB','Code review']] as const)distributions.append(distributionEditor(label,()=>environment[key],v=>{if(v)environment[key]=v}));
- const details=$('channel-environment');details.replaceChildren();
- const decayTable=el('div','decay-overrides');
- for(const [key,label] of [['externalDecay','External decay'],['internalDecay','Per-person decay']] as const){
-  const row=el('div','override-row');row.append(el('strong','',label));
-  environment.channels.forEach((channel,i)=>{const l=el('label','',channelNames[i]),input=document.createElement('input');input.type='number';input.min='0';input.max='1';input.step='any';input.value=channel[key]==null?'':String(channel[key]);const future=i%2===1,base=key==='externalDecay'?(future?'decay_external_F':'decay_external_I'):(future?'decay_internal_F':'decay_internal_I');input.placeholder=String(environment[base]);input.title='Blank inherits '+base;input.oninput=()=>{if(input.value==='')delete channel[key];else channel[key]=input.valueAsNumber};l.append(input);row.append(l)});decayTable.append(row);
- }
- details.append(decayTable);
- const scope=document.createElement('details');scope.append(el('summary','','Scope overrides by confidence dimension'));const scopeGrid=el('div','environment-grid');
- environment.channels.forEach((channel,i)=>scopeGrid.append(distributionEditor(channelNames[i],()=>channel.scope,v=>{if(v)channel.scope=v;else delete channel.scope},()=>i%2?environment.nF:environment.nI)));scope.append(scopeGrid);details.append(scope);
+
 }
 function presetSelect(label:string,values:string[],apply:(v:string)=>void){const l=el('label','',label),sel=document.createElement('select');for(const p of ['Apply preset…',...values]){const o=document.createElement('option');o.textContent=p;sel.append(o)}sel.setAttribute('aria-label',label);sel.onchange=()=>{if(values.includes(sel.value))apply(sel.value)};l.textContent='';l.append(sel);return l}
 function renderScenarios(){
