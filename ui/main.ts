@@ -44,17 +44,16 @@ function renderEnvironment(){
  const scope=document.createElement('details');scope.append(el('summary','','Scope overrides by confidence dimension'));const scopeGrid=el('div','environment-grid');
  environment.channels.forEach((channel,i)=>scopeGrid.append(distributionEditor(channelNames[i],()=>channel.scope,v=>{if(v)channel.scope=v;else delete channel.scope},()=>i%2?environment.nF:environment.nI)));scope.append(scopeGrid);details.append(scope);
 }
-function presetSelect(label:string,values:string[],apply:(v:string)=>void){const l=el('label','',label),sel=document.createElement('select');for(const p of ['Apply preset…',...values]){const o=document.createElement('option');o.textContent=p;sel.append(o)}sel.onchange=()=>{if(values.includes(sel.value))apply(sel.value)};l.append(sel);return l}
+function presetSelect(label:string,values:string[],apply:(v:string)=>void){const l=el('label','',label),sel=document.createElement('select');for(const p of ['Apply preset…',...values]){const o=document.createElement('option');o.textContent=p;sel.append(o)}sel.setAttribute('aria-label',label);sel.onchange=()=>{if(values.includes(sel.value))apply(sel.value)};l.textContent='';l.append(sel);return l}
 function renderScenarios(){
  const host=$('scenarios');host.replaceChildren();
- const cards=el('div','scenario-cards');
+ scenarios.forEach(s=>{s.process={CG:environment.CG,story_size:environment.story_size,release_rule:environment.release_rule,...s.process}});
+ const overview=el('div','scenario-overview');
  scenarios.forEach((s,i)=>{
-  s.process={CG:environment.CG,story_size:environment.story_size,release_rule:environment.release_rule,...s.process};
-  const card=el('article','scenario');card.style.setProperty('--accent',colors[i%colors.length]);
-  const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>{s.name=name.value;host.querySelectorAll<HTMLElement>('[data-scenario-name="'+i+'"]').forEach(n=>n.textContent=s.name)};
-  const remove=el('button','remove','×');remove.setAttribute('aria-label','Remove scenario');(remove as HTMLButtonElement).disabled=scenarios.length===1;remove.onclick=()=>{if(scenarios.length>1){scenarios.splice(i,1);renderScenarios()}};head.append(name,remove);card.append(head);
-  card.append(presetSelect('Decision priorities preset',Object.keys(strategies),p=>{applyStrategyPreset(s,p);renderScenarios()}),presetSelect('Capability preset',Object.keys(capabilityPresets),p=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])};renderScenarios()}));cards.append(card);
- });host.append(cards);
+  const chip=el('div','scenario-chip');chip.style.borderLeftColor=colors[i%colors.length];
+  const name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>{s.name=name.value;host.querySelectorAll<HTMLElement>('[data-scenario-name="'+i+'"]').forEach(n=>n.textContent=s.name)};
+  const remove=el('button','remove','×') as HTMLButtonElement;remove.setAttribute('aria-label','Remove scenario');remove.disabled=scenarios.length===1;remove.onclick=()=>{scenarios.splice(i,1);renderScenarios()};chip.append(name,remove);overview.append(chip);
+ });host.append(overview);
  type Value=number|string|boolean|undefined;
  type Field={id:string;label:string;get:(s:Scenario)=>Value;set:(s:Scenario,v:Value)=>void;min?:number;max?:number;options?:string[];priority?:boolean};
  const field=(f:NumericField,area:'strategy'|'capabilities',priority=false):Field=>({id:area+'.'+f[0],label:f[1],min:f[2],max:f[3],priority,get:s=>(s[area] as unknown as Record<string,Value>)[f[0]],set:(s,v)=>{(s[area] as unknown as Record<string,Value>)[f[0]]=v}});
@@ -74,8 +73,11 @@ function renderScenarios(){
   else {const n=document.createElement('input');if(typeof value==='boolean'){n.type='checkbox';n.checked=value;n.onchange=()=>targets.forEach(s=>f.set(s,n.checked))}else{n.type='number';n.step='any';n.min=String(f.min);n.max=String(f.max);n.required=true;n.value=value===undefined?'':String(f.priority?sensitivityToPriority(Number(value)):value);n.oninput=()=>targets.forEach(s=>f.set(s,f.priority?priorityToSensitivity(n.valueAsNumber):n.valueAsNumber))}input=n}
   input.setAttribute('aria-label',f.label+' — '+label);wrap.append(input);return wrap;
  }
- const scroll=el('div','comparison-scroll'),table=document.createElement('table');table.className='parameter-matrix';scroll.append(table);host.append(scroll);
- const header=document.createElement('thead'),heading=document.createElement('tr');heading.append(el('th','','Parameter'));scenarios.forEach((s,i)=>{const n=el('th','',s.name);n.dataset.scenarioName=String(i);n.style.borderTop='3px solid '+colors[i%colors.length];heading.append(n)});header.append(heading);table.append(header);
+ const editor=document.createElement('details');editor.className='panel scenario-editor';editor.append(el('summary','','Edit scenario parameters'));const scroll=el('div','comparison-scroll'),table=document.createElement('table');table.className='parameter-matrix';scroll.append(table);editor.append(scroll);host.append(editor);
+ const header=document.createElement('thead'),heading=document.createElement('tr');heading.append(el('th','','Parameter'));scenarios.forEach((s,i)=>{const n=el('th','',s.name);n.dataset.scenarioName=String(i);n.style.borderTop='3px solid '+colors[i%colors.length];heading.append(n)});header.append(heading);
+ const presets=[['Decision priorities preset',Object.keys(strategies),(s:Scenario,p:string)=>applyStrategyPreset(s,p)],['Capability preset',Object.keys(capabilityPresets),(s:Scenario,p:string)=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])}}]] as const;
+ for(const [label,options,apply] of presets){const row=document.createElement('tr');row.append(el('th','',label));for(const s of scenarios){const cell=document.createElement('td');cell.append(presetSelect(label,options,p=>{apply(s,p);renderScenarios();const next=host.querySelector<HTMLDetailsElement>('.scenario-editor');if(next)next.open=true}));row.append(cell)}header.append(row)}
+ table.append(header);
  function group(title:string,fields:Field[]){
   const body=document.createElement('tbody'),section=document.createElement('tr'),th=document.createElement('th');th.colSpan=scenarios.length+1;th.textContent=title;section.className='matrix-section';section.append(th);body.append(section);
   for(const f of fields){const row=document.createElement('tr');row.append(el('th','',f.label));for(const s of scenarios){const cell=document.createElement('td');cell.append(control(f,[s],s.name));row.append(cell)}body.append(row)}table.append(body);
