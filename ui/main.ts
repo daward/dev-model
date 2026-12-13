@@ -1,9 +1,9 @@
-import {parameterLabels,examinationLabels,priorityDefinitions,complexityLabels} from './parameter-definitions.js';
+import {parameterLabels,priorityDefinitions,complexityLabels} from './parameter-definitions.js';
 import {activities,activityColors,bucketActivity,activeActivityRuns} from './activity.js';
 import { defaults, type Config } from '../model.js';
 import type { Run } from './worker.js';
 import { completionCDF,summarizeFinish,forecastEvolution } from './forecast-charts.js';
-import { sensitivityToPriority, priorityToSensitivity, defaultEnvironment, defaultScenarios, newScenario, strategies, applyStrategyPreset, capabilityPresets, defaultStrategy, defaultCapabilities, migrateScenario, migrateEnvironment, channelNames, type Job, type Scenario, type Environment } from './configuration.js';
+import { sensitivityToPriority, priorityToSensitivity, defaultEnvironment, defaultScenarios, newScenario, strategies, applyStrategyPreset, capabilityPresets, defaultCapabilities, migrateScenario, migrateEnvironment, channelNames, type Job, type Scenario, type Environment } from './configuration.js';
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const colors=['#a66c2b','#647a96','#167b69','#a25b7b','#82703e','#406c85'];
 let environment=defaultEnvironment(),scenarios=defaultScenarios(), rows:Run[]=[], worker:Worker|null=null, lastJob:Job|null=null;
@@ -15,11 +15,6 @@ const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.clas
 function numberField(target:object,[key,label,min,max]:NumericField,nullable=false){
  const l=el('label','',label),input=document.createElement('input'),data=target as Record<string,unknown>;
  input.type='number';input.min=String(min);input.max=String(max);input.step='any';input.required=!nullable;input.value=data[key]==null?'':String(data[key]);if(nullable)input.placeholder='Inherited / derived';input.oninput=()=>data[key]=nullable&&input.value===''?null:input.valueAsNumber;l.append(input);return l;
-}
-function priorityField(target:object,[key,label,min,max]:NumericField){
- const l=el('label','',label),input=document.createElement('input'),data=target as Record<string,unknown>;
- input.type='number';input.min=String(min);input.max=String(max);input.step='any';input.required=true;input.value=String(sensitivityToPriority(Number(data[key])));input.title='Higher priority means a greater willingness to spend effort on this activity.';
- input.oninput=()=>data[key]=priorityToSensitivity(input.valueAsNumber);l.append(input);return l;
 }
 function selectField(target:object,key:keyof Config,label:string,values:string[]){
  const l=el('label','',label),sel=document.createElement('select'),data=target as Record<string,unknown>;values.forEach(v=>{const opt=document.createElement('option');opt.value=v;opt.textContent=v.replaceAll('_',' ');sel.append(opt)});sel.value=String(data[key]);sel.onchange=()=>data[key]=sel.value;l.append(sel);return l;
