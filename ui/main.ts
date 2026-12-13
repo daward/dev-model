@@ -23,9 +23,29 @@ function renderEnvironment(){
  const host=$('environment-fields');host.replaceChildren(...environmentFields.filter(f=>['build_variability','density','requirements_complexity','code_complexity'].includes(f[0])).map(f=>numberField(environment,f)));
  const advanced=$('environment-advanced');advanced.replaceChildren(...environmentFields.filter(f=>['I0'].includes(f[0])).map(f=>numberField(environment,f)),numberField(environment,['CI0','Initial existing confidence',.000001,1],true),numberField(environment,['CF0','Initial future confidence',.000001,1],true));$('shared-process-fields').replaceChildren(...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(environment,f)),selectField(environment,'release_rule','Delivery rule',['permissive','strict']));$('shared-environment-fields').replaceChildren(...environmentFields.filter(f=>f[0].startsWith('decay_')).map(f=>numberField(environment,f)));
  const distributions=$('distributions');distributions.replaceChildren();
- const entries:[keyof Environment,string][]=[['nI','Existing scope: [probability, change] pairs'],['nF','Future scope: [probability, change] pairs'],['nB','Code review scope: [probability, change] pairs']];
- for(const [key,label] of entries){const l=el('label','',label),a=document.createElement('textarea');a.rows=2;a.value=JSON.stringify(environment[key]);a.dataset.environmentKey=key;l.append(a);distributions.append(l)}
- const details=$('channel-environment');details.replaceChildren();environment.channels.forEach((c,i)=>{const panel=el('div','channel-fields');panel.append(el('h4','',channelNames[i]));for(const [key,label] of [['externalDecay','External decay override'],['internalDecay','Per-person decay override']]){const field=numberField(c,[key,label,0,1],true);const input=field.querySelector('input')!;input.oninput=()=>{if(input.value==='')delete (c as Record<string,unknown>)[key];else (c as Record<string,unknown>)[key]=input.valueAsNumber;};panel.append(field)}for(const [key,label] of [['scope','Scope distribution override']]){const l=el('label','',label),a=document.createElement('textarea');a.rows=2;a.placeholder='Inherit shared distribution';const v=(c as Record<string,unknown>)[key];a.value=v==null?'':JSON.stringify(v);a.dataset.channelIndex=String(i);a.dataset.channelKey=key;l.append(a);panel.append(l)}details.append(panel)});
+ type Distribution=[number,number][];
+ function distributionEditor(label:string,get:()=>Distribution|undefined,set:(v:Distribution|undefined)=>void,fallback?:()=>Distribution){
+  const panel=el('div','distribution-editor'),heading=el('h4','',label);panel.append(heading);
+  const body=el('div');panel.append(body);
+  function draw(){
+   body.replaceChildren();const own=get(),values=own??fallback?.()??[];
+   if(!own&&fallback){const inherit=el('p','hint','Inherited: '+values.map(([p,d])=>(p*100).toLocaleString(undefined,{maximumFractionDigits:4})+'% → '+d).join(' · '));const edit=el('button','secondary','Override');edit.onclick=()=>{set(structuredClone(values));draw()};body.append(inherit,edit);return}
+   const table=el('div','distribution-table');table.append(el('span','hint','Probability (%)'),el('span','hint','Scope change'),el('span'));
+   const total=el('p','hint');const refresh=()=>{const sum=values.reduce((n,[p])=>n+p,0);total.textContent='Total probability: '+(sum*100).toFixed(2)+'%';total.classList.toggle('error',Math.abs(sum-1)>1e-8)};
+   values.forEach((pair,i)=>{const p=document.createElement('input'),d=document.createElement('input'),remove=el('button','remove','×');p.type=d.type='number';p.min='0';p.max='100';p.step=d.step='any';p.required=d.required=true;p.value=String(pair[0]*100);d.value=String(pair[1]);p.setAttribute('aria-label',label+' probability '+(i+1));d.setAttribute('aria-label',label+' scope change '+(i+1));p.oninput=()=>{pair[0]=p.valueAsNumber/100;refresh()};d.oninput=()=>{pair[1]=d.valueAsNumber};remove.disabled=values.length<=1;remove.setAttribute('aria-label','Remove outcome');remove.onclick=()=>{values.splice(i,1);draw()};table.append(p,d,remove)});
+   const add=el('button','secondary','+ Outcome');add.onclick=()=>{values.push([0,0]);draw()};body.append(table,total,add);if(fallback){const reset=el('button','secondary','Inherit');reset.onclick=()=>{set(undefined);draw()};body.append(reset)}refresh();
+  }draw();return panel;
+ }
+ for(const [key,label] of [['nI','Existing work'],['nF','Future work'],['nB','Code review']] as const)distributions.append(distributionEditor(label,()=>environment[key],v=>{if(v)environment[key]=v}));
+ const details=$('channel-environment');details.replaceChildren();
+ const decayTable=el('div','decay-overrides');
+ for(const [key,label] of [['externalDecay','External decay'],['internalDecay','Per-person decay']] as const){
+  const row=el('div','override-row');row.append(el('strong','',label));
+  environment.channels.forEach((channel,i)=>{const l=el('label','',channelNames[i]),input=document.createElement('input');input.type='number';input.min='0';input.max='1';input.step='any';input.value=channel[key]==null?'':String(channel[key]);const future=i%2===1,base=key==='externalDecay'?(future?'decay_external_F':'decay_external_I'):(future?'decay_internal_F':'decay_internal_I');input.placeholder=String(environment[base]);input.title='Blank inherits '+base;input.oninput=()=>{if(input.value==='')delete channel[key];else channel[key]=input.valueAsNumber};l.append(input);row.append(l)});decayTable.append(row);
+ }
+ details.append(decayTable);
+ const scope=document.createElement('details');scope.append(el('summary','','Scope overrides by confidence dimension'));const scopeGrid=el('div','environment-grid');
+ environment.channels.forEach((channel,i)=>scopeGrid.append(distributionEditor(channelNames[i],()=>channel.scope,v=>{if(v)channel.scope=v;else delete channel.scope},()=>i%2?environment.nF:environment.nI)));scope.append(scopeGrid);details.append(scope);
 }
 function presetSelect(label:string,values:string[],apply:(v:string)=>void){const l=el('label','',label),sel=document.createElement('select');for(const p of ['Apply preset…',...values]){const o=document.createElement('option');o.textContent=p;sel.append(o)}sel.onchange=()=>{if(values.includes(sel.value))apply(sel.value)};l.append(sel);return l}
 const splitParameters=new Set<string>();
@@ -86,15 +106,9 @@ function renderScenarios(){
  const advanced=document.createElement('details');advanced.className='parameter-group';advanced.append(el('summary','','Advanced examination dimensions'),dimensions);host.append(advanced);
 }
 function readDistributions(){
- for(const a of Array.from(document.querySelectorAll<HTMLTextAreaElement>('#distributions textarea'))){
-  const key=a.dataset.environmentKey!;let v:unknown;try{v=JSON.parse(a.value)}catch{throw Error('Invalid JSON for '+key)}
-  const nums=(x:unknown):x is number[]=>Array.isArray(x)&&x.every(n=>typeof n==='number'&&Number.isFinite(n));
-  let valid=false;
-  if(key==='nI'||key==='nF'||key==='nB'){valid=Array.isArray(v)&&v.length>0&&v.every(x=>nums(x)&&x.length===2&&x[0]>=0)&&Math.abs(v.reduce((n,x)=>n+x[0],0)-1)<1e-8;}
-  if(!valid)throw Error('Invalid distribution for '+key);
-  (environment as unknown as Record<string,unknown>)[key]=v;
- }
- for(const a of Array.from(document.querySelectorAll<HTMLTextAreaElement>('#channel-environment textarea'))){const c=environment.channels[Number(a.dataset.channelIndex)] as Record<string,unknown>,key=a.dataset.channelKey!;if(!a.value.trim()){delete c[key];continue;}const v=JSON.parse(a.value),nums=(x:unknown):x is number[]=>Array.isArray(x)&&x.every(n=>typeof n==='number'&&Number.isFinite(n));const valid=Array.isArray(v)&&v.length>0&&v.every(x=>nums(x)&&x.length===2&&x[0]>=0)&&Math.abs(v.reduce((n,x)=>n+x[0],0)-1)<1e-8;if(!valid)throw Error('Invalid '+key+' for '+channelNames[Number(a.dataset.channelIndex)]);c[key]=v;}
+ const validate=(v:unknown,label:string)=>{if(!Array.isArray(v)||!v.length||!v.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==='number'&&Number.isFinite(n))&&p[0]>=0)||Math.abs(v.reduce((n,p)=>n+p[0],0)-1)>1e-8)throw Error('Invalid probability distribution: '+label+' (must total 100%).')};
+ for(const key of ['nI','nF','nB'] as const)validate(environment[key],key);
+ environment.channels.forEach((c,i)=>{if(c.scope!==undefined)validate(c.scope,channelNames[i])});
 }
 const num=(id:string)=>$(id) instanceof HTMLInputElement?$<HTMLInputElement>(id).valueAsNumber:NaN;
 function readJob():Job{
@@ -108,7 +122,7 @@ function readJob():Job{
  return j;
 }
 function status(s:string,bad=false){$('status').textContent=s;$('status').classList.toggle('error',bad)}
-function setBusy(b:boolean){$<HTMLButtonElement>('run').disabled=b;$('cancel').hidden=!b;$('progress').hidden=!b;for(const x of Array.from(document.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement|HTMLTextAreaElement>('#scenarios input,#scenarios select,#scenarios button,.global input,#environment input,#environment select,#environment textarea,#add,#reset,#share')))x.disabled=b;}
+function setBusy(b:boolean){$<HTMLButtonElement>('run').disabled=b;$('cancel').hidden=!b;$('progress').hidden=!b;for(const x of Array.from(document.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement|HTMLTextAreaElement>('#scenarios input,#scenarios select,#scenarios button,.global input,#environment input,#environment select,#environment textarea,#environment button,#add,#reset,#share')))x.disabled=b;}
 function run(){
  let j:Job;try{j=readJob()}catch(e){status(String(e),true);return}
  worker?.terminate();lastJob=j;rows=[];$('results').hidden=true;setBusy(true);
