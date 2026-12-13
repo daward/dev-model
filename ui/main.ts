@@ -24,48 +24,26 @@ function renderEnvironment(){
 function presetSelect(label:string,values:string[],apply:(v:string)=>void){const l=el('label','',label),sel=document.createElement('select');for(const p of ['Apply preset…',...values]){const o=document.createElement('option');o.textContent=p;sel.append(o)}sel.setAttribute('aria-label',label);sel.onchange=()=>{if(values.includes(sel.value))apply(sel.value)};l.textContent='';l.append(sel);return l}
 function renderScenarios(){
  const host=$('scenarios');host.replaceChildren();
- scenarios.forEach(s=>{s.process={CG:environment.CG,story_size:environment.story_size,release_rule:environment.release_rule,...s.process}});
- const overview=el('div','scenario-overview');
  scenarios.forEach((s,i)=>{
-  const chip=el('div','scenario-chip');chip.style.borderLeftColor=colors[i%colors.length];
-  const name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>{s.name=name.value;host.querySelectorAll<HTMLElement>('[data-scenario-name="'+i+'"]').forEach(n=>n.textContent=s.name)};
-  const remove=el('button','remove','×') as HTMLButtonElement;remove.setAttribute('aria-label','Remove scenario');remove.disabled=scenarios.length===1;remove.onclick=()=>{scenarios.splice(i,1);renderScenarios()};chip.append(name,remove);overview.append(chip);
- });host.append(overview);
- type Value=number|string|boolean|undefined;
- type Field={id:string;label:string;get:(s:Scenario)=>Value;set:(s:Scenario,v:Value)=>void;min?:number;max?:number;options?:string[];priority?:boolean};
- const field=(f:NumericField,area:'strategy'|'capabilities',priority=false):Field=>({id:area+'.'+f[0],label:f[1],min:f[2],max:f[3],priority,get:s=>(s[area] as unknown as Record<string,Value>)[f[0]],set:(s,v)=>{(s[area] as unknown as Record<string,Value>)[f[0]]=v}});
- const cap=(keys:string[])=>capabilityFields.filter(f=>keys.includes(f[0])).map(f=>field(f,'capabilities'));
- const processFields:Field[]=environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>{const k=f[0] as 'CG'|'story_size';return {id:'process.'+k,label:f[1],min:f[2],max:f[3],get:s=>s.process?.[k],set:(s,v)=>{const p=s.process??(s.process={});if(v===undefined)delete p[k];else p[k]=Number(v)}}});
- processFields.push({id:'process.release_rule',label:'Delivery rule',options:['permissive','strict'],get:s=>s.process?.release_rule,set:(s,v)=>{const p=s.process??(s.process={});if(v===undefined)delete p.release_rule;else p.release_rule=v as 'permissive'|'strict'}});
- const review:Field={id:'reviewRequired',label:'Require code review',get:s=>!!s.capabilities.reviewRequired,set:(s,v)=>{s.capabilities.reviewRequired=Boolean(v)}};
- const policy:Field={id:'decision_policy',label:'Decision policy',options:['legacy','efficiency','net_value','exposure','resolution_first','consequence_first'],get:s=>s.strategy.decision_policy,set:(s,v)=>{s.strategy.decision_policy=v as Scenario['strategy']['decision_policy']}};
- function examination(kind:'cost'|'rate',future:boolean):Field[]{
-  const a=future?1:0,b=a+2,base=(future?'Future':'Existing')+' '+(kind==='cost'?'examination fixed cost':'examination effectiveness');
-  return [a,b].map(i=>({id:'channel.'+kind+'.'+i,label:base+' · '+(i<2?'what':'how'),min:kind==='cost'?0:.01,max:kind==='cost'?100:1000,get:s=>s.capabilities.channels[i][kind],set:(s,v)=>{s.capabilities.channels[i][kind]=Number(v)}}));
- }
- function control(f:Field,targets:Scenario[],label:string){
-  const value=f.get(targets[0]),wrap=el('div','parameter-control');
-  let input:HTMLInputElement|HTMLSelectElement;
-  if(f.options){const sel=document.createElement('select');for(const v of f.options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');sel.append(o)}sel.value=String(value??'');sel.onchange=()=>targets.forEach(s=>f.set(s,sel.value||undefined));input=sel}
-  else {const n=document.createElement('input');if(typeof value==='boolean'){n.type='checkbox';n.checked=value;n.onchange=()=>targets.forEach(s=>f.set(s,n.checked))}else{n.type='number';n.step='any';n.min=String(f.min);n.max=String(f.max);n.required=true;n.value=value===undefined?'':String(f.priority?sensitivityToPriority(Number(value)):value);n.oninput=()=>targets.forEach(s=>f.set(s,f.priority?priorityToSensitivity(n.valueAsNumber):n.valueAsNumber))}input=n}
-  input.setAttribute('aria-label',f.label+' — '+label);wrap.append(input);return wrap;
- }
- const editor=document.createElement('details');editor.className='panel scenario-editor';editor.append(el('summary','','Edit scenario parameters'));const scroll=el('div','comparison-scroll'),table=document.createElement('table');table.className='parameter-matrix';scroll.append(table);editor.append(scroll);host.append(editor);
- const header=document.createElement('thead'),heading=document.createElement('tr');heading.append(el('th','','Parameter'));scenarios.forEach((s,i)=>{const n=el('th','',s.name);n.dataset.scenarioName=String(i);n.style.borderTop='3px solid '+colors[i%colors.length];heading.append(n)});header.append(heading);
- const presets=[['Decision priorities preset',Object.keys(strategies),(s:Scenario,p:string)=>applyStrategyPreset(s,p)],['Capability preset',Object.keys(capabilityPresets),(s:Scenario,p:string)=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])}}]] as const;
- for(const [label,options,apply] of presets){const row=document.createElement('tr');row.append(el('th','',label));for(const s of scenarios){const cell=document.createElement('td');cell.append(presetSelect(label,options,p=>{apply(s,p);renderScenarios();const next=host.querySelector<HTMLDetailsElement>('.scenario-editor');if(next)next.open=true}));row.append(cell)}header.append(row)}
- table.append(header);
- function group(title:string,fields:Field[]){
-  const body=document.createElement('tbody'),section=document.createElement('tr'),th=document.createElement('th');th.colSpan=scenarios.length+1;th.textContent=title;section.className='matrix-section';section.append(th);body.append(section);
-  for(const f of fields){const row=document.createElement('tr');row.append(el('th','',f.label));for(const s of scenarios){const cell=document.createElement('td');cell.append(control(f,[s],s.name));row.append(cell)}body.append(row)}table.append(body);
- }
- group('Decision priorities',strategyFields.map(f=>field(f,'strategy',true)));
- group('Delivery and review',[...processFields,review,...cap(['fDB','tDB','kDB'])]);
- group('Building and resolution',cap(['kB','betaB','fR','kR']));
- group('Examination cost',[...examination('cost',false),...examination('cost',true)]);
- group('Examination effectiveness',[...examination('rate',false),...examination('rate',true)]);
- group('Other settings',[...cap(['futureDecayScale']),policy]);
-
+  s.process={CG:environment.CG,story_size:environment.story_size,release_rule:environment.release_rule,...s.process};
+  const card=el('article','scenario');card.style.setProperty('--accent',colors[i%colors.length]);
+  const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>s.name=name.value;
+  const remove=el('button','remove','×') as HTMLButtonElement;remove.setAttribute('aria-label','Remove scenario');remove.disabled=scenarios.length===1;remove.onclick=()=>{scenarios.splice(i,1);renderScenarios()};head.append(name,remove);card.append(head);
+  function preset(label:string,values:string[],apply:(v:string)=>void){const control=presetSelect(label,values,v=>{apply(v);renderScenarios()});control.prepend(document.createTextNode(label));return control}
+  card.append(preset('Process preset',Object.keys(strategies),p=>applyStrategyPreset(s,p)),preset('Capability preset',Object.keys(capabilityPresets),p=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])}}));
+  function section(title:string,controls:HTMLElement[],open=false){const d=document.createElement('details');d.className='card-settings';d.open=open;d.append(el('summary','',title));const fields=el('div','fields');fields.append(...controls);d.append(fields);card.append(d)}
+  function select(target:object,key:string,label:string,options:string[]){const l=el('label','',label),input=document.createElement('select'),data=target as Record<string,unknown>;for(const v of options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');input.append(o)}input.value=String(data[key]);input.onchange=()=>data[key]=input.value;l.append(input);return l}
+  const priorities=strategyFields.map(([key,label,min,max])=>{const data=s.strategy as unknown as Record<string,number>;const proxy={value:sensitivityToPriority(data[key])};const control=numberField(proxy,['value',label,min,max]);const input=control.querySelector('input')!;input.oninput=()=>data[key]=priorityToSensitivity(input.valueAsNumber);return control});
+  section('Decision priorities',priorities);
+  const cap=(keys:string[])=>capabilityFields.filter(f=>keys.includes(f[0])).map(f=>numberField(s.capabilities,f));
+  const review=el('label','scope-toggle','Require code review'),check=document.createElement('input');check.type='checkbox';check.checked=!!s.capabilities.reviewRequired;check.onchange=()=>s.capabilities.reviewRequired=check.checked;review.prepend(check);
+  section('Delivery and review',[...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(s.process!,f)),select(s.process!,'release_rule','Delivery rule',['permissive','strict']),review,...cap(['fDB','tDB','kDB'])]);
+  section('Building and resolution',cap(['kB','betaB','fR','kR']));
+  const examination=channelNames.flatMap((label,i)=>[numberField(s.capabilities.channels[i],['cost',label+' cost',0,100]),numberField(s.capabilities.channels[i],['rate',label+' effectiveness',.01,1000])]);
+  section('Examination',examination);
+  section('Advanced', [...cap(['futureDecayScale']),select(s.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first'])]);
+  host.append(card);
+ });
 }
 function readDistributions(){
  const validate=(v:unknown,label:string)=>{if(!Array.isArray(v)||!v.length||!v.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==='number'&&Number.isFinite(n))&&p[0]>=0)||Math.abs(v.reduce((n,p)=>n+p[0],0)-1)>1e-8)throw Error('Invalid probability distribution: '+label+' (must total 100%).')};
