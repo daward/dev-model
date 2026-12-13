@@ -20,7 +20,7 @@ function renderEnvironment(){
  const host=$('environment-fields');host.replaceChildren(...environmentFields.filter(f=>['build_variability','density','requirements_complexity','code_complexity'].includes(f[0])).map(f=>numberField(environment,f)));
  const advanced=$('environment-advanced');advanced.replaceChildren(...environmentFields.filter(f=>['I0'].includes(f[0])).map(f=>numberField(environment,f)),numberField(environment,['CI0','Initial existing confidence',.000001,1],true),numberField(environment,['CF0','Initial future confidence',.000001,1],true));$('shared-environment-fields').replaceChildren(...environmentFields.filter(f=>f[0].startsWith('decay_')).map(f=>numberField(environment,f)));
  const distributions=$('distributions');distributions.replaceChildren();
- type Distribution=[number,number][];
+ type Distribution=number[][];
  function distributionEditor(label:string,get:()=>Distribution|undefined,set:(v:Distribution|undefined)=>void,fallback?:()=>Distribution){
   const panel=el('div','distribution-editor'),heading=el('h4','',label);panel.append(heading);
   const body=el('div');panel.append(body);
@@ -29,7 +29,7 @@ function renderEnvironment(){
    if(!own&&fallback){const inherit=el('p','hint','Inherited: '+values.map(([p,d])=>(p*100).toLocaleString(undefined,{maximumFractionDigits:4})+'% → '+d).join(' · '));const edit=el('button','secondary','Override');edit.onclick=()=>{set(structuredClone(values));draw()};body.append(inherit,edit);return}
    const table=el('div','distribution-table');table.append(el('span','hint','Probability (%)'),el('span','hint','Scope change'),el('span'));
    const total=el('p','hint');const refresh=()=>{const sum=values.reduce((n,[p])=>n+p,0);total.textContent='Total probability: '+(sum*100).toFixed(2)+'%';total.classList.toggle('error',Math.abs(sum-1)>1e-8)};
-   values.forEach((pair,i)=>{const p=document.createElement('input'),d=document.createElement('input'),remove=el('button','remove','×');p.type=d.type='number';p.min='0';p.max='100';p.step=d.step='any';p.required=d.required=true;p.value=String(pair[0]*100);d.value=String(pair[1]);p.setAttribute('aria-label',label+' probability '+(i+1));d.setAttribute('aria-label',label+' scope change '+(i+1));p.oninput=()=>{pair[0]=p.valueAsNumber/100;refresh()};d.oninput=()=>{pair[1]=d.valueAsNumber};remove.disabled=values.length<=1;remove.setAttribute('aria-label','Remove outcome');remove.onclick=()=>{values.splice(i,1);draw()};table.append(p,d,remove)});
+   values.forEach((pair,i)=>{const p=document.createElement('input'),d=document.createElement('input'),remove=el('button','remove','×');p.type=d.type='number';p.min='0';p.max='100';p.step=d.step='any';p.required=d.required=true;p.value=String(pair[0]*100);d.value=String(pair[1]);p.setAttribute('aria-label',label+' probability '+(i+1));d.setAttribute('aria-label',label+' scope change '+(i+1));p.oninput=()=>{pair[0]=p.valueAsNumber/100;refresh()};d.oninput=()=>{pair[1]=d.valueAsNumber};(remove as HTMLButtonElement).disabled=values.length<=1;remove.setAttribute('aria-label','Remove outcome');remove.onclick=()=>{values.splice(i,1);draw()};table.append(p,d,remove)});
    const add=el('button','secondary','+ Outcome');add.onclick=()=>{values.push([0,0]);draw()};body.append(table,total,add);if(fallback){const reset=el('button','secondary','Inherit');reset.onclick=()=>{set(undefined);draw()};body.append(reset)}refresh();
   }draw();return panel;
  }
@@ -49,17 +49,18 @@ function renderScenarios(){
  const host=$('scenarios');host.replaceChildren();
  const cards=el('div','scenario-cards');
  scenarios.forEach((s,i)=>{
+  s.process={CG:environment.CG,story_size:environment.story_size,release_rule:environment.release_rule,...s.process};
   const card=el('article','scenario');card.style.setProperty('--accent',colors[i%colors.length]);
   const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>{s.name=name.value;host.querySelectorAll<HTMLElement>('[data-scenario-name="'+i+'"]').forEach(n=>n.textContent=s.name)};
-  const remove=el('button','remove','×');remove.setAttribute('aria-label','Remove scenario');remove.disabled=scenarios.length===1;remove.onclick=()=>{if(scenarios.length>1){scenarios.splice(i,1);renderScenarios()}};head.append(name,remove);card.append(head);
+  const remove=el('button','remove','×');remove.setAttribute('aria-label','Remove scenario');(remove as HTMLButtonElement).disabled=scenarios.length===1;remove.onclick=()=>{if(scenarios.length>1){scenarios.splice(i,1);renderScenarios()}};head.append(name,remove);card.append(head);
   card.append(presetSelect('Decision priorities preset',Object.keys(strategies),p=>{applyStrategyPreset(s,p);renderScenarios()}),presetSelect('Capability preset',Object.keys(capabilityPresets),p=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])};renderScenarios()}));cards.append(card);
  });host.append(cards);
  type Value=number|string|boolean|undefined;
- type Field={id:string;label:string;get:(s:Scenario)=>Value;set:(s:Scenario,v:Value)=>void;min?:number;max?:number;options?:string[];priority?:boolean;inherited?:()=>Value};
+ type Field={id:string;label:string;get:(s:Scenario)=>Value;set:(s:Scenario,v:Value)=>void;min?:number;max?:number;options?:string[];priority?:boolean};
  const field=(f:NumericField,area:'strategy'|'capabilities',priority=false):Field=>({id:area+'.'+f[0],label:f[1],min:f[2],max:f[3],priority,get:s=>(s[area] as unknown as Record<string,Value>)[f[0]],set:(s,v)=>{(s[area] as unknown as Record<string,Value>)[f[0]]=v}});
  const cap=(keys:string[])=>capabilityFields.filter(f=>keys.includes(f[0])).map(f=>field(f,'capabilities'));
- const processFields:Field[]=environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>{const k=f[0] as 'CG'|'story_size';return {id:'process.'+k,label:f[1],min:f[2],max:f[3],get:s=>s.process?.[k]??environment[k],set:(s,v)=>{const p=s.process??(s.process={});if(v===undefined)delete p[k];else p[k]=Number(v)}}});
- processFields.push({id:'process.release_rule',label:'Delivery rule',options:['permissive','strict'],get:s=>s.process?.release_rule??environment.release_rule,set:(s,v)=>{const p=s.process??(s.process={});if(v===undefined)delete p.release_rule;else p.release_rule=v as 'permissive'|'strict'}});
+ const processFields:Field[]=environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>{const k=f[0] as 'CG'|'story_size';return {id:'process.'+k,label:f[1],min:f[2],max:f[3],get:s=>s.process?.[k],set:(s,v)=>{const p=s.process??(s.process={});if(v===undefined)delete p[k];else p[k]=Number(v)}}});
+ processFields.push({id:'process.release_rule',label:'Delivery rule',options:['permissive','strict'],get:s=>s.process?.release_rule,set:(s,v)=>{const p=s.process??(s.process={});if(v===undefined)delete p.release_rule;else p.release_rule=v as 'permissive'|'strict'}});
  const review:Field={id:'reviewRequired',label:'Require code review',get:s=>!!s.capabilities.reviewRequired,set:(s,v)=>{s.capabilities.reviewRequired=Boolean(v)}};
  const policy:Field={id:'decision_policy',label:'Decision policy',options:['legacy','efficiency','net_value','exposure','resolution_first','consequence_first'],get:s=>s.strategy.decision_policy,set:(s,v)=>{s.strategy.decision_policy=v as Scenario['strategy']['decision_policy']}};
  function examination(kind:'cost'|'rate',future:boolean):Field[]{
@@ -69,8 +70,8 @@ function renderScenarios(){
  function control(f:Field,targets:Scenario[],label:string){
   const value=f.get(targets[0]),wrap=el('div','parameter-control');
   let input:HTMLInputElement|HTMLSelectElement;
-  if(f.options){const sel=document.createElement('select');if(f.inherited){const o=document.createElement('option');o.value='';o.textContent='Shared default';sel.append(o)}for(const v of f.options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');sel.append(o)}sel.value=String(value??'');sel.onchange=()=>targets.forEach(s=>f.set(s,sel.value||undefined));input=sel}
-  else {const n=document.createElement('input');if(typeof value==='boolean'){n.type='checkbox';n.checked=value;n.onchange=()=>targets.forEach(s=>f.set(s,n.checked))}else{n.type='number';n.step='any';n.min=String(f.min);n.max=String(f.max);n.required=!f.inherited;n.value=value===undefined?'':String(f.priority?sensitivityToPriority(Number(value)):value);if(f.inherited)n.placeholder='Default';n.oninput=()=>targets.forEach(s=>f.set(s,n.value===''&&f.inherited?undefined:f.priority?priorityToSensitivity(n.valueAsNumber):n.valueAsNumber))}input=n}
+  if(f.options){const sel=document.createElement('select');for(const v of f.options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');sel.append(o)}sel.value=String(value??'');sel.onchange=()=>targets.forEach(s=>f.set(s,sel.value||undefined));input=sel}
+  else {const n=document.createElement('input');if(typeof value==='boolean'){n.type='checkbox';n.checked=value;n.onchange=()=>targets.forEach(s=>f.set(s,n.checked))}else{n.type='number';n.step='any';n.min=String(f.min);n.max=String(f.max);n.required=true;n.value=value===undefined?'':String(f.priority?sensitivityToPriority(Number(value)):value);n.oninput=()=>targets.forEach(s=>f.set(s,f.priority?priorityToSensitivity(n.valueAsNumber):n.valueAsNumber))}input=n}
   input.setAttribute('aria-label',f.label+' — '+label);wrap.append(input);return wrap;
  }
  const scroll=el('div','comparison-scroll'),table=document.createElement('table');table.className='parameter-matrix';scroll.append(table);host.append(scroll);
