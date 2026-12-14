@@ -33,3 +33,6 @@ TypeScript is the sole canonical implementation. The UI does not change the engi
 ## Hosting
 
 Build output in `dist/` is static. The AWS deployment uses GitHub OIDC and the dedicated `dev-model-dward` bucket in us-east-1. Direct S3 website hosting is HTTP only.
+
+### Confidence decay (v0.18)
+One environmental parameter, `confidence_decay`, governs loss of confidence per elapsed day. Both aggregate existing and future confidence decay as exp(-rate × days) absent acquisition; each what/how dimension uses half that rate. The default .025 preserves the former combined default for a ten-person team. Team size and scenario presets no longer modify decay. Older playground links discard retired decay settings and use the new default unless a unified rate is present; older research requests must be updated. Previous calibrations may need revisiting.

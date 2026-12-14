@@ -34,7 +34,7 @@ export async function handler(event){
    const j=await r.json();if(j.error||j.result?.isError)throw Error('Probe MCP failure');return j.result;
   };
   const list=await call('tools/list');
-  const run=await call('tools/call',{name:'research_json',arguments:{request_json:JSON.stringify({operation:'run_experiment',arguments:{size:20,people:5,runs:1,environment:{CG:.7,density:0,decay_external_I:0,decay_external_F:0,decay_internal_I:0,decay_internal_F:0},scenarios:[{name:'CA',capability:'CA',review_cost:2}]}})}});
+  const run=await call('tools/call',{name:'research_json',arguments:{request_json:JSON.stringify({operation:'run_experiment',arguments:{size:20,people:5,runs:1,environment:{CG:.7,density:0,confidence_decay:0},scenarios:[{name:'CA',capability:'CA',review_cost:2}]}})}});
   const config=JSON.parse(run.content[0].text).results[0].config;if(config.fDB!==2)throw Error('Probe review cost mismatch');
   return {ok:true,tools:list.tools.length,completed:JSON.parse(run.content[0].text).results[0].completed};
  }

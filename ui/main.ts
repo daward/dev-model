@@ -8,9 +8,9 @@ const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(
 const colors=['#a66c2b','#647a96','#167b69','#a25b7b','#82703e','#406c85'];
 let environment=defaultEnvironment(),scenarios=defaultScenarios(), rows:Run[]=[], worker:Worker|null=null, lastJob:Job|null=null;
 type NumericField=[string,string,number,number];
-const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['story_size','Story size',.1,1000],['build_variability','Building variability',0,.99],['density','Question density',0,1],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['decay_external_I','Existing external decay',0,1],['decay_internal_I','Existing per-person decay',0,1],['decay_external_F','Future external decay',0,1],['decay_internal_F','Future per-person decay',0,1],['I0','Initial accepted investment',0,1000]];
+const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['story_size','Story size',.1,1000],['build_variability','Building variability',0,.99],['density','Question density',0,1],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['confidence_decay','Confidence decay rate (per day)',0,1],['I0','Initial accepted investment',0,1000]];
 const strategyFields:NumericField[]=[['thetaI',priorityDefinitions[0].label,.01,100],['thetaF',priorityDefinitions[1].label,.01,100],['thetaR',priorityDefinitions[2].label,.01,100]];
-const capabilityFields:NumericField[]=[['fR',parameterLabels.fR,0,100],['kR',parameterLabels.kR,.01,100],['kB',parameterLabels.kB,.01,100],['betaB',parameterLabels.betaB,0,1],['kDB',parameterLabels.kDB,0,1000],['fDB',parameterLabels.fDB,.000001,100],['tDB',parameterLabels.tDB,0,1000],['futureDecayScale','Future decay multiplier (0 = stable)',0,10]];
+const capabilityFields:NumericField[]=[['fR',parameterLabels.fR,0,100],['kR',parameterLabels.kR,.01,100],['kB',parameterLabels.kB,.01,100],['betaB',parameterLabels.betaB,0,1],['kDB',parameterLabels.kDB,0,1000],['fDB',parameterLabels.fDB,.000001,100],['tDB',parameterLabels.tDB,0,1000]];
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
 function numberField(target:object,[key,label,min,max]:NumericField,nullable=false){
  const l=el('label','',label),input=document.createElement('input'),data=target as Record<string,unknown>;
@@ -18,7 +18,7 @@ function numberField(target:object,[key,label,min,max]:NumericField,nullable=fal
 }
 function renderEnvironment(){
  const host=$('environment-fields');host.replaceChildren(...environmentFields.filter(f=>['build_variability','density','requirements_complexity','code_complexity'].includes(f[0])).map(f=>numberField(environment,f)));
- const advanced=$('environment-advanced');advanced.replaceChildren(...environmentFields.filter(f=>['I0'].includes(f[0])).map(f=>numberField(environment,f)),numberField(environment,['CI0','Initial existing confidence',.000001,1],true),numberField(environment,['CF0','Initial future confidence',.000001,1],true));$('shared-environment-fields').replaceChildren(...environmentFields.filter(f=>f[0].startsWith('decay_')).map(f=>numberField(environment,f)));
+ const advanced=$('environment-advanced');advanced.replaceChildren(...environmentFields.filter(f=>['I0'].includes(f[0])).map(f=>numberField(environment,f)),numberField(environment,['CI0','Initial existing confidence',.000001,1],true),numberField(environment,['CF0','Initial future confidence',.000001,1],true));$('shared-environment-fields').replaceChildren(...environmentFields.filter(f=>f[0]==='confidence_decay').map(f=>numberField(environment,f)));
 
 }
 function presetSelect(label:string,values:string[],apply:(v:string)=>void){const l=el('label','',label),sel=document.createElement('select');for(const p of ['Apply preset…',...values]){const o=document.createElement('option');o.textContent=p;sel.append(o)}sel.setAttribute('aria-label',label);sel.onchange=()=>{if(values.includes(sel.value))apply(sel.value)};l.textContent='';l.append(sel);return l}
@@ -41,7 +41,7 @@ function renderScenarios(){
   section('Building and resolution',cap(['kB','betaB','fR','kR']));
   const examination=channelNames.flatMap((label,i)=>[numberField(s.capabilities.channels[i],['cost',label+' cost',0,100]),numberField(s.capabilities.channels[i],['rate',label+' effectiveness',.01,1000])]);
   section('Examination',examination);
-  section('Advanced', [...cap(['futureDecayScale']),select(s.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first'])]);
+  section('Advanced', [select(s.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first'])]);
   host.append(card);
  });
 }

@@ -4,7 +4,7 @@ import {invoke,tools} from '../research/tools.mjs';
 import {simulate,examinationSize,affectedWork,invalidatedWork,config,questionComplexity} from '../dist/model.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
-const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,decay_external_I:0,decay_external_F:0,decay_internal_I:0,decay_internal_F:0}};
+const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,confidence_decay:0}};
 const scenario={name:'CA',capability:'CA',review_latency:1};
 test('matched seeds, reproducible engine configuration and link',()=>{const a=invoke('run_experiment',{...base,scenarios:[scenario,{...scenario,name:'control'}]});assert.equal(a.truncated,false);assert.deepEqual(a.results[0].rows,a.results[1].rows);assert.equal(a.results[0].completed,2);assert.equal(a.results[0].rows[0].days,simulate(a.results[0].config,42).days);assert.deepEqual(JSON.parse(decodeURIComponent(new URL(a.playground_url).hash.slice(1))),JSON.parse(JSON.stringify(a.job)));});
 test('sweep and constrained ranking',()=>{const q={...base,scenario,axes:[{parameter:'existing_priority',values:[.5,1]},{parameter:'people',values:[3,5]}]};const g=invoke('sweep_parameters',q);assert.equal(g.results.length,4);assert.ok(g.results.every(r=>r.completed===2));const o=invoke('optimize_strategy',{...q,objective:'days'});assert.equal(o.ranking.length,4);assert.ok(o.ranking[0].mean<=o.ranking[3].mean);assert.equal(invoke('optimize_strategy',{...q,objective:'days',max_mean_days:1}).best,null);});
@@ -13,7 +13,7 @@ test('trajectory includes actual elapsed time and waiting',()=>{const r=invoke('
 test('MCP stdio end to end',async()=>{const c=new Client({name:'research-test',version:'1.0.0'});const t=new StdioClientTransport({command:process.execPath,args:['research/server.mjs']});try{await c.connect(t);const list=await c.listTools();assert.deepEqual(list.tools.map(t=>t.name).sort(),['describe_model','research_json']);const r=await c.callTool({name:'research_json',arguments:{request_json:JSON.stringify({operation:'run_experiment',arguments:{...base,scenarios:[scenario]}})}});assert.notEqual(r.isError,true);assert.equal(JSON.parse(r.content[0].text).results[0].completed,2);}finally{await c.close();}});
 
 test('configuration mapping covers playground keys',()=>{
- const a=invoke('create_playground_link',{...base,environment:{...base.environment,I0:2,CI0:.8,CF0:.7,channels:[{externalDecay:.01},{},{scope:[[1,2]]},{}]},scenarios:[{...scenario,review_required:false,review_cost:2,review_rate:8,resolution_cost:1,resolution_rate:3,building_confidence:.2,decision_policy:'net_value',channels:[{cost:2,rate:20},{},{cost:3,rate:30},{}]}]});
+ const a=invoke('create_playground_link',{...base,environment:{...base.environment,I0:2,CI0:.8,CF0:.7,channels:[{},{},{scope:[[1,2]]},{}]},scenarios:[{...scenario,review_required:false,review_cost:2,review_rate:8,resolution_cost:1,resolution_rate:3,building_confidence:.2,decision_policy:'net_value',channels:[{cost:2,rate:20},{},{cost:3,rate:30},{}]}]});
  const c=a.job.scenarios[0];assert.equal(c.capabilities.fDB,2);assert.equal(c.capabilities.kDB,8);assert.equal(c.capabilities.reviewRequired,false);assert.equal(c.capabilities.fR,1);assert.equal(c.capabilities.kR,3);assert.equal(c.capabilities.betaB,.2);assert.equal(c.strategy.decision_policy,'net_value');assert.equal(c.capabilities.channels[2].rate,30);assert.equal(a.job.environment.channels[2].scope[0][1],2);assert.equal(a.job.environment.I0,2);
 });
 test('environment sweep and best link preserve selected values',()=>{
@@ -75,7 +75,7 @@ test('complexity scales examination without reference normalization',()=>{
 });
 test('complexity is an environmental sweep and defaults preserve results',()=>{
  const q={...base,runs:1,environment:{...base.environment,CI0:.5,CF0:.5},scenarios:[scenario]};
- const a=invoke('run_experiment',q),b=invoke('run_experiment',{...q,environment:{...q.environment,requirements_complexity:1}});
+ const a=invoke('run_experiment',q),b=invoke('run_experiment',{...q,environment:{...q.environment,requirements_complexity:.5}});
  assert.deepEqual(a.results[0].rows,b.results[0].rows);
  const g=invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'requirements_complexity',values:[0,.5,1]}]});
  assert.deepEqual(g.results.map(r=>r.config.requirements_complexity),[0,.5,1]);
@@ -144,3 +144,5 @@ test('retired howShare is rejected by experiment and sweep schemas',()=>{assert.
 test('retired resolution distributions are rejected',()=>{for(const environment of [{c_range:[1,2]},{c_range_B:[1,2]},{channels:[{resolution:[1,2]},{},{},{}]}])assert.throws(()=>invoke('run_experiment',{...base,runs:1,environment:{...base.environment,...environment},scenarios:[scenario]}));});
 
 test('MCP review expense uses minimum and actual batch size',()=>{const p={...base,size:20,runs:1,environment:{...base.environment,story_size:10,requirements_complexity:0,code_complexity:0,CI0:1,CF0:1},scenarios:[{...scenario,review_latency:0,building_effectiveness:2,reviewer_effort_per_batch:.1,learning_by_doing_probability:0}]};const a=invoke('run_experiment',p).results[0];assert.equal(a.completed,1);assert.equal(a.config.fDB,.1);assert.ok(Math.abs(a.rows[0].review_effort-1.2)<1e-8);});
+
+test('unified decay is the only accepted decay parameter',()=>{const q={...base,runs:1,scenarios:[scenario]};for(const environment of [{decay_external_I:.01},{decay_internal_I:.01},{decay_external_F:.01},{decay_internal_F:.01},{channels:[{externalDecay:.01},{},{},{}]},{channels:[{internalDecay:.01},{},{},{}]}])assert.throws(()=>invoke('run_experiment',{...q,environment}));assert.throws(()=>invoke('run_experiment',{...q,scenarios:[{...scenario,future_decay_multiplier:0}]}));const g=invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'confidence_decay',values:[0,.05]}]});assert.deepEqual(g.results.map(r=>r.config.confidence_decay),[0,.05]);});

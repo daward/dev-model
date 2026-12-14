@@ -35,6 +35,6 @@ test('IAM deployment probe exercises deployed tool and cannot be reached by API 
 });
 
 test('stable JSON entry point over remote MCP',async()=>{
- const r=await handle(req(rpc('tools/call',{name:'research_json',arguments:{request_json:JSON.stringify({operation:'run_experiment',arguments:{size:20,runs:1,people:5,environment:{CG:.7,density:0,decay_external_I:0,decay_external_F:0,decay_internal_I:0,decay_internal_F:0},scenarios:[{name:'review',review_cost:2}]}})}})),{accessToken:token});
+ const r=await handle(req(rpc('tools/call',{name:'research_json',arguments:{request_json:JSON.stringify({operation:'run_experiment',arguments:{size:20,runs:1,people:5,environment:{CG:.7,density:0,confidence_decay:0},scenarios:[{name:'review',review_cost:2}]}})}})),{accessToken:token});
  const out=(await r.json()).result;assert.notEqual(out.isError,true);assert.equal(JSON.parse(out.content[0].text).results[0].config.fDB,2);
 });
