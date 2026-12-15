@@ -60,13 +60,14 @@ function renderScenarios(){
     }
     fields.append(...controls);details.append(fields);
     function valid(){return Array.from(fields.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('input,textarea')).every(x=>x.checkValidity());}
-    function sync(){if(!valid())return;apply(category,s,v);select.value=matchingPreset(category,s,environment,library());}
+    function sync(){if(!valid())return;apply(category,s,v);select.value=details.open?'':matchingPreset(category,s,environment,library());}
     fields.addEventListener('input',sync);fields.addEventListener('change',sync);
     const save=el('button','secondary','Save as preset');save.onclick=()=>{if(!valid()){status('Correct the preset parameters before saving.',true);return}sync();const title=window.prompt('Name this '+category.toLowerCase()+' preset');if(!title?.trim())return;const key=title.trim();if(Object.prototype.hasOwnProperty.call(builtInPresets[category],key)||['__proto__','constructor','prototype'].includes(key)){status('Choose a different preset name.',true);return}if(Object.prototype.hasOwnProperty.call(customPresets[category]??{},key)&&!window.confirm('Replace your existing preset?'))return;
      const next={...customPresets,[category]:{...customPresets[category],[key]:values(category,s,environment)}} as Partial<PresetLibrary>;try{localStorage.setItem(storageKey,JSON.stringify(next));customPresets=next;renderScenarios();status('Preset saved: '+key);}catch{status('Could not save the preset in this browser.',true);}
     };details.append(save);
    }
-   select.onchange=()=>{if(select.value){apply(category,s,library()[category][select.value]);drawEditor();}else select.value=matchingPreset(category,s,environment,library());};
+   select.onchange=()=>{if(select.value){apply(category,s,library()[category][select.value]);drawEditor();details.open=false;}else {details.open=true;details.querySelector<HTMLElement>('input,textarea,select')?.focus();}};
+   details.addEventListener('toggle',()=>{if(details.open)select.value='';else select.value=matchingPreset(category,s,environment,library());});
    drawEditor();card.append(group);
   }
   host.append(card);
