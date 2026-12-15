@@ -32,7 +32,37 @@ jobs:
           google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://localhost:8080/ > /tmp/playground-dom.html
           grep -q 'aria-label="Scenario name"' /tmp/playground-dom.html
           grep -q '<option>TSP</option>' /tmp/playground-dom.html
-          grep -q 'Required release confidence' /tmp/playground-dom.html
+          grep -q 'aria-label="Environment preset"' /tmp/playground-dom.html
+          grep -q 'aria-label="Codebase preset"' /tmp/playground-dom.html
+          grep -q 'aria-label="Capabilities preset"' /tmp/playground-dom.html
+          grep -q 'Custom…' /tmp/playground-dom.html
+          # Exercise the actual drawer interaction in a real browser, not just static startup markup.
+          cat > dist/drawer-smoke.html <<'EOF'
+          <!doctype html><html><body><iframe id="app" src="./index.html"></iframe><div id="result">PENDING</div><script>
+          const frame=document.getElementById('app'), result=document.getElementById('result');
+          frame.onload=()=>{
+            try {
+              const d=frame.contentDocument,w=frame.contentWindow;
+              const select=d.querySelector('[aria-label="Codebase preset"]');
+              select.value=Array.from(select.options).find(o=>o.textContent==='Custom…').value;
+              select.dispatchEvent(new w.Event('change',{bubbles:true}));
+              const drawer=d.querySelector('dialog[open]');
+              if(!drawer)throw Error('Custom did not open drawer');
+              const name=drawer.querySelector('input[required]');
+              name.value='Smoke test codebase';
+              drawer.querySelector('form').requestSubmit();
+              if(d.querySelector('dialog[open]'))throw Error('Drawer did not close');
+              if(d.querySelector('[aria-label="Codebase preset"]').value!=='Smoke test codebase')throw Error('Preset not selected');
+              if(!Array.from(d.querySelectorAll('[aria-label="Codebase preset"]')).every(s=>Array.from(s.options).some(o=>o.textContent==='Smoke test codebase')))throw Error('Preset not reusable');
+              w.localStorage.removeItem('ca-custom-presets-v1');
+              result.textContent='DRAWER_PASS';
+            }catch(e){result.textContent='DRAWER_FAIL: '+e.message;}
+          };
+          </script></body></html>
+          EOF
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://localhost:8080/drawer-smoke.html > /tmp/drawer-dom.html
+          grep -q 'id="result">DRAWER_PASS<' /tmp/drawer-dom.html || { cat /tmp/drawer-dom.html; exit 1; }
+          rm dist/drawer-smoke.html
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@v4
