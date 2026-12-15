@@ -9,7 +9,7 @@ export type Capabilities = Pick<Config,typeof capabilityKeys[number]> & {channel
 export type ProcessOverrides = Partial<Pick<Config,'CG'|'story_size'|'release_rule'>>;
 export type ScenarioEnvironment = Pick<Environment,'confidence_decay'|'density'|'requirements_complexity'|'code_complexity'|'build_variability'|'scope_change_magnitude'>;
 export type Scenario = {environment?:Partial<ScenarioEnvironment>;name:string; strategy:Strategy; capabilities:Capabilities; process?:ProcessOverrides};
-export type Job = {scenarios:Scenario[];environment:Environment;size:number;people:number;runs:number;seed:number;checkpoint:number;branches:number;deadline?:number;forecastInterval?:number};
+export type Job = {scenarios:Scenario[];environment:Environment;size:number;people:number;runs:number;seed:number;checkpoint:number;branches:number;deadline?:number;forecastInterval?:number;expenditure_multiplier?:number};
 function pick<K extends keyof Config>(source:Config, keys:readonly K[]):Pick<Config,K>{return Object.fromEntries(keys.map(k=>[k,structuredClone(source[k])])) as Pick<Config,K>}
 const channels=(ic:number,fc:number,ir:number,fr:number)=>[{cost:ic,rate:ir},{cost:fc,rate:fr},{cost:ic,rate:ir},{cost:fc,rate:fr}];
 export const defaultEnvironment=():Environment=>pick(defaults,environmentKeys);
