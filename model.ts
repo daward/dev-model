@@ -8,7 +8,7 @@ export type Mark = [
 ];
 export interface Config {
     /** Order: existing what, future what, existing how, future how. */
-    channels?: { cost?:number; rate?:number; scope?:number[][] }[];
+    channels?: { cost?:number; rate?:number }[];
     T0: number;
     R: number;
     tG: number | null;
@@ -41,9 +41,7 @@ export interface Config {
     thetaF: number;
     thetaR: number;
     density: number;
-    nB?: number[][];
-    nI: number[][];
-    nF: number[][];
+    scope_change_magnitude: number;
     decision_policy: Policy;
     release_rule: 'strict' | 'permissive';
     story_size: number;
@@ -52,7 +50,7 @@ export interface Config {
     requirements_complexity: number;
     code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, nI: [[.75, 0], [.05, -2], [.15, 2], [.04, 10], [.01, 40]], nF: [[.35, 0], [.10, -2], [.40, 2], [.12, 10], [.03, 40]], decision_policy: 'legacy', release_rule: 'permissive', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', release_rule: 'permissive', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
@@ -168,8 +166,14 @@ class Streams {
         m -= a;
     } return n; }
 }
-export function prior(p: Config, j: number) { const nd = j === 2 ? (p.nB ?? [[.98,0],[.02,1]]) : (channel(p,j)?.scope ?? (isExisting(j) ? p.nI : p.nF)), pr = consequenceProbability(j); const pn = sum(nd.filter(x => x[1] !== 0).map(x => x[0])); return [1 - (1 - pn) * (1 - pr), sum(nd.map(x => x[0] * Math.abs(x[1]))), pr / 2]; }
-function draw(p: Config, j: number, rng: Random): Mark { const nd = j === 2 ? (p.nB ?? [[.98,0],[.02,1]]) : (channel(p,j)?.scope ?? (isExisting(j) ? p.nI : p.nF)), pr = consequenceProbability(j); let v = rng.random() * sum(nd.map(x => x[0])), n = nd[nd.length - 1][1]; for (const [w, x] of nd) {
+// Fixed stochastic shape; a single environmental multiplier scales the size of scope changes.
+// Preserve the baseline event probabilities and asymmetry between discovery mechanisms.
+function scopeDistribution(p:Config,j:number):number[][] {
+ const baseline=j===2?[[.98,0],[.02,1]]:isExisting(j)?[[.75,0],[.05,-2],[.15,2],[.04,10],[.01,40]]:[[.35,0],[.10,-2],[.40,2],[.12,10],[.03,40]];
+ return baseline.map(([probability,change])=>[probability,change*p.scope_change_magnitude]);
+}
+export function prior(p: Config, j: number) { const nd = scopeDistribution(p,j), pr = consequenceProbability(j); const pn = sum(nd.filter(x => x[1] !== 0).map(x => x[0])); return [1 - (1 - pn) * (1 - pr), sum(nd.map(x => x[0] * Math.abs(x[1]))), pr / 2]; }
+function draw(p: Config, j: number, rng: Random): Mark { const nd = scopeDistribution(p,j), pr = consequenceProbability(j); let v = rng.random() * sum(nd.map(x => x[0])), n = nd[nd.length - 1][1]; for (const [w, x] of nd) {
     v -= w;
     if (v < 0) {
         n = x;
@@ -397,7 +401,7 @@ type Candidate = {
 };
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
-    check(Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
+    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
     let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*T:-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
     const gated = p.reviewRequired ?? false, latency = p.tDB ?? 0, reviewerCost = p.fDB ?? .25, reviewRate = p.kDB ?? 5;
     check(!gated || (p.R >= 2 && Number.isFinite(latency) && latency >= 0 && Number.isFinite(reviewerCost) && reviewerCost > 0 && Number.isFinite(reviewRate) && reviewRate >= 0), 'invalid review configuration');

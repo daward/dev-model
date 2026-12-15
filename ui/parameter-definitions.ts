@@ -88,10 +88,10 @@ export const priorityDefinitions = [
 
 /** Research ownership is independent of the internal shared/scenario storage layout. */
 export const parameterGroups = {
- project:['size','T0','I0','CI0','CF0','density','requirements_complexity','code_complexity','build_variability','nI','nF','nB','channels.scope'],
+ project:['size','T0','I0','CI0','CF0','density','requirements_complexity','code_complexity','build_variability'],
  team:['people','R','building_effectiveness','learning_by_doing_probability','code_review_effectiveness','resolution_effectiveness','existing_examination_effectiveness','future_examination_effectiveness','channels.rate'],
  process:['existing_priority','future_priority','resolution_priority','existing_examination_fixed_cost','future_examination_fixed_cost','resolution_fixed_cost','story_size','review_required','reviewer_effort_per_batch','review_waiting_time','CG','release_rule','channels.cost'],
- environment:['confidence_decay'],
+ environment:['confidence_decay','scope_change_magnitude'],
  model_settings:['decision_policy'],
  experiment:['deadline','tG','seed','runs','checkpoints','branches','expenditure_multiplier']
 } as const;

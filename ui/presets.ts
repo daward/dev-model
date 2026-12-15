@@ -1,7 +1,7 @@
 import {defaultEnvironment,defaultCapabilities,defaultStrategy,newScenario,applyStrategyPreset,channelNames,type Scenario,type Environment,type Strategy,type ScenarioEnvironment,type ProcessOverrides,type Capabilities} from './configuration.js';
 export const categories=['Environment','Codebase','Process','Capabilities'] as const;
 export type Category=typeof categories[number];
-type Env=Pick<ScenarioEnvironment,'confidence_decay'|'nI'|'nF'|'nB'|'channels'>;
+type Env=Pick<ScenarioEnvironment,'confidence_decay'|'scope_change_magnitude'>;
 type Codebase=Pick<ScenarioEnvironment,'requirements_complexity'|'code_complexity'|'density'>;
 type Process={strategy:Strategy;process:Required<ProcessOverrides>;review:Pick<Capabilities,'reviewRequired'|'fDB'|'tDB'>};
 type Capability={team:Omit<Capabilities,'reviewRequired'|'fDB'|'tDB'>;build_variability:number};
@@ -12,7 +12,7 @@ export function values<K extends Category>(category:K,s:Scenario,base:Environmen
  const e={...base,...s.environment},c=s.capabilities;
  const {reviewRequired,fDB,tDB,...team}=c;
  const all:PresetValues={
- Environment:{confidence_decay:e.confidence_decay,nI:clone(e.nI),nF:clone(e.nF),nB:clone(e.nB),channels:e.channels.map(x=>x.scope?{scope:clone(x.scope)}:{})},
+ Environment:{confidence_decay:e.confidence_decay,scope_change_magnitude:e.scope_change_magnitude},
  Codebase:{requirements_complexity:e.requirements_complexity,code_complexity:e.code_complexity,density:e.density},
  Process:{strategy:clone(s.strategy),process:{CG:base.CG,story_size:base.story_size,release_rule:base.release_rule,...s.process},review:{reviewRequired,fDB,tDB}},
  Capabilities:{team:clone(team),build_variability:e.build_variability}};
@@ -33,7 +33,7 @@ function capability(kind:'Junior'|'Senior'|'Continuously aligned'):Capability{
  const {reviewRequired,fDB,tDB,...team}=c;return {team,build_variability:0};
 }
 export const builtInPresets:PresetLibrary={
- Environment:{Stable:{...normal,confidence_decay:.005},Normal:normal,Chaotic:{...normal,confidence_decay:.1}},
+ Environment:{Stable:{...normal,confidence_decay:.005,scope_change_magnitude:.5},Normal:normal,Chaotic:{...normal,confidence_decay:.1,scope_change_magnitude:2}},
  Codebase:{'Intricate monolith':{requirements_complexity:.8,code_complexity:1,density:base.density},Monolith:{requirements_complexity:.5,code_complexity:.5,density:base.density},'Microservice ecosystem':{requirements_complexity:.65,code_complexity:.5,density:base.density},'Microservice product':{requirements_complexity:.25,code_complexity:.25,density:base.density}},
  Process:{Agile:process('Agile'),Waterfall:process('Waterfall'),TSP:process('TSP')},
  Capabilities:{Junior:capability('Junior'),Senior:capability('Senior'),'Continuously aligned':capability('Continuously aligned')}
