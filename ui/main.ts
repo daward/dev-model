@@ -29,21 +29,20 @@ function distributionField(target:object,key:string,label:string,optional=false)
  const l=el('label','distribution-field',label),input=document.createElement('textarea'),data=target as Record<string,unknown>;input.rows=3;input.value=data[key]===undefined?'':JSON.stringify(data[key]);input.placeholder=optional?'Default distribution':'[[probability, scope change], …]';
  input.oninput=()=>{try{const v=optional&&!input.value.trim()?undefined:JSON.parse(input.value);if(v!==undefined&&(!Array.isArray(v)||!v.length||!v.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=0)||Math.abs(v.reduce((n,p)=>n+p[0],0)-1)>1e-8))throw Error();data[key]=v;input.setCustomValidity('');}catch{input.setCustomValidity('Enter probability/scope pairs with probabilities totaling 1.');}};l.append(input);return l;
 }
-function renderScenarios(){
- const host=$('scenarios');host.replaceChildren();
- scenarios.forEach((s,i)=>{
-  const card=el('article','scenario');card.style.setProperty('--accent',colors[i%colors.length]);
-  const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>s.name=name.value;
-  const remove=el('button','remove','×') as HTMLButtonElement;remove.setAttribute('aria-label','Remove scenario');remove.disabled=scenarios.length===1;remove.onclick=()=>{scenarios.splice(i,1);renderScenarios()};head.append(name,remove);card.append(head);
-  for(const category of categories){
-   const group=el('div','preset-group'),label=el('label','',category),select=document.createElement('select');select.setAttribute('aria-label',category+' preset');
-   const lib=library();const custom=document.createElement('option');custom.value='';custom.textContent='Custom';select.append(custom);
-   for(const p of Object.keys(lib[category])){const o=document.createElement('option');o.textContent=p;select.append(o)}
-   select.value=matchingPreset(category,s,environment,lib);label.append(select);group.append(label);
-   const details=document.createElement('details');details.className='preset-editor';details.append(el('summary','','Customize'));group.append(details);
-   function drawEditor(){
-    while(details.children.length>1)details.lastElementChild!.remove();
-    const v=values(category,s,environment),fields=el('div','fields');let controls:HTMLElement[]=[];
+const selectedNames=new WeakMap<Scenario,Partial<Record<Category,string>>>();
+function selectedPreset(category:Category,s:Scenario,lib:PresetLibrary){
+ const preferred=selectedNames.get(s)?.[category];
+ if(preferred&&Object.prototype.hasOwnProperty.call(lib[category],preferred)&&matchingPreset(category,s,environment,{...lib,[category]:{[preferred]:lib[category][preferred]}}))return preferred;
+ return matchingPreset(category,s,environment,lib);
+}
+function rememberPreset(s:Scenario,category:Category,name:string){selectedNames.set(s,{...selectedNames.get(s),[category]:name});}
+function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement){
+ const dialog=document.createElement('dialog');dialog.className='preset-drawer';dialog.setAttribute('aria-labelledby','preset-drawer-title');
+ const form=document.createElement('form');form.className='preset-drawer-form';
+ const header=el('header','preset-drawer-head'),heading=el('h2','','New '+category.toLowerCase()+' preset');heading.id='preset-drawer-title';
+ const close=el('button','remove','×') as HTMLButtonElement;close.type='button';close.setAttribute('aria-label','Close preset editor');close.onclick=()=>dialog.close();header.append(heading,close);
+ const body=el('div','preset-drawer-body'),nameLabel=el('label','','Preset name'),name=document.createElement('input');name.required=true;name.maxLength=80;name.placeholder='Give your preset a name';name.autocomplete='off';nameLabel.append(name);body.append(nameLabel,el('p','hint','Starting from the current settings for '+s.name+'.'));
+ const v=values(category,s,environment),fields=el('div','fields');let controls:HTMLElement[]=[];
     if(category==='Environment'){
      const e=v as PresetValues['Environment'];
      controls=[numberField(e,['confidence_decay','Confidence decay rate (per day)',0,1]),distributionField(e,'nI','Existing-work scope changes'),distributionField(e,'nF','Future-work scope changes'),distributionField(e,'nB','Code-review scope changes')];
@@ -58,17 +57,35 @@ function renderScenarios(){
     }else{
      const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' cost',0,100]),numberField(c.team.channels[k],['rate',n+' effectiveness',.01,1000])])];
     }
-    fields.append(...controls);details.append(fields);
-    function valid(){return Array.from(fields.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('input,textarea')).every(x=>x.checkValidity());}
-    function sync(){if(!valid())return;apply(category,s,v);select.value=details.open?'':matchingPreset(category,s,environment,library());}
-    fields.addEventListener('input',sync);fields.addEventListener('change',sync);
-    const save=el('button','secondary','Save as preset');save.onclick=()=>{if(!valid()){status('Correct the preset parameters before saving.',true);return}sync();const title=window.prompt('Name this '+category.toLowerCase()+' preset');if(!title?.trim())return;const key=title.trim();if(Object.prototype.hasOwnProperty.call(builtInPresets[category],key)||['__proto__','constructor','prototype'].includes(key)){status('Choose a different preset name.',true);return}if(Object.prototype.hasOwnProperty.call(customPresets[category]??{},key)&&!window.confirm('Replace your existing preset?'))return;
-     const next={...customPresets,[category]:{...customPresets[category],[key]:values(category,s,environment)}} as Partial<PresetLibrary>;try{localStorage.setItem(storageKey,JSON.stringify(next));customPresets=next;renderScenarios();status('Preset saved: '+key);}catch{status('Could not save the preset in this browser.',true);}
-    };details.append(save);
-   }
-   select.onchange=()=>{if(select.value){apply(category,s,library()[category][select.value]);drawEditor();details.open=false;}else {details.open=true;details.querySelector<HTMLElement>('input,textarea,select')?.focus();}};
-   details.addEventListener('toggle',()=>{if(details.open)select.value='';else select.value=matchingPreset(category,s,environment,library());});
-   drawEditor();card.append(group);
+
+ fields.append(...controls);body.append(fields);
+ const error=el('p','error');error.setAttribute('role','alert');body.append(error);
+ const footer=el('footer','preset-drawer-footer'),cancel=el('button','secondary','Cancel') as HTMLButtonElement,save=el('button','primary','Save and apply') as HTMLButtonElement;
+ cancel.type='button';cancel.onclick=()=>dialog.close();save.type='submit';footer.append(cancel,save);form.append(header,body,footer);dialog.append(form);
+ form.onsubmit=e=>{e.preventDefault();const key=name.value.trim();if(!key){error.textContent='Enter a preset name.';name.focus();return;}
+ if(key.includes('\\u0000')||Object.prototype.hasOwnProperty.call(library()[category],key)||['__proto__','constructor','prototype'].includes(key)){error.textContent='That preset name is already in use. Choose another.';name.focus();return;}
+ const next={...customPresets,[category]:{...customPresets[category],[key]:structuredClone(v)}} as Partial<PresetLibrary>;
+ try{localStorage.setItem(storageKey,JSON.stringify(next));}catch{error.textContent='Could not save the preset in this browser.';return;}
+ customPresets=next;apply(category,s,v);rememberPreset(s,category,key);dialog.close();renderScenarios();status('Preset saved: '+key);
+ };
+ dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus();});
+ document.body.append(dialog);dialog.showModal();name.focus();
+}
+function renderScenarios(){
+ const host=$('scenarios');host.replaceChildren();
+ scenarios.forEach((s,i)=>{
+  const card=el('article','scenario');card.style.setProperty('--accent',colors[i%colors.length]);
+  const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>s.name=name.value;
+  const remove=el('button','remove','×') as HTMLButtonElement;remove.setAttribute('aria-label','Remove scenario');remove.disabled=scenarios.length===1;remove.onclick=()=>{scenarios.splice(i,1);renderScenarios()};head.append(name,remove);card.append(head);
+  for(const category of categories){
+   const group=el('div','preset-group'),label=el('label','',category),select=document.createElement('select');select.setAttribute('aria-label',category+' preset');
+   const lib=library(),current=selectedPreset(category,s,lib);
+   if(!current){const unnamed=document.createElement('option');unnamed.value='';unnamed.textContent='Unsaved configuration';unnamed.disabled=true;select.append(unnamed);}
+   for(const p of Object.keys(lib[category])){const o=document.createElement('option');o.textContent=p;select.append(o)}
+   const custom=document.createElement('option');custom.value='\\u0000custom';custom.textContent='Custom…';select.append(custom);
+   select.value=current;label.append(select);group.append(label);
+   select.onchange=()=>{if(select.value===custom.value){select.value=selectedPreset(category,s,library());openPresetDrawer(category,s,select);}else{apply(category,s,library()[category][select.value]);rememberPreset(s,category,select.value);}};
+   card.append(group);
   }
   host.append(card);
  });
