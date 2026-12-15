@@ -4,9 +4,10 @@ import { defaults, type Config } from '../model.js';
 import type { Run } from './worker.js';
 import { completionCDF,summarizeFinish,forecastEvolution } from './forecast-charts.js';
 import { sensitivityToPriority, priorityToSensitivity, defaultEnvironment, defaultScenarios, newScenario, strategies, applyStrategyPreset, capabilityPresets, defaultCapabilities, migrateScenario, migrateEnvironment, channelNames, type Job, type Scenario, type Environment } from './configuration.js';
+import {categories,builtInPresets,values,apply,matchingPreset,presetScenario,playgroundScenarios,type Category,type PresetLibrary,type PresetValues} from './presets.js';
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const colors=['#a66c2b','#647a96','#167b69','#a25b7b','#82703e','#406c85'];
-let environment=defaultEnvironment(),scenarios=defaultScenarios(), rows:Run[]=[], worker:Worker|null=null, lastJob:Job|null=null;
+let environment=defaultEnvironment(),scenarios=playgroundScenarios(), rows:Run[]=[], worker:Worker|null=null, lastJob:Job|null=null;
 type NumericField=[string,string,number,number];
 const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['story_size','Story size',.1,1000],['build_variability','Building variability',0,.99],['density','Question density',0,1],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['confidence_decay','Confidence decay rate (per day)',0,1],['I0','Initial accepted investment',0,1000]];
 const strategyFields:NumericField[]=[['thetaI',priorityDefinitions[0].label,.01,100],['thetaF',priorityDefinitions[1].label,.01,100],['thetaR',priorityDefinitions[2].label,.01,100]];
@@ -17,42 +18,68 @@ function numberField(target:object,[key,label,min,max]:NumericField,nullable=fal
  input.type='number';input.min=String(min);input.max=String(max);input.step='any';input.required=!nullable;input.value=data[key]==null?'':String(data[key]);if(nullable)input.placeholder='Inherited / derived';input.oninput=()=>data[key]=nullable&&input.value===''?null:input.valueAsNumber;l.append(input);return l;
 }
 function renderEnvironment(){
- const host=$('environment-fields');host.replaceChildren(...environmentFields.filter(f=>['build_variability','density','requirements_complexity','code_complexity'].includes(f[0])).map(f=>numberField(environment,f)));
- const advanced=$('environment-advanced');advanced.replaceChildren(...environmentFields.filter(f=>['I0'].includes(f[0])).map(f=>numberField(environment,f)),numberField(environment,['CI0','Initial existing confidence',.000001,1],true),numberField(environment,['CF0','Initial future confidence',.000001,1],true));$('shared-environment-fields').replaceChildren(...environmentFields.filter(f=>f[0]==='confidence_decay').map(f=>numberField(environment,f)));
-
+ $('environment-advanced').replaceChildren(numberField(environment,['I0','Initial accepted investment',0,1000]),numberField(environment,['CI0','Initial existing confidence',.000001,1],true),numberField(environment,['CF0','Initial future confidence',.000001,1],true));
 }
-function presetSelect(label:string,values:string[],apply:(v:string)=>void){const l=el('label','',label),sel=document.createElement('select');for(const p of ['Apply preset…',...values]){const o=document.createElement('option');o.textContent=p;sel.append(o)}sel.setAttribute('aria-label',label);sel.onchange=()=>{if(values.includes(sel.value))apply(sel.value)};l.textContent='';l.append(sel);return l}
+const storageKey='ca-custom-presets-v1';
+let customPresets:Partial<PresetLibrary>={};
+try{customPresets=JSON.parse(localStorage.getItem(storageKey)??'{}')}catch{}
+function library():PresetLibrary{return Object.fromEntries(categories.map(k=>[k,{...builtInPresets[k],...customPresets[k]}])) as PresetLibrary;}
+function selectField(target:object,key:string,label:string,options:string[]){const l=el('label','',label),input=document.createElement('select'),data=target as Record<string,unknown>;for(const v of options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');input.append(o)}input.value=String(data[key]);input.onchange=()=>data[key]=input.value;l.append(input);return l}
+function distributionField(target:object,key:string,label:string,optional=false){
+ const l=el('label','distribution-field',label),input=document.createElement('textarea'),data=target as Record<string,unknown>;input.rows=3;input.value=data[key]===undefined?'':JSON.stringify(data[key]);input.placeholder=optional?'Default distribution':'[[probability, scope change], …]';
+ input.oninput=()=>{try{const v=optional&&!input.value.trim()?undefined:JSON.parse(input.value);if(v!==undefined&&(!Array.isArray(v)||!v.length||!v.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=0)||Math.abs(v.reduce((n,p)=>n+p[0],0)-1)>1e-8))throw Error();data[key]=v;input.setCustomValidity('');}catch{input.setCustomValidity('Enter probability/scope pairs with probabilities totaling 1.');}};l.append(input);return l;
+}
 function renderScenarios(){
  const host=$('scenarios');host.replaceChildren();
  scenarios.forEach((s,i)=>{
-  s.process={CG:environment.CG,story_size:environment.story_size,release_rule:environment.release_rule,...s.process};
   const card=el('article','scenario');card.style.setProperty('--accent',colors[i%colors.length]);
   const head=el('div','scenariohead'),name=document.createElement('input');name.value=s.name;name.setAttribute('aria-label','Scenario name');name.oninput=()=>s.name=name.value;
   const remove=el('button','remove','×') as HTMLButtonElement;remove.setAttribute('aria-label','Remove scenario');remove.disabled=scenarios.length===1;remove.onclick=()=>{scenarios.splice(i,1);renderScenarios()};head.append(name,remove);card.append(head);
-  function preset(label:string,values:string[],apply:(v:string)=>void){const control=presetSelect(label,values,v=>{apply(v);renderScenarios()});control.prepend(document.createTextNode(label));return control}
-  card.append(preset('Process preset',Object.keys(strategies),p=>applyStrategyPreset(s,p)),preset('Capability preset',Object.keys(capabilityPresets),p=>{s.capabilities={...defaultCapabilities(),...structuredClone(capabilityPresets[p])}}));
-  function section(title:string,controls:HTMLElement[],open=false){const d=document.createElement('details');d.className='card-settings';d.open=open;d.append(el('summary','',title));const fields=el('div','fields');fields.append(...controls);d.append(fields);card.append(d)}
-  function select(target:object,key:string,label:string,options:string[]){const l=el('label','',label),input=document.createElement('select'),data=target as Record<string,unknown>;for(const v of options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');input.append(o)}input.value=String(data[key]);input.onchange=()=>data[key]=input.value;l.append(input);return l}
-  const priorities=strategyFields.map(([key,label,min,max])=>{const data=s.strategy as unknown as Record<string,number>;const proxy={value:sensitivityToPriority(data[key])};const control=numberField(proxy,['value',label,min,max]);const input=control.querySelector('input')!;input.oninput=()=>data[key]=priorityToSensitivity(input.valueAsNumber);return control});
-  section('Decision priorities',priorities);
-  const cap=(keys:string[])=>capabilityFields.filter(f=>keys.includes(f[0])).map(f=>numberField(s.capabilities,f));
-  const review=el('label','scope-toggle','Require code review'),check=document.createElement('input');check.type='checkbox';check.checked=!!s.capabilities.reviewRequired;check.onchange=()=>s.capabilities.reviewRequired=check.checked;review.prepend(check);
-  section('Delivery and review',[...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(s.process!,f)),select(s.process!,'release_rule','Delivery rule',['permissive','strict']),review,...cap(['fDB','tDB','kDB'])]);
-  section('Building and resolution',cap(['kB','betaB','fR','kR']));
-  const examination=channelNames.flatMap((label,i)=>[numberField(s.capabilities.channels[i],['cost',label+' cost',0,100]),numberField(s.capabilities.channels[i],['rate',label+' effectiveness',.01,1000])]);
-  section('Examination',examination);
-  section('Advanced', [select(s.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first'])]);
+  for(const category of categories){
+   const group=el('div','preset-group'),label=el('label','',category),select=document.createElement('select');select.setAttribute('aria-label',category+' preset');
+   const lib=library();const custom=document.createElement('option');custom.value='';custom.textContent='Custom';select.append(custom);
+   for(const p of Object.keys(lib[category])){const o=document.createElement('option');o.textContent=p;select.append(o)}
+   select.value=matchingPreset(category,s,environment,lib);label.append(select);group.append(label);
+   const details=document.createElement('details');details.className='preset-editor';details.append(el('summary','','Customize'));group.append(details);
+   function drawEditor(){
+    while(details.children.length>1)details.lastElementChild!.remove();
+    const v=values(category,s,environment),fields=el('div','fields');let controls:HTMLElement[]=[];
+    if(category==='Environment'){
+     const e=v as PresetValues['Environment'];
+     controls=[numberField(e,['confidence_decay','Confidence decay rate (per day)',0,1]),distributionField(e,'nI','Existing-work scope changes'),distributionField(e,'nF','Future-work scope changes'),distributionField(e,'nB','Code-review scope changes')];
+     e.channels.forEach((ch,k)=>controls.push(distributionField(ch,'scope',channelNames[k]+' scope override',true)));
+    }else if(category==='Codebase'){
+     controls=environmentFields.filter(f=>['requirements_complexity','code_complexity','density'].includes(f[0])).map(f=>numberField(v,f));
+    }else if(category==='Process'){
+     const p=v as PresetValues['Process'];
+     controls=strategyFields.map(([key,title,min,max])=>{const data=p.strategy as unknown as Record<string,number>,proxy={value:sensitivityToPriority(data[key])},control=numberField(proxy,['value',title,min,max]);control.querySelector('input')!.oninput=()=>data[key]=priorityToSensitivity(control.querySelector('input')!.valueAsNumber);return control});
+     const review=el('label','scope-toggle','Require code review'),check=document.createElement('input');check.type='checkbox';check.checked=!!p.review.reviewRequired;check.onchange=()=>p.review.reviewRequired=check.checked;review.prepend(check);
+     controls.push(...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['permissive','strict']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
+    }else{
+     const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' cost',0,100]),numberField(c.team.channels[k],['rate',n+' effectiveness',.01,1000])])];
+    }
+    fields.append(...controls);details.append(fields);
+    function valid(){return Array.from(fields.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('input,textarea')).every(x=>x.checkValidity());}
+    function sync(){if(!valid())return;apply(category,s,v);select.value=matchingPreset(category,s,environment,library());}
+    fields.addEventListener('input',sync);fields.addEventListener('change',sync);
+    const save=el('button','secondary','Save as preset');save.onclick=()=>{if(!valid()){status('Correct the preset parameters before saving.',true);return}sync();const title=window.prompt('Name this '+category.toLowerCase()+' preset');if(!title?.trim())return;const key=title.trim();if(Object.prototype.hasOwnProperty.call(builtInPresets[category],key)||['__proto__','constructor','prototype'].includes(key)){status('Choose a different preset name.',true);return}if(Object.prototype.hasOwnProperty.call(customPresets[category]??{},key)&&!window.confirm('Replace your existing preset?'))return;
+     const next={...customPresets,[category]:{...customPresets[category],[key]:values(category,s,environment)}} as Partial<PresetLibrary>;try{localStorage.setItem(storageKey,JSON.stringify(next));customPresets=next;renderScenarios();status('Preset saved: '+key);}catch{status('Could not save the preset in this browser.',true);}
+    };details.append(save);
+   }
+   select.onchange=()=>{if(select.value){apply(category,s,library()[category][select.value]);drawEditor();}else select.value=matchingPreset(category,s,environment,library());};
+   drawEditor();card.append(group);
+  }
   host.append(card);
  });
 }
 function readDistributions(){
  const validate=(v:unknown,label:string)=>{if(!Array.isArray(v)||!v.length||!v.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==='number'&&Number.isFinite(n))&&p[0]>=0)||Math.abs(v.reduce((n,p)=>n+p[0],0)-1)>1e-8)throw Error('Invalid probability distribution: '+label+' (must total 100%).')};
- for(const key of ['nI','nF','nB'] as const)validate(environment[key],key);
- environment.channels.forEach((c,i)=>{if(c.scope!==undefined)validate(c.scope,channelNames[i])});
+ for(const s of scenarios){const e={...environment,...s.environment};for(const key of ['nI','nF','nB'] as const)validate(e[key],key);e.channels.forEach((c,i)=>{if(c.scope!==undefined)validate(c.scope,channelNames[i])});}
 }
 const num=(id:string)=>$(id) instanceof HTMLInputElement?$<HTMLInputElement>(id).valueAsNumber:NaN;
 function readJob():Job{
  for(const x of Array.from(document.querySelectorAll<HTMLInputElement>('input[type=number]'))){if(!x.checkValidity()||(x.value!==''&&!Number.isFinite(x.valueAsNumber))||(x.value===''&&x.required))throw Error('Check numeric inputs and their ranges.');}
+ for(const x of Array.from(document.querySelectorAll<HTMLTextAreaElement>('#scenarios textarea')))if(!x.checkValidity())throw Error('Check probability distributions.');
  readDistributions();
  const j={environment:structuredClone(environment),scenarios:structuredClone(scenarios),size:num('size'),people:num('people'),runs:num('runs'),seed:num('seed'),checkpoint:num('checkpoint'),branches:num('branches'),deadline:num('deadline'),forecastInterval:num('forecast-interval')};
  if(![j.size,j.people,j.runs,j.seed,j.checkpoint,j.branches,j.deadline,j.forecastInterval].every(Number.isFinite)||environment.I0>j.size)throw Error('Check experiment inputs; initial investment cannot exceed project size.');
@@ -62,7 +89,7 @@ function readJob():Job{
  return j;
 }
 function status(s:string,bad=false){$('status').textContent=s;$('status').classList.toggle('error',bad)}
-function setBusy(b:boolean){$<HTMLButtonElement>('run').disabled=b;$('cancel').hidden=!b;$('progress').hidden=!b;for(const x of Array.from(document.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement|HTMLTextAreaElement>('#scenarios input,#scenarios select,#scenarios button,.global input,#environment input,#environment select,#environment textarea,#environment button,#add,#reset,#share')))x.disabled=b;}
+function setBusy(b:boolean){$<HTMLButtonElement>('run').disabled=b;$('cancel').hidden=!b;$('progress').hidden=!b;for(const x of Array.from(document.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement|HTMLTextAreaElement>('#scenarios input,#scenarios select,#scenarios textarea,#scenarios button,.global input,#environment input,#environment select,#environment textarea,#environment button,#add,#reset,#share')))x.disabled=b;}
 function run(){
  let j:Job;try{j=readJob()}catch(e){status(String(e),true);return}
  worker?.terminate();lastJob=j;rows=[];$('results').hidden=true;setBusy(true);
@@ -231,7 +258,7 @@ function renderTrace(){const idx=Number($<HTMLSelectElement>('trace-select').val
 $('trace-select').onchange=renderTrace;
 $('run').onclick=run;$('cancel').onclick=()=>{worker?.terminate();worker=null;setBusy(false);status('Cancelled. Partial results are shown.');if(rows.length)renderResults()};
 $('reset').onclick=()=>{scenarios=defaultScenarios();environment=defaultEnvironment();renderEnvironment();for(const [k,v] of Object.entries({size:200,people:10,runs:24,seed:83000,checkpoint:100,branches:16,deadline:30,'forecast-interval':1}))$<HTMLInputElement>(k).value=String(v);renderScenarios();status('Defaults restored. Run a new experiment to update results.')};
-$('add').onclick=()=>{if(scenarios.length>=6){status('Maximum six scenarios.');return}scenarios.push(newScenario('Balanced'));renderScenarios()};
+$('add').onclick=()=>{if(scenarios.length>=6){status('Maximum six scenarios.');return}scenarios.push(presetScenario('Scenario '+(scenarios.length+1)));renderScenarios()};
 $('share').onclick=()=>{try{const j=readJob();location.hash=encodeURIComponent(JSON.stringify(j));status('Configuration saved in the URL. Copy the browser address to share it.')}catch(e){status(String(e),true)}};
 $('csv').onclick=()=>{const keys=['scenario','seed','complete','effort','days','rework','qa','open','questions','reviews','build','detection','resolution','reviewEffort','idleDays','meanPending','error','width','coverage','branchCompletion','reason'] as const;const quote=(v:unknown)=>'"'+String(v??'').replaceAll('"','""')+'"';const csv=[keys.join(','),...rows.map(r=>keys.map(k=>quote(k==='scenario'?lastJob?.scenarios[r.scenario].name:r[k])).join(','))].join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='ca-experiment.csv';a.click();URL.revokeObjectURL(url)};
 if(location.hash.length>1){try{const j=JSON.parse(decodeURIComponent(location.hash.slice(1))) as Omit<Job,'scenarios'> & {scenarios:Array<Scenario & {overrides?:Partial<Config>}>};if(Array.isArray(j.scenarios)&&j.scenarios.length>0&&j.scenarios.length<=6&&j.scenarios.every(s=>typeof s.name==='string'&&(s.strategy||s.overrides))){scenarios=j.scenarios.map(migrateScenario);const legacy=j.scenarios[0].overrides??{};const source=j.environment??legacy;environment=migrateEnvironment(source);if('c_range' in source||'c_range_B' in source||source.channels?.some(c=>'resolution' in c))status('Older configuration migrated: resolution work now depends on complexity.');else if('howShare' in source)status('Older configuration migrated: initial uncertainty and decay now use equal what/how weights.');else if(!('requirements_complexity' in source)||!('code_complexity' in source))status('Older configuration migrated to v0.17. Coupling maps to both complexities; former invalidation and valuation settings are removed. Results will differ.');for(const k of ['size','people','runs','seed','checkpoint','branches','deadline'] as const)if(Number.isFinite(j[k]))$<HTMLInputElement>(k).value=String(j[k]);if(Number.isFinite(j.forecastInterval))$<HTMLInputElement>('forecast-interval').value=String(j.forecastInterval);}}catch{status('Could not load shared configuration.',true)}}

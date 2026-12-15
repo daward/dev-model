@@ -8,7 +8,8 @@ export type Environment = Pick<Config,typeof environmentKeys[number]> & {channel
 export type Strategy = Pick<Config,typeof strategyKeys[number]>;
 export type Capabilities = Pick<Config,typeof capabilityKeys[number]> & {channels:{cost:number;rate:number}[]};
 export type ProcessOverrides = Partial<Pick<Config,'CG'|'story_size'|'release_rule'>>;
-export type Scenario = {name:string; strategy:Strategy; capabilities:Capabilities; process?:ProcessOverrides};
+export type ScenarioEnvironment = Pick<Environment,'confidence_decay'|'density'|'requirements_complexity'|'code_complexity'|'build_variability'|'nI'|'nF'|'nB'|'channels'>;
+export type Scenario = {environment?:Partial<ScenarioEnvironment>;name:string; strategy:Strategy; capabilities:Capabilities; process?:ProcessOverrides};
 export type Job = {scenarios:Scenario[];environment:Environment;size:number;people:number;runs:number;seed:number;checkpoint:number;branches:number;deadline?:number;forecastInterval?:number};
 function pick<K extends keyof Config>(source:Config, keys:readonly K[]):Pick<Config,K>{return Object.fromEntries(keys.map(k=>[k,structuredClone(source[k])])) as Pick<Config,K>}
 const channels=(ic:number,fc:number,ir:number,fr:number)=>[{cost:ic,rate:ir},{cost:fc,rate:fr},{cost:ic,rate:ir},{cost:fc,rate:fr}];
@@ -34,14 +35,14 @@ export function applyStrategyPreset(s:Scenario,preset:string):void {
 export function newScenario(name:string,strategy='Balanced',capability='Traditional'):Scenario{const s:Scenario={name,strategy:defaultStrategy(),capabilities:{...defaultCapabilities(),...structuredClone(capabilityPresets[capability])}};applyStrategyPreset(s,strategy);return s;}
 export const defaultScenarios=()=>[newScenario('Waterfall','Balanced','Waterfall'),newScenario('Agile','Balanced','Agile'),newScenario('CA','Balanced','CA')];
 export function scenarioConfig(j:Job,s:Scenario):Config{
- const env=j.environment,cap=s.capabilities;
+ const env={...j.environment,...s.environment},cap=s.capabilities;
  const combined=channelNames.map((_,i)=>{
   const c=env.channels?.[i]??{};
   return {scope:c.scope,...cap.channels[i]};
  });
  return config({...pick({...defaults,...s.strategy},strategyKeys),...pick({...defaults,...cap},capabilityKeys),...pick({...defaults,...env},environmentKeys),...s.process,channels:combined,T0:j.size,R:j.people});
 }
-export function migrateScenario(s:{name:string;strategy?:Partial<Strategy>;capabilities?:Partial<Capabilities>&Partial<Config>;overrides?:Partial<Config>;process?:ProcessOverrides}):Scenario{
+export function migrateScenario(s:{name:string;strategy?:Partial<Strategy>;capabilities?:Partial<Capabilities>&Partial<Config>;overrides?:Partial<Config>;process?:ProcessOverrides;environment?:Partial<ScenarioEnvironment>}):Scenario{
  const legacy={...defaults,...s.overrides,...s.capabilities};
  const cap={...defaultCapabilities(),...pick(legacy,capabilityKeys)};
  for(const k of ['reviewRequired','tDB','fDB','kDB'] as const)if(cap[k]===undefined)(cap as Record<string,unknown>)[k]=defaultCapabilities()[k];
@@ -50,7 +51,7 @@ export function migrateScenario(s:{name:string;strategy?:Partial<Strategy>;capab
  if(s.process?.CG!=null)process.CG=s.process.CG;
  if(s.process?.story_size!=null)process.story_size=s.process.story_size;
  if(s.process?.release_rule!=null)process.release_rule=s.process.release_rule;
- return {name:s.name,strategy:pick({...defaults,...s.overrides,...s.strategy},strategyKeys),capabilities:cap,...(Object.keys(process).length?{process}:{})};
+ return {name:s.name,strategy:pick({...defaults,...s.overrides,...s.strategy},strategyKeys),capabilities:cap,...(s.environment?{environment:structuredClone(s.environment)}:{}),...(Object.keys(process).length?{process}:{})};
 }
 export function migrateEnvironment(source:Partial<Environment>):Environment{
  const out=defaultEnvironment();const legacy=source as Partial<Environment>&{logical_coupling?:number};if(typeof legacy.logical_coupling==='number'){out.requirements_complexity=legacy.logical_coupling;out.code_complexity=legacy.logical_coupling;}for(const key of environmentKeys)if(Object.prototype.hasOwnProperty.call(source,key))(out as Record<string,unknown>)[key]=structuredClone(source[key]);
