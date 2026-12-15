@@ -38,13 +38,15 @@ jobs:
           grep -q 'Custom…' /tmp/playground-dom.html
           # Exercise the actual drawer interaction in a real browser, not just static startup markup.
           cat > dist/drawer-smoke.html <<'EOF'
-          <!doctype html><html><body><iframe id="app" src="./index.html"></iframe><div id="result">PENDING</div><script>
+          <!doctype html><html><head><meta charset="utf-8"></head><body><iframe id="app" src="./index.html"></iframe><div id="result">PENDING</div><script>
           const frame=document.getElementById('app'), result=document.getElementById('result');
           frame.onload=()=>{
             try {
               const d=frame.contentDocument,w=frame.contentWindow;
               const select=d.querySelector('[aria-label="Codebase preset"]');
-              select.value=Array.from(select.options).find(o=>o.textContent==='Custom…').value;
+              const custom=Array.from(select.options).at(-1);
+              if(!custom||!custom.textContent.startsWith('Custom'))throw Error('Custom option missing');
+              select.value=custom.value;
               select.dispatchEvent(new w.Event('change',{bubbles:true}));
               const drawer=d.querySelector('dialog[open]');
               if(!drawer)throw Error('Custom did not open drawer');
