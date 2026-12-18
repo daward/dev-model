@@ -92,7 +92,9 @@ export function reviewCost(p:Config,amount:number):number {
     return minimum*Math.min(REVIEW_EFFORT_MAX_MULTIPLIER,multiplier);
 }
 const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
-const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:uncertaintyShare*p.confidence_decay);
+// The configured decay rate is referenced to a ten-person team. Keep one environmental parameter.
+export const effectiveConfidenceDecay=(p:Pick<Config,'confidence_decay'|'R'>)=>p.confidence_decay*p.R/10;
+const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:uncertaintyShare*effectiveConfidenceDecay(p));
 // CPython Random integer seeding and MT19937 double generation. BigInt keeps
 // stream seeds exact even for 48-bit forecast seeds multiplied by constants.
 class Random {

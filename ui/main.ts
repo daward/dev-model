@@ -9,7 +9,7 @@ const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(
 const colors=['#a66c2b','#647a96','#167b69','#a25b7b','#82703e','#406c85'];
 let environment=defaultEnvironment(),scenarios=playgroundScenarios(), rows:Run[]=[], worker:Worker|null=null, lastJob:Job|null=null;
 type NumericField=[string,string,number,number];
-const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['story_size','Story size',.1,1000],['build_variability','Building variability',0,.99],['density','Question density',0,1],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['confidence_decay','Confidence decay rate (per day)',0,1],['I0','Initial accepted investment',0,1000]];
+const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['story_size','Story size',.1,1000],['build_variability','Building variability',0,.99],['density','Question density',0,1],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['confidence_decay','Confidence decay rate (per day, 10 people)',0,1],['I0','Initial accepted investment',0,1000]];
 const strategyFields:NumericField[]=[['thetaI',priorityDefinitions[0].label,.01,100],['thetaF',priorityDefinitions[1].label,.01,100],['thetaR',priorityDefinitions[2].label,.01,100]];
 const capabilityFields:NumericField[]=[['fR',parameterLabels.fR,0,100],['kR',parameterLabels.kR,.01,100],['kB',parameterLabels.kB,.01,100],['betaB',parameterLabels.betaB,0,1],['kDB',parameterLabels.kDB,0,1000],['fDB',parameterLabels.fDB,.000001,100],['tDB',parameterLabels.tDB,0,1000]];
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
@@ -41,7 +41,7 @@ function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement
  const v=values(category,s,environment),fields=el('div','fields');let controls:HTMLElement[]=[];
     if(category==='Environment'){
      const e=v as PresetValues['Environment'];
-     controls=[numberField(e,['confidence_decay','Confidence decay rate (per day)',0,1]),numberField(e,['scope_change_magnitude','Scope change magnitude (1 = normal)',0,10])];
+     controls=[numberField(e,['confidence_decay','Confidence decay rate (per day, 10 people)',0,1]),numberField(e,['scope_change_magnitude','Scope change magnitude (1 = normal)',0,10])];
     }else if(category==='Codebase'){
      controls=environmentFields.filter(f=>['requirements_complexity','code_complexity','density'].includes(f[0])).map(f=>numberField(v,f));
     }else if(category==='Process'){
