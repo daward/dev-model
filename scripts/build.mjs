@@ -16,3 +16,5 @@ writeFileSync('dist/index.html',html);
 copyFileSync('ui/style.css','dist/style.css');
 
 await import('./release-panic-report.mjs');
+
+await import('./illusion-of-progress-report.mjs');
