@@ -14,3 +14,5 @@ copyFileSync('ui/style.css',root+'/style.css');
 const html=readFileSync('ui/index.html','utf8').replace(/\.\/ui\/main\.js(?:\?[^"]*)?/,'./assets/'+version+'/ui/main.js').replace('./style.css','./assets/'+version+'/style.css');
 writeFileSync('dist/index.html',html);
 copyFileSync('ui/style.css','dist/style.css');
+
+await import('./release-panic-report.mjs');
