@@ -1,39 +1,38 @@
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
 import {defaultEnvironment,scenarioConfig} from '../dist/ui/configuration.js';
 import {presetScenario} from '../dist/ui/presets.js';
-import {activityTrace,bucketActivity} from '../dist/ui/activity.js';
-
-const sizes=[100,200,400,800],people=10,seeds=Array.from({length:16},(_,i)=>83000+i),bins=20,limit=50;
-const scenarios=[presetScenario('Waterfall','Waterfall','Senior'),presetScenario('Agile','Agile','Senior'),presetScenario('CA capabilities','Agile','Continuously aligned')];
-const mean=xs=>xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null;
-const jobFor=size=>({environment:defaultEnvironment(),scenarios,size,people,runs:seeds.length,seed:seeds[0],checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:limit});
-const all=[];
-for(const size of sizes)for(const scenario of scenarios){
- const job=jobFor(size),p=scenarioConfig(job,scenario),runs=[];
- for(const seed of seeds){
-  const t=activityTrace(people);let complete=false,r,reason=null;
-  try{r=simulate(p,seed,{budget:limit*p.T0/p.kB,onEvent:e=>t.observe(e),onPartial:x=>r=x});complete=true;}
-  catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
-  const trace=t.finish(complete),profile=bucketActivity([trace],trace.end,bins).map(a=>[a[0],a[1]+a[2]+a[3]+a[5]+a[6],a[4],a[7]+a[8]]);
-  const tail=profile.slice(16),early=profile.slice(0,16);
-  // End of final building interval, not first attainment of scope. Includes intervening repair before final build in the trajectory.
-  const lastBuild=trace.intervals.filter(i=>i.activity===0).at(-1)?.end??null;
-  runs.push({seed,complete,reason,days:r?.days??trace.end,scope:r?.scope,panic:r?.release_panic_pct??null,panicEffort:r?.release_panic_effort??null,panicDays:r?.release_panic_days??null,firstCI:r?.first_implementation_CI??null,firstCF:r?.first_implementation_CF??null,profile,early:mean(early.map(x=>x[1])),late:mean(tail.map(x=>x[1])),lateBuild:mean(tail.map(x=>x[0])),afterBuild:lastBuild===null?null:Math.max(0,trace.end-lastBuild)});
- }
- const ok=runs.filter(r=>r.complete);
- all.push({size,name:scenario.name,completed:ok.length,attempted:runs.length,days:mean(ok.map(r=>r.days)),panic:mean(ok.map(r=>r.panic).filter(x=>x!==null)),panicDays:mean(ok.map(r=>r.panicDays).filter(x=>x!==null)),under10:runs.filter(r=>r.complete&&r.panic!==null&&r.panic<=10).length,early:mean(ok.map(r=>r.early)),late:mean(ok.map(r=>r.late)),lateBuild:mean(ok.map(r=>r.lateBuild)),afterBuild:mean(ok.map(r=>r.afterBuild).filter(x=>x!==null)),profile:Array.from({length:bins},(_,i)=>Array.from({length:4},(_,k)=>mean(ok.map(r=>r.profile[i][k])))),runs});
+import {activityTrace,bucketActivity,activeActivityRuns,activities} from '../dist/ui/activity.js';
+const sizes=[100,200,400,800],people=10,seed=83000,limit=50;
+const scenarios=[presetScenario('Waterfall','Waterfall','Senior'),presetScenario('Agile','Agile','Senior'),presetScenario('CA','Agile','Continuously aligned')];
+const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+const job=(size,ss=scenarios,n=16,cutoff=limit)=>({environment:defaultEnvironment(),scenarios:ss,size,people,runs:n,seed,checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:cutoff});
+const link=j=>'../#'+encodeURIComponent(JSON.stringify(j));
+function experiment(size,ss=scenarios,n=16,cutoff=limit,trace=false){
+ const j=job(size,ss,n,cutoff);
+ return ss.map(s=>{
+  const p=scenarioConfig(j,s),runs=[],traces=[];
+  for(let i=0;i<n;i++){
+   const t=activityTrace(people);let r,complete=false,reason=null;
+   try{r=simulate(p,seed+i,{budget:cutoff*p.T0/p.kB,onEvent:trace?e=>t.observe(e):undefined,onPartial:x=>r=x});complete=true;}
+   catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
+   if(trace)traces.push(t.finish(complete));
+   runs.push({seed:seed+i,complete,reason,days:r?.days??null,effort:r?.effort??null,panic:r?.release_panic_pct??null,panicDays:r?.release_panic_days??null,panicEffort:r?.release_panic_effort??null,first:r?.first_implementation_day??null,ci:r?.first_implementation_CI??null,cf:r?.first_implementation_CF??null,qa:r?.qa_repair??null});
+  }
+  const ok=runs.filter(r=>r.complete),avg=k=>mean(ok.map(r=>r[k]).filter(v=>v!==null));
+  return {name:s.name,size,completed:ok.length,attempted:n,days:avg('days'),panic:avg('panic'),panicDays:avg('panicDays'),effort:avg('effort'),qa:avg('qa'),under10:runs.filter(r=>r.complete&&r.panic!==null&&r.panic<=10).length,runs,traces,link:link(j)};
+ });
 }
-const fmt=(n,d=1)=>n==null?'—':n.toFixed(d);
-const colors=['#2563eb','#dc2626','#0d9488','#9ca3af'],labels=['Building','Examination + resolution','Code review','Waiting / other'];
-function profileSvg(r){
- if(!r.completed)return '<p>No completed runs at this cutoff.</p>';
- const w=500,h=112, left=34,base=87,bh=78,bw=22;
- const bars=r.profile.map((row,i)=>{let y=base;return row.map((v,k)=>{const height=v*bh/100;y-=height;return '<rect x="'+(left+i*bw)+'" y="'+y+'" width="'+(bw-1)+'" height="'+height+'" fill="'+colors[k]+'"><title>'+labels[k]+': '+fmt(v)+'%</title></rect>';}).join('');}).join('');
- return '<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+r.name+' activity profile, normalized elapsed time"><text x="28" y="14" text-anchor="end" font-size="10">100%</text><text x="28" y="87" text-anchor="end" font-size="10">0%</text>'+bars+'<path d="M386 7 V90" stroke="#172d2e" stroke-dasharray="3 3"/><text x="34" y="104" font-size="10">Start</text><text x="386" y="104" text-anchor="middle" font-size="10">80%</text><text x="474" y="104" text-anchor="end" font-size="10">Delivery</text></svg>';
-}
-const rows=all.map(r=>'<tr><td>'+r.size+'</td><td>'+r.name+'</td><td>'+r.completed+'/'+r.attempted+'</td><td>'+fmt(r.days)+'</td><td>'+fmt(r.panic)+'%</td><td>'+fmt(r.panicDays)+'</td><td>'+r.under10+'/'+r.attempted+'</td></tr>').join('');
-const figures=sizes.map(size=>'<section class="section"><div class="sectionhead"><h2>Initial scope: '+size+' units</h2><a href="../#'+encodeURIComponent(JSON.stringify(jobFor(size)))+'">Open this experiment ↗</a></div><div class="report-grid">'+all.filter(r=>r.size===size).map(r=>'<article class="panel"><h3>'+r.name+'</h3><p class="hint">'+r.completed+'/'+r.attempted+' delivered · '+fmt(r.days)+' mean elapsed days</p>'+profileSvg(r)+'<p>Release panic: <strong>'+fmt(r.panic)+'%</strong> of original building effort; '+fmt(r.panicDays)+' days after first implementation completion.</p></article>').join('')+'</div></section>').join('');
-const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Release panic — Continuous Alignment model reports</title><link rel="stylesheet" href="../style.css"><style>.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.report-grid svg{width:100%;display:block}.report-copy{max-width:76ch}.report-copy p{line-height:1.65}.report-grid .panel{margin:0}.legend i{display:inline-block;width:12px;height:12px;margin-right:5px}</style></head><body><header class="top"><div class="shell brand"><span class="brandmark">CA</span><span>Continuous Alignment / Model reports</span><a href="../">Model playground ↗</a></div></header><main class="shell"><section class="hero report-copy"><div class="eyebrow">Report 01 · Release panic · Model v0.20</div><h1>When building stops but the project does not</h1><p>Closing the last implementation ticket does not necessarily mean the project is ready to deliver. If the confidence required for release has not been acquired along the way, the team must acquire it now. New discoveries may invalidate work and restart building.</p><p>Does that shift in activity become more pronounced as projects grow? Compare matched simulations below. Release panic is the additional expenditure from first implementation completion to delivery, divided by original building effort (initial scope / building effectiveness), expressed as a percentage. It includes review, examination, resolution and any reopened building. Zero means no additional expenditure; 100% means another original project’s worth of building effort.</p><span class="note">A model-generated experiment, not observed software team data.</span></section><section class="panel report-copy"><h2>How to read the experiment</h2><p>Each bar is one twentieth of a completed project’s elapsed lifetime. Each run is normalized separately before averaging, so a long run does not overwhelm a short one. The dashed boundary marks the last fifth for visual orientation only; it is not the release panic metric. First implementation completion occurs when all then-known scope is built, including pending review. Failed runs are excluded from mean panic, but their observed post-completion expenditure is retained as a lower bound in the downloadable data.</p><p>Confidence decay scales linearly with team size in this model version; ten-person results retain their previous decay rate. All scenarios use Normal environment, Monolith codebase, ten people and the same sixteen seeds. Waterfall and Agile use identical Senior capabilities; their process presets differ, including story size and review cost. CA capabilities uses the Agile process with cheaper examination and resolution. The project deadline is 30 days, and the simulation cutoff is 50 times initial building effort. Failed runs are counted but excluded from normalized delivery profiles.</p><div class="legend">'+labels.map((l,i)=>'<span><i style="background:'+colors[i]+'"></i>'+l+'</span>').join('')+'</div></section>'+figures+'<section class="section"><h2>Does the release burden scale?</h2><div class="tablewrap"><table><thead><tr><th>Size</th><th>Scenario</th><th>Delivered</th><th>Mean days</th><th>Release panic (% of initial building effort)</th><th>Release panic (days)</th><th>Delivered with panic ≤10%</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="hint">Mean panic is conditional on delivery. The benchmark of 10% is illustrative; its success rate uses all attempted runs. A failed run is not evidence of zero panic.</p></section><section class="panel report-copy"><h2>Why this can happen</h2><p>The simulator separates implemented scope from confidence in that scope. At release, it requires both existing and future confidence to meet the threshold and evaluates known uncertainties for resolution. Examination postponed during implementation can therefore become concentrated near release, and discoveries can create new work. Less expensive examination and resolution make earlier reconciliation economically attractive without changing Agile’s release threshold.</p><p>The practical question is not whether a team can eliminate all late work, but whether it can avoid accumulating expensive uncertainties until it has little choice about when to address them.</p><p><a href="./release-panic.json">Download per-seed experiment data (JSON)</a> · <a href="https://github.com/daward/dev-model/blob/main/scripts/release-panic-report.mjs">Reproduction script</a> · <a href="../">Return to the playground</a></p></section></main></body></html>';
-mkdirSync('dist/reports',{recursive:true});writeFileSync('dist/reports/release-panic.html',html);writeFileSync('dist/reports/release-panic.json',JSON.stringify({modelVersion:'0.20.0',sizes,people,seeds,limit,jobTemplate:jobFor(200),results:all},null,2));
-console.log('Release panic report: '+all.reduce((n,r)=>n+r.attempted,0)+' simulations');for(const r of all)console.log(r.size,r.name,r.completed+'/'+r.attempted,'panic',fmt(r.panic),'panicDays',fmt(r.panicDays),'under10',r.under10);
+const scale=sizes.map(size=>experiment(size,scenarios,16,limit,size===400));
+const profile=scale[2],maxDay=Math.ceil(Math.max(...profile.flatMap(r=>r.traces.map(t=>t.end)))/30)*30,bins=100;
+for(const r of profile){r.activity=bucketActivity(r.traces,maxDay,bins);r.active=activeActivityRuns(r.traces,maxDay,bins);}
+const qualities=[{key:'confidence_decay',label:'Daily confidence decay rate',values:[.005,.025,.05,.1]},{key:'code_complexity',label:'Code complexity',values:[.2,.5,.8]},{key:'requirements_complexity',label:'Requirements complexity',values:[.2,.5,.8]},{key:'scope_change_magnitude',label:'Scope change magnitude (multiplier)',values:[0,1,2]}].map(q=>({...q,results:q.values.map(v=>experiment(200,scenarios.map(s=>({...structuredClone(s),environment:{...s.environment,[q.key]:v}})),12))}));
+const reductions=[1,2,4,8,16],decays=[.005,.025,.05,.1];
+const cheaper=decays.map(decay=>reductions.map(factor=>{const s=presetScenario('Agile','Agile','Senior');s.environment.confidence_decay=decay;s.capabilities.fR/=factor;s.capabilities.kR*=factor;s.capabilities.channels=s.capabilities.channels.map(c=>({...c,cost:c.cost/factor}));return experiment(200,[s],8,10)[0];}));
+const data={version:'0.20.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
+mkdirSync('dist/reports',{recursive:true});
+for(const r of scale.flat())delete r.traces;
+writeFileSync('dist/reports/release-panic.json',JSON.stringify(data));
+for(const file of ['viewer.js','viewer.css','release-panic.html','index.html'])copyFileSync('ui/reports/'+file,'dist/reports/'+file);
+console.log('Release panic report: '+(scale.flat().reduce((s,r)=>s+r.attempted,0)+qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+cheaper.flat().reduce((s,r)=>s+r.attempted,0))+' simulations');
+for(const r of scale.flat())console.log(r.size,r.name,r.completed+'/'+r.attempted,'panic',r.panic,'days',r.panicDays);
