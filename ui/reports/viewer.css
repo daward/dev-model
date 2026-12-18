@@ -25,3 +25,6 @@
 .sensitivity-table{min-height:226px}
 
 .milestone-label{letter-spacing:0;text-transform:none;font-size:13px;color:#425e58}.milestone-label+.report-tabs{margin-top:6px}
+
+/* Conceptual report illustrations, not experimental charts. */
+.report-link.panel{display:grid;grid-template-columns:minmax(0,1fr) 132px;align-items:center;gap:24px}.report-link-copy{min-width:0}.report-link .report-illustration{display:block;width:100%;height:auto}.report-link:focus-visible{outline:3px solid #176a60;outline-offset:3px}@media(max-width:480px){.report-link.panel{grid-template-columns:minmax(0,1fr) 88px;gap:12px;padding:14px}.report-link h2{font-size:20px}}
