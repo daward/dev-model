@@ -2,7 +2,7 @@
 /* Stable presentation viewport and carousel navigation. Content scrolls independently. */
 .report-frame{position:relative;height:clamp(480px,calc(100dvh - 110px),900px);min-height:0;overflow:hidden}
 .report-top,.report-bottom,.report-progress{flex:none}
-.report-slide{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:clamp(18px,3vw,40px) clamp(50px,6vw,76px);overscroll-behavior:contain}
+.report-slide{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:clamp(18px,3vw,40px) clamp(50px,6vw,76px);overscroll-behavior:contain}
 .report-bottom{justify-content:center;margin-top:0}
 .report-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:42px;height:52px;display:grid;place-items:center;padding:0 0 5px;border:1px solid #d4ded7;background:#fff;color:#155c51;border-radius:10px;box-shadow:0 2px 8px #172d2e12;font-size:36px;font-weight:400;line-height:1}
 .report-arrow:hover:not(:disabled){background:#155c51;color:white;border-color:#155c51}
@@ -14,3 +14,6 @@
 #report:fullscreen .report-slide{width:100%;max-width:1280px;margin:0 auto;padding-inline:76px}
 #report:fullscreen .report-prev{left:20px}#report:fullscreen .report-next{right:20px}
 @media(max-width:650px){.report-frame{height:clamp(380px,calc(100dvh - 85px),900px)}.report-slide,#report:fullscreen .report-slide{padding:16px 42px}.report-arrow{width:30px;height:44px;font-size:28px;border-radius:7px}.report-prev,#report:fullscreen .report-prev{left:5px}.report-next,#report:fullscreen .report-next{right:5px}.report-top{gap:5px}.report-top .eyebrow{font-size:9px}.report-top button{padding:6px 8px}}
+
+/* Keep the slide canvas visually clean without disabling access to overflowing content. */
+.report-slide::-webkit-scrollbar{display:none}
