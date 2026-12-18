@@ -17,3 +17,9 @@
 
 /* Keep the slide canvas visually clean without disabling access to overflowing content. */
 .report-slide::-webkit-scrollbar{display:none}
+
+/* Reserve the tallest impact paragraph across tabs, and keep chart and table aligned. */
+.sensitivity-impact{display:grid;grid-template-columns:minmax(0,1fr);margin:0 0 16px}
+.sensitivity-impact p{grid-area:1/1;margin:0}
+.sensitivity-impact .impact-hidden{visibility:hidden;pointer-events:none}
+.sensitivity-table{min-height:226px}
