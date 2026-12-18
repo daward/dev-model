@@ -23,3 +23,5 @@
 .sensitivity-impact p{grid-area:1/1;margin:0}
 .sensitivity-impact .impact-hidden{visibility:hidden;pointer-events:none}
 .sensitivity-table{min-height:226px}
+
+.milestone-label{letter-spacing:0;text-transform:none;font-size:13px;color:#425e58}.milestone-label+.report-tabs{margin-top:6px}
