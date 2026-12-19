@@ -19,7 +19,7 @@ The shared environment contains release confidence, initial conditions, uncertai
 
 ## Model
 
-- [Current v0.20 engine notes](docs/MODEL-v20.md)
+- [Current mathematical specification (v0.20)](docs/MODEL-v20.md)
 
 - [v0.17 requirements and code complexity](docs/MODEL-v17.md)
 - [v0.16 confidence acquisition scaling](docs/MODEL-v16.md)

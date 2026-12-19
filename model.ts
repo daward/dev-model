@@ -1,4 +1,4 @@
-/** Continuous Alignment v0.17; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.20; pooled-resource engine, no runtime dependencies. */
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
 export type Mark = [
     channel: number,
