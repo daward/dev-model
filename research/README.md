@@ -66,49 +66,33 @@ returns up to 200 exact start/end markers, and experiments expose
 configurations deliberately have no playground link while the deployed
 playground lacks the policy.
 
-### Experimental persistent hidden scope (MCP only)
+### Experimental actual-scope accounting (MCP only)
 
-Set a scenario's `world_model` to `latent_scope` to use a persistent, hidden
-marked uncertainty population. Omit the field (or set it to `legacy`) to retain
-the previous engine. No existing presets or public playground are changed.
+Set `world_model: "actual_scope"` on a scenario. The default remains
+`legacy`. This replaces the discarded seeded `latent_scope` experiment.
 
-- Initial questions are sampled using a Poisson population with intensity H/q
-  per confidence channel. Environmental decay generates new questions using
-  independent per-channel Poisson arrival clocks; newly recognized scope
-  also creates questions according to the existing density rule.
-- Each question's scope and invalidation marks are fixed at birth, not during
-  examination. Examination removes questions by accumulating detection hazard;
-  discoveries move latent marks into the known queue, without resampling
-  consequences. The same seed gives the same initial hidden world across policies.
-- Actual scope is the nonnegative sum of raw understood scope and outstanding
-  scope marks. Actual valid investment estimates the remaining valid built work
-  by applying all unresolved invalidation marks in stable order. Actual remaining
-  work is max(0, actual scope - actual valid investment). This is an aggregate
-  approximation, not a dependency graph or item-level ground truth.
-- The action selector uses understood scope, estimated resolution cost and
-  observed confidence, never realized outstanding marks. Progress milestones
-  and release checks still use the observable model state. Examination chooses
-  search depth using estimated cost; executing that depth scales productive
-  future-examination effort with actual remaining work. Observed confidence
-  updates from achieved depth. Actual future-resolution work is fixed at
-  discovery using actual remaining work; the selector sees the estimate based
-  on understood remaining work. Existing examination and resolution use built
-  exposure, including incorrect built work.
-- Code review and incidental learning examine the same existing-how population
-  rather than assigning a new question distribution on detection. Source counts
-  still distinguish code-review discoveries. This deliberately changes previous
-  code-review consequence calibration.
-- Forecast branches and externally initialized snapshots resample hidden
-  questions from the team's current confidence. Branches sample known question
-  consequences and use the observable cost estimate as a proxy for the original
-  discovery-time cost. They do not read the realized hidden population. These
-  are conditional scenarios, not replays of the hidden world.
-- Research only: actual scope, valid investment and remaining work are exposed
-  in trajectory events, checkpoints and results, not to the decision policy.
-  Terminal QA repair audits the actual outstanding questions rather than
-  sampling an independent world at release. Experimental settings do not
-  generate playground links.
-
-This world changes the stochastic process and initial true scope distribution.
-Previous calibration and numerical results do not transfer automatically.
-Compare policies within the same world model using matched seeds.
+- One scalar accounts for actual scope: initialize it from understood scope
+  plus already-realized scope consequences in a supplied snapshot. On each
+  original stochastic discovery, add the realized scope change exactly once.
+  On resolution, transfer that change into understood scope without adding
+  it to actual scope again. If removal is clipped at zero understood scope,
+  reconcile that exceptional excess.
+- Actual remaining work subtracts physically built investment, less invalidation
+  implied by currently known marks, from actual scope. Future examination
+  execution and future resolution sizing use this quantity. Examination
+  selection still uses understood scope; productive effort for the selected
+  search depth is scaled at execution. Existing examination and resolution,
+  code review and incidental mechanisms, discovery distributions, and release
+  trigger and confidence criteria are unchanged. The release examination solver
+  uses physical size consistently with execution to avoid repeated under-sizing.
+- No individual uncertainties or initial hidden scope are seeded. Actual scope
+  in this mode accounts only for consequences already realized by the original
+  discovery generator. It cannot include future random discoveries before they
+  are sampled; in particular when no unresolved work exists, the first
+  examination of an unknown scope change still has its prior size estimate.
+  The independent terminal quality audit still estimates unseen consequences
+  and can report repair effort beyond the realized remaining-work scalar.
+- Actual scope and actual remaining work appear in research results, trajectories
+  and checkpoints. Forecasts reconstruct actual scope from their own sampled
+  known consequences, not from the live scenario's scalar. No playground link
+  is generated for this experimental mode.

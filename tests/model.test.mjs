@@ -140,56 +140,47 @@ test('scheduled snapshots preserve consumed and active periods',()=>{
  assert.throws(()=>simulate({...p,examination_interval:0},1),/invalid examination policy/);
 });
 
-test('latent scope is persistent through discovery and resolution absent new arrivals',()=>{
- const p=config({...simple,T0:100,CI0:.75,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:.1,world_model:'latent_scope'});
- const r=simulate(p,42,{trace:true,budget:10000});
- assert.deepEqual(r,simulate(p,42,{trace:true,budget:10000}));
- assert.notEqual(r.initial_actual_scope,p.T0);
- assert.ok(r.events.some(e=>e.action==='review'&&e.found>0));
- assert.ok(r.events.some(e=>e.action==='resolve'&&e.n!==0));
- for(const e of r.events){near(e.actual_scope,r.initial_actual_scope);near(e.actual_remaining_work,Math.max(0,e.actual_scope-e.actual_valid_investment));}
- near(r.actual_remaining_work,r.qa_repair);
- assert.equal(r.actual_latent_questions,r.latent_questions);
- near(r.effort,r.build+r.resolution+r.detect_I+r.detect_F+r.review_effort);
-});
-
-test('same hidden initial scope across economic and scheduled policies',()=>{
- const p=config({...simple,T0:100,CI0:.75,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:.1,world_model:'latent_scope'});
- for(const seed of [1,2,3,4,5]){
- const a=simulate(p,seed,{budget:10000}),b=simulate({...p,examination_trigger:'progress',examination_interval:100},seed,{budget:10000});
- near(a.initial_actual_scope,b.initial_actual_scope);
- near(a.actual_scope,b.actual_scope);
- near(a.qa_repair,a.actual_remaining_work);near(b.qa_repair,b.actual_remaining_work);
- }
-});
-
-test('unknown remaining scope at believed completion has real examination and resolution cost',()=>{
- const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'latent_scope',release_rule:'strict',reviewRequired:false});
+test('scalar actual scope adds only realized scope changes and survives resolution',()=>{
+ const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
  const snapshot={I:100,T:100,H:[0,1.5,0,0,1.5],E:0,known:[],gross:0,trial:1};
  const r=simulate(p,42,{snapshot,trace:true,budget:10000});
- assert.ok(r.initial_actual_remaining_work>0);
- assert.ok(r.events.some(e=>e.action==='review'&&(e.channel===1||e.channel===4)&&e.cost>e.estimated_cost));
- assert.ok(r.events.some(e=>e.action==='resolve'&&(e.channel===1||e.channel===4)&&e.cost>e.estimated_cost));
- near(r.actual_remaining_work,r.qa_repair);
+ assert.equal(r.initial_actual_scope,100);assert.equal(r.initial_actual_remaining_work,0);
+ const review=r.events.find(e=>e.action==='review'),resolved=r.events.find(e=>e.action==='resolve');
+ assert.equal(review.T,100);assert.equal(review.actual_scope,104);assert.equal(review.actual_remaining_work,4);
+ assert.equal(resolved.T,102);assert.equal(resolved.actual_scope,104);
+ assert.ok(resolved.cost>p.fR);
+ near(r.actual_scope,r.scope);near(r.actual_remaining_work,0);
+ near(r.effort,r.build+r.detect_I+r.detect_F+r.resolution);
 });
-test('latent forecasts resample a hidden world and do not alter the realized trajectory',()=>{
- const p=config({...simple,T0:100,CI0:.75,CF0:.08,scope_change_magnitude:1,density:.025,confidence_decay:.025,thetaI:1,thetaF:.1,thetaR:.1,world_model:'latent_scope',examination_trigger:'progress',examination_interval:25,requirements_complexity:.5,code_complexity:.5,fD:.25,kD:100,fR:.05,kR:2});
- const a=simulate(p,1,{trace:true,budget:10000}),b=simulate(p,1,{trace:true,budget:10000,checkpoints:[10,50],branches:4});
- assert.deepEqual(a.events,b.events);near(a.effort,b.effort);assert.equal(b.forecasts.length,2);
- assert.ok(b.checkpoints.every(e=>Number.isFinite(e.actual_remaining_work)));
+test('future examination uses realized remaining work while selection uses the existing estimate',()=>{
+ const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:100,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
+ const snapshot={I:50,T:100,H:[0,1.5,0,0,1.5],E:0,known:[[1,100,20,0]],gross:0,trial:1};
+ const r=simulate(p,42,{snapshot,trace:true,budget:10000});
+ const a=r.events[0];assert.equal(a.action,'review');assert.ok(a.cost>a.estimated_cost);
+ assert.equal(r.initial_actual_scope,120);assert.equal(r.initial_actual_remaining_work,70);
 });
-test('confidence decay creates persistent new hidden questions before examination',()=>{
- const p=config({...simple,T0:200,CI0:1,CF0:1,scope_change_magnitude:4,density:0,confidence_decay:.07,thetaI:100,thetaF:100,thetaR:.1,world_model:'latent_scope',reviewRequired:false,betaB:0,examination_trigger:'progress',examination_interval:100,requirements_complexity:.5,code_complexity:.5,fD:.25,kD:100,fR:.05,kR:2});
- const r=simulate(p,5,{trace:true,budget:10000});
- assert.equal(r.initial_actual_scope,200);
- assert.ok(r.events.some(e=>e.action==='build'&&e.actual_scope!==200));
- near(r.actual_remaining_work,r.qa_repair);
+test('original code review discovery and expenditure stay exactly the same when no future examination intervenes',()=>{
+ const p=config({...simple,T0:40,CI0:.75,CF0:1,thetaR:.1,betaB:1,requirements_complexity:.5,code_complexity:.5});
+ const a=simulate(p,6,{trace:true,budget:1000}),b=simulate({...p,world_model:'actual_scope'},6,{trace:true,budget:1000});
+ assert.ok(a.questions_B>0);assert.equal(a.questions_B,b.questions_B);assert.equal(a.questions_I,b.questions_I);
+ const strip=events=>events.map(({actual_scope,actual_remaining_work,cost,...e})=>e.action==='code_review'?{...e,cost}:e);
+ assert.deepEqual(strip(a.events),strip(b.events));
+ near(a.effort,b.effort);near(a.review_effort,b.review_effort);
 });
-test('economic first choice is independent of realized hidden scope but execution cost is not',()=>{
- const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:.1,world_model:'latent_scope'});
- const a=simulate(p,1,{trace:true,budget:10000}),b=simulate(p,2,{trace:true,budget:10000});
- assert.notEqual(a.initial_actual_scope,b.initial_actual_scope);
- const x=a.events[0],y=b.events[0];
- assert.equal(x.action,'review');assert.equal(y.action,'review');assert.equal(x.channel,y.channel);
- near(x.estimated_cost,y.estimated_cost);assert.notEqual(x.cost,y.cost);
+test('scalar mode does not seed initial unknown scope, and forecast observation preserves outcomes',()=>{
+ const p=config({...simple,T0:100,CI0:.8,CF0:.8,requirements_complexity:.5,code_complexity:.5,fD:.25,kD:100,thetaI:1,thetaF:1,world_model:'actual_scope',examination_trigger:'progress',examination_interval:25});
+ for(const seed of [1,2,3]){
+ const a=simulate(p,seed,{trace:true,budget:10000}),b=simulate(p,seed,{trace:true,budget:10000,checkpoints:[10,50],branches:2});
+ assert.equal(a.initial_actual_scope,100);assert.equal(a.initial_actual_remaining_work,100);
+ assert.deepEqual(a.events,b.events);near(a.effort,b.effort);
+ assert.ok(b.checkpoints.every(x=>Number.isFinite(x.actual_scope)));
+ assert.equal(b.forecasts.length,2);
+ }
+ assert.throws(()=>simulate({...p,world_model:'latent_scope'},1),/invalid world model/);
+});
+test('release sizing uses physical scope consistently and avoids cycling just below the threshold',()=>{
+ const p=config({T0:400,R:10,reviewRequired:true,tDB:0,story_size:10,fDB:.25,kDB:5,thetaI:1,thetaF:.1,thetaR:.25,channels:Array.from({length:4},()=>({cost:.25,rate:50})),examination_trigger:'progress',examination_interval:25,world_model:'actual_scope'});
+ const r=simulate(p,94007,{budget:20000});
+ assert.ok(r.CI>=p.CG-1e-8&&r.CF>=p.CG-1e-8);
+ assert.ok(r.effort<5000,'acceptance solver should not cycle through confidence thresholds');
 });
