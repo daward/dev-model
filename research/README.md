@@ -65,3 +65,50 @@ returns up to 200 exact start/end markers, and experiments expose
 `examination_periods`. Numeric interval sweeps are supported. Scheduled
 configurations deliberately have no playground link while the deployed
 playground lacks the policy.
+
+### Experimental persistent hidden scope (MCP only)
+
+Set a scenario's `world_model` to `latent_scope` to use a persistent, hidden
+marked uncertainty population. Omit the field (or set it to `legacy`) to retain
+the previous engine. No existing presets or public playground are changed.
+
+- Initial questions are sampled using a Poisson population with intensity H/q
+  per confidence channel. Environmental decay generates new questions using
+  independent per-channel Poisson arrival clocks; newly recognized scope
+  also creates questions according to the existing density rule.
+- Each question's scope and invalidation marks are fixed at birth, not during
+  examination. Examination removes questions by accumulating detection hazard;
+  discoveries move latent marks into the known queue, without resampling
+  consequences. The same seed gives the same initial hidden world across policies.
+- Actual scope is the nonnegative sum of raw understood scope and outstanding
+  scope marks. Actual valid investment estimates the remaining valid built work
+  by applying all unresolved invalidation marks in stable order. Actual remaining
+  work is max(0, actual scope - actual valid investment). This is an aggregate
+  approximation, not a dependency graph or item-level ground truth.
+- The action selector uses understood scope, estimated resolution cost and
+  observed confidence, never realized outstanding marks. Progress milestones
+  and release checks still use the observable model state. Examination chooses
+  search depth using estimated cost; executing that depth scales productive
+  future-examination effort with actual remaining work. Observed confidence
+  updates from achieved depth. Actual future-resolution work is fixed at
+  discovery using actual remaining work; the selector sees the estimate based
+  on understood remaining work. Existing examination and resolution use built
+  exposure, including incorrect built work.
+- Code review and incidental learning examine the same existing-how population
+  rather than assigning a new question distribution on detection. Source counts
+  still distinguish code-review discoveries. This deliberately changes previous
+  code-review consequence calibration.
+- Forecast branches and externally initialized snapshots resample hidden
+  questions from the team's current confidence. Branches sample known question
+  consequences and use the observable cost estimate as a proxy for the original
+  discovery-time cost. They do not read the realized hidden population. These
+  are conditional scenarios, not replays of the hidden world.
+- Research only: actual scope, valid investment and remaining work are exposed
+  in trajectory events, checkpoints and results, not to the decision policy.
+  Terminal QA repair audits the actual outstanding questions rather than
+  sampling an independent world at release. Experimental settings do not
+  generate playground links.
+
+This world changes the stochastic process and initial true scope distribution.
+Previous calibration and numerical results do not transfer automatically.
+Compare policies within the same world model using matched seeds.

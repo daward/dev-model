@@ -139,3 +139,57 @@ test('scheduled snapshots preserve consumed and active periods',()=>{
  assert.deepEqual(active.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[75]);
  assert.throws(()=>simulate({...p,examination_interval:0},1),/invalid examination policy/);
 });
+
+test('latent scope is persistent through discovery and resolution absent new arrivals',()=>{
+ const p=config({...simple,T0:100,CI0:.75,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:.1,world_model:'latent_scope'});
+ const r=simulate(p,42,{trace:true,budget:10000});
+ assert.deepEqual(r,simulate(p,42,{trace:true,budget:10000}));
+ assert.notEqual(r.initial_actual_scope,p.T0);
+ assert.ok(r.events.some(e=>e.action==='review'&&e.found>0));
+ assert.ok(r.events.some(e=>e.action==='resolve'&&e.n!==0));
+ for(const e of r.events){near(e.actual_scope,r.initial_actual_scope);near(e.actual_remaining_work,Math.max(0,e.actual_scope-e.actual_valid_investment));}
+ near(r.actual_remaining_work,r.qa_repair);
+ assert.equal(r.actual_latent_questions,r.latent_questions);
+ near(r.effort,r.build+r.resolution+r.detect_I+r.detect_F+r.review_effort);
+});
+
+test('same hidden initial scope across economic and scheduled policies',()=>{
+ const p=config({...simple,T0:100,CI0:.75,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:.1,world_model:'latent_scope'});
+ for(const seed of [1,2,3,4,5]){
+ const a=simulate(p,seed,{budget:10000}),b=simulate({...p,examination_trigger:'progress',examination_interval:100},seed,{budget:10000});
+ near(a.initial_actual_scope,b.initial_actual_scope);
+ near(a.actual_scope,b.actual_scope);
+ near(a.qa_repair,a.actual_remaining_work);near(b.qa_repair,b.actual_remaining_work);
+ }
+});
+
+test('unknown remaining scope at believed completion has real examination and resolution cost',()=>{
+ const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'latent_scope',release_rule:'strict',reviewRequired:false});
+ const snapshot={I:100,T:100,H:[0,1.5,0,0,1.5],E:0,known:[],gross:0,trial:1};
+ const r=simulate(p,42,{snapshot,trace:true,budget:10000});
+ assert.ok(r.initial_actual_remaining_work>0);
+ assert.ok(r.events.some(e=>e.action==='review'&&(e.channel===1||e.channel===4)&&e.cost>e.estimated_cost));
+ assert.ok(r.events.some(e=>e.action==='resolve'&&(e.channel===1||e.channel===4)&&e.cost>e.estimated_cost));
+ near(r.actual_remaining_work,r.qa_repair);
+});
+test('latent forecasts resample a hidden world and do not alter the realized trajectory',()=>{
+ const p=config({...simple,T0:100,CI0:.75,CF0:.08,scope_change_magnitude:1,density:.025,confidence_decay:.025,thetaI:1,thetaF:.1,thetaR:.1,world_model:'latent_scope',examination_trigger:'progress',examination_interval:25,requirements_complexity:.5,code_complexity:.5,fD:.25,kD:100,fR:.05,kR:2});
+ const a=simulate(p,1,{trace:true,budget:10000}),b=simulate(p,1,{trace:true,budget:10000,checkpoints:[10,50],branches:4});
+ assert.deepEqual(a.events,b.events);near(a.effort,b.effort);assert.equal(b.forecasts.length,2);
+ assert.ok(b.checkpoints.every(e=>Number.isFinite(e.actual_remaining_work)));
+});
+test('confidence decay creates persistent new hidden questions before examination',()=>{
+ const p=config({...simple,T0:200,CI0:1,CF0:1,scope_change_magnitude:4,density:0,confidence_decay:.07,thetaI:100,thetaF:100,thetaR:.1,world_model:'latent_scope',reviewRequired:false,betaB:0,examination_trigger:'progress',examination_interval:100,requirements_complexity:.5,code_complexity:.5,fD:.25,kD:100,fR:.05,kR:2});
+ const r=simulate(p,5,{trace:true,budget:10000});
+ assert.equal(r.initial_actual_scope,200);
+ assert.ok(r.events.some(e=>e.action==='build'&&e.actual_scope!==200));
+ near(r.actual_remaining_work,r.qa_repair);
+});
+test('economic first choice is independent of realized hidden scope but execution cost is not',()=>{
+ const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:.1,world_model:'latent_scope'});
+ const a=simulate(p,1,{trace:true,budget:10000}),b=simulate(p,2,{trace:true,budget:10000});
+ assert.notEqual(a.initial_actual_scope,b.initial_actual_scope);
+ const x=a.events[0],y=b.events[0];
+ assert.equal(x.action,'review');assert.equal(y.action,'review');assert.equal(x.channel,y.channel);
+ near(x.estimated_cost,y.estimated_cost);assert.notEqual(x.cost,y.cost);
+});

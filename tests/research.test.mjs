@@ -168,3 +168,17 @@ test('experimental examination policy is discoverable, sweepable and not linked 
  for(const invalid of [{examination_trigger:'time'},{examination_trigger:'progress',examination_interval:101},{examination_interval:10}])
  assert.throws(()=>invoke('run_experiment',{...base,runs:1,scenarios:[{...scenario,...invalid}]}),/examination interval/i);
 });
+
+test('opt-in hidden actual scope is discoverable and exposed only in research output',()=>{
+ const profile={...scenario,world_model:'latent_scope'};
+ const a=invoke('run_experiment',{...base,size:100,runs:2,environment:{...base.environment,CF0:.1},scenarios:[profile,{...scenario,name:'legacy'}]});
+ assert.equal(a.results[0].config.world_model,'latent_scope');assert.equal(a.playground_url,null);
+ for(const row of a.results[0].rows){assert.equal(row.complete,true);assert.ok(Number.isFinite(row.initial_actual_scope));assert.ok(Math.abs(row.qa_repair-row.actual_remaining_work)<1e-8);}
+ assert.equal(a.results[1].rows[0].actual_scope,null);
+ const t=invoke('inspect_trajectory',{...base,size:100,scenario:profile});
+ assert.ok(t.samples.some(s=>s.state&&Number.isFinite(s.state.actual_scope)));
+ assert.equal(invoke('describe_model',{}).world_model.default,'legacy');
+ assert.equal(invoke('create_playground_link',{...base,scenarios:[profile]}).playground_url,null);
+ const sch=invoke('research_json',{request_json:JSON.stringify({operation:'schema',arguments:{}})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
+ assert.deepEqual(sch.world_model.enum,['legacy','latent_scope']);
+});
