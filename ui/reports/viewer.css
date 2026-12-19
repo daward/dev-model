@@ -28,3 +28,9 @@
 
 /* Conceptual report illustrations, not experimental charts. */
 .report-link.panel{display:grid;grid-template-columns:minmax(0,1fr) 132px;align-items:center;gap:24px}.report-link-copy{min-width:0}.report-link .report-illustration{display:block;width:100%;height:auto}.report-link:focus-visible{outline:3px solid #176a60;outline-offset:3px}@media(max-width:480px){.report-link.panel{grid-template-columns:minmax(0,1fr) 88px;gap:12px;padding:14px}.report-link h2{font-size:20px}}
+
+/* Comparison controls retain their position and focus; disable scroll anchoring during data updates. */
+.report-slide{overflow-anchor:none}
+.report-slide .report-tabs{flex-shrink:0}
+.report-slide .tablewrap table{table-layout:fixed;width:100%}
+.report-slide .sensitivity-table{min-height:226px}

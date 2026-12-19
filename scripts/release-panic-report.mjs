@@ -33,6 +33,6 @@ const data={version:'0.20.0',people,seed,limit,activities,maxDay,bins,sizes,scal
 mkdirSync('dist/reports',{recursive:true});
 for(const r of scale.flat())delete r.traces;
 writeFileSync('dist/reports/release-panic.json',JSON.stringify(data));
-for(const file of ['viewer.js','viewer.css','release-panic.html','index.html'])copyFileSync('ui/reports/'+file,'dist/reports/'+file);
+for(const file of ['viewer.js','viewer.css','release-panic.html','index.html','comparison-layout.js'])copyFileSync('ui/reports/'+file,'dist/reports/'+file);
 console.log('Release panic report: '+(scale.flat().reduce((s,r)=>s+r.attempted,0)+qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+cheaper.flat().reduce((s,r)=>s+r.attempted,0))+' simulations');
 for(const r of scale.flat())console.log(r.size,r.name,r.completed+'/'+r.attempted,'panic',r.panic,'days',r.panicDays);
