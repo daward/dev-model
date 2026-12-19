@@ -38,3 +38,17 @@
 .report-provenance{font-size:11px;text-align:center;color:#60746e;padding:6px 0;line-height:1.4}
 .report-shell:has(.report-provenance) .report-frame{height:clamp(380px,calc(100dvh - 142px),900px)}
 #report:fullscreen .report-frame{height:100dvh}
+
+/* Two-column report catalog, with equal-height cards. */
+.report-catalog{padding-bottom:24px}
+.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.report-grid .report-link.panel{max-width:none;width:100%;margin:0;padding:20px;grid-template-columns:minmax(0,1fr) 108px;gap:16px}
+.report-grid .report-link h2{font-size:21px;line-height:1.2;margin:6px 0}
+.report-grid .report-link p{font-size:14px;margin:6px 0 10px}
+.report-grid .report-link span{font-size:13px}
+.report-shell{margin-block:16px}
+.report-top,.report-bottom{padding-block:8px}
+.report-slide h1{font-size:clamp(25px,3vw,36px);margin-bottom:10px}
+.report-shell:has(.report-provenance) .report-frame{height:clamp(380px,calc(100dvh - 118px),900px)}
+#report:fullscreen .report-frame{height:100dvh}
+@media(max-width:720px){.report-grid{grid-template-columns:1fr;gap:12px}.report-grid .report-link.panel{padding:16px;grid-template-columns:minmax(0,1fr) 90px}.report-shell{margin-block:10px}}

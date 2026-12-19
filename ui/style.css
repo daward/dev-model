@@ -18,4 +18,12 @@
 .brand .site-nav a[aria-current]{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
 @media(max-width:640px){.top .brand{height:auto;min-height:62px;padding-block:12px;flex-wrap:wrap;gap:10px}.brand .site-nav{margin-left:0;gap:16px;width:100%}.brand .site-nav a{font-size:12px}}
 
-.featured-reports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.featured-reports a{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid #d4ded7;border-radius:8px}.featured-reports span{font-size:13px;color:#526a65}.summary-presets{display:block;line-height:1.45;margin-top:8px}@media(max-width:600px){.featured-reports{grid-template-columns:1fr}}
+.summary-presets{display:block;line-height:1.45;margin-top:8px}
+
+/* Compact masthead shared by playground and report catalog. */
+.brand{height:52px}.brandmark{width:30px;height:30px;border-radius:6px}
+.hero{padding:24px 0 22px;max-width:none}
+.hero h1{font-size:clamp(28px,4vw,42px);line-height:1.12;letter-spacing:-.04em;margin:6px 0 8px}
+.hero p{font-size:16px;max-width:850px;margin:0 0 6px}
+.hero .note{display:block}
+@media(max-width:640px){.top .brand{min-height:52px;padding-block:8px}.hero{padding:20px 0 16px}.hero p{font-size:14px}}
