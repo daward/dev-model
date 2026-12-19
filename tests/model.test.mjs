@@ -93,3 +93,49 @@ import {effectiveConfidenceDecay} from '../dist/model.js';
 test('effective decay doubles with team size while decay per person-day is constant',()=>{for(const R of [2,5,10,20]){near(effectiveConfidenceDecay({confidence_decay:.025,R}),.025*R/10);near(effectiveConfidenceDecay({confidence_decay:.025,R})/R,.0025);near(effectiveConfidenceDecay({confidence_decay:0,R}),0);}});
 
 test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,story_size:5,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.I+(e.P??0)>=e.T-1e-9);assert.ok(first);near(r.first_implementation_effort,first.E);near(r.release_panic_effort,r.effort-first.E);near(r.release_panic_pct,100*(r.effort-first.E)/(p.T0/p.kB));assert.ok(r.release_panic_days>=0);});
+
+test('economic examination default is unchanged and explicit economic is identical',()=>{
+ for(const decision_policy of ['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']){
+ const p=config({...simple,T0:30,density:.025,CI0:.5,CF0:.5,thetaI:1,thetaF:1,decision_policy});
+ assert.deepEqual(simulate(p,43,{trace:true}),simulate({...p,examination_trigger:'economic'},43,{trace:true}));
+ }
+});
+test('progress examination starts once per milestone, not on every build or rework',()=>{
+ const p=config({...simple,T0:40,CI0:.8,CF0:.4,thetaI:1,thetaF:.1,confidence_decay:.01,scope_change_magnitude:0,examination_trigger:'progress',examination_interval:25});
+ const r=simulate(p,21,{trace:true,budget:2000});
+ const starts=r.events.filter(e=>e.action==='examination_period_start');
+ assert.deepEqual(starts.map(e=>e.milestone),[0,25,50,75]);
+ assert.equal(r.examination_periods,4);
+ let active=false;
+ for(const e of r.events){
+ if(e.action==='examination_period_start'){assert.equal(active,false);active=true;assert.ok(e.position+1e-8>=e.milestone);}
+ if(e.action==='examination_period_end'){assert.equal(active,true);active=false;}
+ if(e.action==='review'&&e.I+(e.P??0)<e.T-1e-8)assert.ok(active,'discretionary review outside scheduled period');
+ if(e.action==='build')assert.equal(active,false);
+ }
+ assert.equal(active,false);assert.ok(r.CI>=p.CG-1e-8&&r.CF>=p.CG-1e-8);
+ near(r.effort,r.build+r.detect_I+r.detect_F+r.resolution+r.review_effort);
+});
+test('100 percent schedule permits only initial discretionary examination and normal release',()=>{
+ const r=simulate(config({...simple,CI0:.4,CF0:.4,thetaI:1,thetaF:.1,examination_trigger:'progress',examination_interval:100}),31,{trace:true,budget:2000});
+ assert.deepEqual(r.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[0]);
+ assert.ok(r.CI>=simple.CG-1e-8&&r.CF>=simple.CG-1e-8);
+});
+test('time schedule opens at elapsed day boundaries including during review waiting',()=>{
+ const p=config({...simple,tDB:3,examination_trigger:'time',examination_interval:1});
+ const r=simulate(p,1,{trace:true,checkpoints:[5],branches:2});
+ const starts=r.events.filter(e=>e.action==='examination_period_start');
+ assert.deepEqual(starts.map(e=>e.milestone),[0,1,2,3,4]);
+ assert.ok(starts.every(e=>e.day+1e-8>=e.milestone));
+ assert.ok(starts.some(e=>e.day===3));
+ near(r.days,5.1);near(r.effort,11);near(r.forecasts[0].mean_days,r.days);
+});
+test('scheduled snapshots preserve consumed and active periods',()=>{
+ const p=config({...simple,reviewRequired:false,examination_trigger:'progress',examination_interval:25});
+ const base={I:5,T:10,H:[.1,.1,0,.1,.1],E:5,known:[],gross:0,trial:1};
+ assert.throws(()=>simulate(p,1,{snapshot:base}),/requires policy state/);
+ const active=simulate(p,1,{snapshot:{...base,examination_policy_state:{next:3,active:true}},trace:true});
+ assert.equal(active.events[0].action,'examination_period_end');
+ assert.deepEqual(active.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[75]);
+ assert.throws(()=>simulate({...p,examination_interval:0},1),/invalid examination policy/);
+});

@@ -38,3 +38,30 @@ The HTTPS server uses stateless Streamable HTTP with JSON responses; GET/SSE is 
 To remove the service: sam delete --stack-name ca-research-mcp --region us-east-1. SAM's managed packaging bucket may remain.
 
 ChatGPT custom MCP availability depends on account/workspace eligibility. Use a supported remote MCP client; for ChatGPT if the connection option is available, enter the secret endpoint and choose No authentication (the URL itself is the pilot credential). This is not a public plugin. Never share the URL.
+
+### Experimental examination policy (MCP only)
+
+Scenario fields `examination_trigger` (`economic`, `progress`, `time`) and
+`examination_interval` (percent or elapsed days) can be used in research
+experiments. Omit both for the existing economic decision policy. Scheduled
+policies start with a period at zero, then open periods at interval multiples.
+Progress is built investment (including pending code review) divided by current
+known scope, not original scope or cumulative gross effort. Each milestone is
+consumed once even if rework reverses progress. Progress intervals must be
+0.01–100 percent; time intervals must be 0.01–50,000 days. A 100% interval
+allows the initial period and the normal release audit, with no intermediate
+discretionary periods.
+
+Periods permit existing economic examination choices until no further action
+is selected; fixed cost, effectiveness and economic sensitivities still apply.
+Known-question resolution and mandatory code review remain available outside
+periods. Release confidence checks remain mandatory. Scheduled triggers occur
+at action boundaries (waiting can end at a time trigger); milestones passed
+during an open period are coalesced rather than starting redundant periods.
+The trigger/state are carried into forecast continuations. Explicit scheduled
+snapshots require `examination_policy_state: {next, active}`, where `next` is
+the index of the next unconsumed milestone (zero-based). Trajectory inspection
+returns up to 200 exact start/end markers, and experiments expose
+`examination_periods`. Numeric interval sweeps are supported. Scheduled
+configurations deliberately have no playground link while the deployed
+playground lacks the policy.

@@ -150,3 +150,21 @@ test('unified decay is the only accepted decay parameter',()=>{const q={...base,
 test('scope change magnitude is sweepable and retired distributions are rejected',()=>{const g=invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'scope_change_magnitude',values:[0,2]}]});assert.deepEqual(g.results.map(r=>r.config.scope_change_magnitude),[0,2]);for(const environment of [{nI:[[1,0]]},{nF:[[1,0]]},{nB:[[1,0]]},{channels:[{scope:[[1,0]]},{},{},{}]}])assert.throws(()=>invoke('run_experiment',{...base,environment,scenarios:[scenario]}));});
 
 test('extended resource budget is preserved in a playground link',()=>{const a=invoke('create_playground_link',{...base,expenditure_multiplier:50,scenarios:[scenario]});assert.equal(JSON.parse(decodeURIComponent(new URL(a.playground_url).hash.slice(1))).expenditure_multiplier,50);});
+
+test('experimental examination policy is discoverable, sweepable and not linked to the playground',()=>{
+ const profile={...scenario,examination_trigger:'progress',examination_interval:50};
+ const a=invoke('run_experiment',{...base,runs:1,scenarios:[profile]});
+ assert.equal(a.results[0].config.examination_interval,50);
+ assert.equal(a.results[0].config.examination_trigger,'progress');
+ assert.equal(a.playground_url,null);
+ assert.ok(a.results[0].rows[0].examination_periods>=1);
+ const g=invoke('sweep_parameters',{...base,runs:1,scenario:profile,axes:[{parameter:'examination_interval',values:[25,100]}]});
+ assert.deepEqual(g.results.map(r=>r.config.examination_interval),[25,100]);
+ const t=invoke('inspect_trajectory',{...base,scenario:profile});
+ assert.ok(t.examination_period_events.some(e=>e.action==='examination_period_start'&&e.milestone===0));
+ assert.equal(invoke('describe_model',{}).examination_policy.default,'economic');
+ const schema=invoke('research_json',{request_json:JSON.stringify({operation:'schema',arguments:{}})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
+ assert.deepEqual(schema.examination_trigger.enum,['economic','progress','time']);
+ for(const invalid of [{examination_trigger:'time'},{examination_trigger:'progress',examination_interval:101},{examination_interval:10}])
+ assert.throws(()=>invoke('run_experiment',{...base,runs:1,scenarios:[{...scenario,...invalid}]}),/examination interval/i);
+});

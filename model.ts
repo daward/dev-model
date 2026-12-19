@@ -1,4 +1,6 @@
 /** Continuous Alignment v0.17; pooled-resource engine, no runtime dependencies. */
+export type ExaminationTrigger = 'economic' | 'progress' | 'time';
+export interface ExaminationPolicyState { next: number; active: boolean; }
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
 export type Mark = [
     channel: number,
@@ -43,6 +45,10 @@ export interface Config {
     density: number;
     scope_change_magnitude: number;
     decision_policy: Policy;
+    /** Experimental scheduling of deliberate examination only. */
+    examination_trigger?: ExaminationTrigger;
+    /** Percent of current known scope (progress) or elapsed days (time). */
+    examination_interval?: number;
     release_rule: 'strict' | 'permissive';
     story_size: number;
     build_variability: number;
@@ -315,6 +321,7 @@ export interface Snapshot {
     trial: number;
     queue?: BuildQueue;
     carried_rate?: number | null;
+    examination_policy_state?: ExaminationPolicyState;
 }
 export interface ResearchCheckpoint {
     checkpoint: number;
@@ -402,6 +409,14 @@ type Candidate = {
     cost: number;
 };
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
+    const trigger=p.examination_trigger??'economic', interval=p.examination_interval;
+    const scheduled=trigger!=='economic';
+    check(['economic','progress','time'].includes(trigger) &&
+        (scheduled ? Number.isFinite(interval)&&interval!>=.01&&(trigger!=='progress'||interval!<=100) : interval===undefined), 'invalid examination policy');
+    const restored=o.snapshot?.examination_policy_state;
+    check(!scheduled||!o.snapshot||!!restored,'scheduled examination snapshot requires policy state');
+    check(!restored||(scheduled&&Number.isSafeInteger(restored.next)&&restored.next>=0&&typeof restored.active==='boolean'&&(!restored.active||restored.next>0)),'invalid examination policy state');
+    let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0;
     const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
     check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
     let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*T:-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
@@ -430,6 +445,16 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         if (o.trace) events.push(event);
         o.onEvent?.(event);
     } };
+    const schedulePosition=()=>trigger==='time'?elapsed:T>1e-9?100*exposed()/T:100;
+    const due=()=>scheduled&&(trigger!=='progress'||nextExamination*interval!<100-1e-9)&&schedulePosition()+1e-9>=nextExamination*interval!;
+    function consumeDue() {
+        nextExamination=Math.max(nextExamination,Math.floor((schedulePosition()+1e-9)/interval!)+1);
+    }
+    function closeExamination() {
+        if(!scheduled||!examinationActive)return;
+        consumeDue();examinationActive=false;
+        log('examination_period_end',{position:schedulePosition(),next_trigger:nextExamination*interval!});
+    }
     function spend(x: number, j = -1, built = 0) { if (E + x > budget + 1e-8)
         throw Error('resource limit'); const old = H.slice(); let removed = 0; for (const k of ids) {
         const [h, v] = flow(H[k], d[k] / p.R, k === j && detectionSize(k) > 0 ? detectionRate(p,k) / detectionSize(k) : 0, x);
@@ -468,7 +493,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const removed=spend(x,j); examination[j]+=x; if(isExisting(j)) D+=x; else F+=x;
     const n=discover(j,removed); log('review', { channel: j, found: n, cost: x + overhead }); }
     const value = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
-    const reviewCandidates = () => { const actions: Candidate[] = []; for (const j of ids) {
+    const reviewCandidates = () => { const actions: Candidate[] = []; if(scheduled&&!examinationActive)return actions; for (const j of ids) {
         if (T <= 1e-10 || H[j] <= 0)
             continue;
         const v = value(j, Math.max(0, T - exposed())), theta = isExisting(j) ? p.thetaI : p.thetaF, b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
@@ -493,7 +518,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     function capture(nxt: number) { const fr = new Random(seedOf(seed, 7919, Math.trunc(nxt * 1000))), vals: number[] = [], dayVals:number[]=[]; for (let i = 0; i < branches; i++) {
         const ss = fr.below48(), stream = new Streams(ss + 1), marks = known.map(([j, c]) => { const a = draw(p, j, stream.q); return [j, c, a[2], a[3]] as Mark; });
         try {
-            const result=simulate(p, ss, { snapshot: { I, T, H, E, known: marks, gross, trial, queue, pending, openPending, openOpportunities, elapsed, carried_rate: gross > trial - 1 + 1e-9 ? currentMultiplier() : null }, budget }); vals.push(result.effort); dayVals.push(result.days);
+            const result=simulate(p, ss, { snapshot: { I, T, H, E, known: marks, gross, trial, queue, pending, openPending, openOpportunities, elapsed, carried_rate: gross > trial - 1 + 1e-9 ? currentMultiplier() : null, ...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive}}:{}) }, budget }); vals.push(result.effort); dayVals.push(result.days);
         }
         catch (e) {
             if (!(e instanceof Error) || !['resource limit', 'step limit'].includes(e.message))
@@ -503,6 +528,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     } dayVals.sort((a,b)=>a-b); vals.sort((a, b) => a - b); o.onForecastSamples?.(nxt,E,vals.slice(),elapsed,dayVals.slice()); forecasts.push({ checkpoint: nxt, investment: I, expenditure: E, CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean: sum(vals.map(v => Math.min(budget, v))) / branches, lo: vals[Math.max(0, Math.ceil(.1 * branches) - 1)], hi: vals[Math.ceil(.9 * branches) - 1], completion: vals.filter(Number.isFinite).length / branches, ...(gated?{pending:P(),mean_days:dayVals.every(Number.isFinite)?sum(dayVals)/branches:Infinity,lo_days:dayVals[Math.max(0,Math.ceil(.1*branches)-1)],hi_days:dayVals[Math.ceil(.9*branches)-1]}:{}) }); }
     function result(complete: boolean): Result {
                 const out: Result = { investment: I, scope: T, expenditure_limit: budget, examination_existing_what: examination[0], examination_future_what: examination[1], examination_existing_how: examination[3], examination_future_how: examination[4], discoveries_existing_what: counts[0], discoveries_future_what: counts[1], discoveries_existing_how: counts[3], discoveries_future_how: counts[4], effort: E, days: gated?elapsed:E/p.R, ...(gated?{review_effort:reviewEffort,idle_days:idleDays,reviewed_batches:reviewedBatches,peak_pending:peakPending,mean_pending:pendingArea/Math.max(1e-12,elapsed-startElapsed),pending_investment:P()}:{}), rework: L, newwork: N, build: B, detect_I: D, detect_F: F, resolution: Z, first_build: firstBuild ?? 0, first_CF: firstCF ?? confidence(H,1), questions_I: counts[0]+counts[2]+counts[3], questions_B: counts[2], questions_F: counts[1]+counts[4], CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean_CI: elapsed > startElapsed ? areas[0] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, mean_CF: elapsed > startElapsed ? areas[1] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, gap_I: gaps[0], gap_F: gaps[1], forecasts, ...(complete ? deliveryQuality(p, I, T, H, known, seed) : {open_questions:known.length}), stories_completed: queue.completed, stories_cancelled: queue.cancelled, stories_added: queue.added, building_units: builtUnits, ...(firstImplementationEffort===undefined?{}:{first_implementation_effort:firstImplementationEffort,first_implementation_day:firstImplementationDay,first_implementation_CI:firstImplementationCI,first_implementation_CF:firstImplementationCF,release_panic_effort:E-firstImplementationEffort,release_panic_pct:100*(E-firstImplementationEffort)/(p.T0/p.kB),release_panic_days:elapsed-firstImplementationDay!}) };
+                if(scheduled)out.examination_periods=examinationPeriods;
                 if (cp.length) out.checkpoints = checkpoints.slice();
                 if (o.trace) {
                     out.events = events;
@@ -525,7 +551,16 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         }
         if(gated && W<=1e-9) submit();
         if(gated && pending.length && pending[0].ready<=elapsed+1e-9) {completeReview();continue;}
-        const atRelease = W <= 1e-9 && P() <= 1e-9, action = !atRelease && p.decision_policy !== 'legacy' ? selectAction(W) : undefined, eligible = atRelease ? known.filter(([j, c]) => p.release_rule === 'strict' || value(j, W) > p.thetaR * (p.fR + c / p.kR)) : [];
+        const atRelease = W <= 1e-9 && P() <= 1e-9;
+        if(scheduled){
+            if(atRelease){closeExamination();if(due())consumeDue();}
+            else if(!examinationActive&&due()){
+                const milestone=nextExamination*interval!;
+                consumeDue();examinationActive=true;examinationPeriods++;
+                log('examination_period_start',{milestone,position:schedulePosition()});
+            }
+        }
+        const action = !atRelease && p.decision_policy !== 'legacy' ? selectAction(W) : undefined, eligible = atRelease ? known.filter(([j, c]) => p.release_rule === 'strict' || value(j, W) > p.thetaR * (p.fR + c / p.kR)) : [];
         if (known.length) {
             let item: Mark;
             if (atRelease && eligible.length) {
@@ -575,7 +610,12 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             examine(review.j, review.x);
             continue;
         }
-        if(gated && W<=1e-9) {check(pending.length>0,'missing pending review');idleUntil(pending[0].ready);continue;}
+        closeExamination();
+        if(gated && W<=1e-9) {
+            check(pending.length>0,'missing pending review');
+            const until=trigger==='time'?Math.min(pending[0].ready,nextExamination*interval!):pending[0].ready;
+            idleUntil(until);continue;
+        }
         if (firstBuild === undefined) {
             firstBuild = E;
             firstCF = confidence(H,1);
