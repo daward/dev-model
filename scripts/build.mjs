@@ -20,3 +20,5 @@ await import('./release-panic-report.mjs');
 await import('./illusion-of-progress-report.mjs');
 
 await import('./economics-of-listening-report.mjs');
+
+await import('./when-waterfall-wins-report.mjs');
