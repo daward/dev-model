@@ -52,3 +52,5 @@
 .report-shell:has(.report-provenance) .report-frame{height:clamp(380px,calc(100dvh - 118px),900px)}
 #report:fullscreen .report-frame{height:100dvh}
 @media(max-width:720px){.report-grid{grid-template-columns:1fr;gap:12px}.report-grid .report-link.panel{padding:16px;grid-template-columns:minmax(0,1fr) 90px}.report-shell{margin-block:10px}}
+
+.report-slide svg[aria-label='Release panic by examination channel'],.report-slide svg[aria-label='CA outlier trajectory: remaining work and confidence']{max-height:350px}

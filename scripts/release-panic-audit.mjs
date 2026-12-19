@@ -25,9 +25,10 @@ const results=scenarios.map(s=>{
   const effort=post.reduce((a,b,i)=>a+(activities[i]==='Waiting'?0:b*people),0);
   if(Math.abs(effort-r.release_panic_effort)>1e-5)throw Error('Panic effort mismatch');
   const firstIndex=events.findIndex(e=>Math.abs(Number(e.day??e.E/people)-first)<1e-9&&Math.abs(e.E-r.first_implementation_effort)<1e-7&&e.T-e.I-Number(e.P??0)<1e-7);
-  const after=firstIndex<0?[]:events.slice(firstIndex+1);
+  if(firstIndex<0)throw Error('Missing first implementation event');
+  const after=events.slice(firstIndex+1);
   const tail=[-5,-2,-1,-.5,0].map(offset=>{const t=first+offset;const e=events.findLast(e=>Number(e.day??e.E/people)<=t+1e-9);return e?{offset,CI:e.CI,CF:e.CF,remaining:Math.max(0,e.T-e.I-Number(e.P??0))}:null;});
-  runs.push({seed:seed+i,complete,panic:r.release_panic_days,panicEffort:r.release_panic_effort,effort:r.effort,qa:r.qa_build_effort,ci:r.first_implementation_CI,cf:r.first_implementation_CF,post,tail,firstIndex,postDiscoveries:after.reduce((v,e)=>v+Number(e.found??0),0),postResolution:after.filter(e=>e.action==='resolve').length,postInvalidation:after.reduce((v,e)=>v+Number(e.rework??0),0),postScope:after.reduce((v,e)=>v+Number(e.n??0),0)});
+  runs.push({seed:seed+i,complete,panic:r.release_panic_days,panicEffort:r.release_panic_effort,effort:r.effort,qa:r.qa_build_effort,ci:r.first_implementation_CI,cf:r.first_implementation_CF,post,tail,firstIndex,postDiscoveries:after.reduce((v,e)=>v+Number(e.found??0),0),postResolution:after.filter(e=>e.action==='resolve').length,postInvalidation:after.reduce((v,e)=>v+Number(e.rework??0),0),postScope:after.reduce((v,e)=>v+Number(e.n??0),0),trajectory:s.name==='CA'&&r.release_panic_days>1?events.slice(firstIndex).map(e=>({day:Number(e.day??e.E/people)-first,remaining:Math.max(0,e.T-e.I-Number(e.P??0)),CI:e.CI,CF:e.CF,action:e.action,found:Number(e.found??0),rework:Number(e.rework??0),scope:Number(e.n??0)})):undefined});
  }
  const ok=runs.filter(r=>r.complete);
  return {name:s.name,config:p,runs,completed:ok.length,attempted:n,mean:avg(ok.map(r=>r.panic)),median:q(ok.map(r=>r.panic),.5),p90:q(ok.map(r=>r.panic),.9),over1:ok.filter(r=>r.panic>1).length,ci:avg(ok.map(r=>r.ci)),cf:avg(ok.map(r=>r.cf)),both:ok.filter(r=>r.ci>=p.CG&&r.cf>=p.CG).length,post:activities.map((_,i)=>avg(ok.map(r=>r.post[i]))),tail:[0,1,2,3,4].map(i=>({offset:[-5,-2,-1,-.5,0][i],ci:avg(ok.flatMap(r=>r.tail[i]?[r.tail[i].CI]:[])),cf:avg(ok.flatMap(r=>r.tail[i]?[r.tail[i].CF]:[]))})),postDiscoveryRuns:ok.filter(r=>r.postDiscoveries>0).length,reopened:ok.filter(r=>r.post[0]>1e-9).length};
@@ -35,4 +36,4 @@ const results=scenarios.map(s=>{
 mkdirSync('dist/reports',{recursive:true});
 writeFileSync('dist/reports/release-panic-audit.json',JSON.stringify({job,activities,results}));
 console.log('Release panic audit: '+JSON.stringify(results.map(({runs,config,...r})=>r)));
-console.log('CA outliers: '+JSON.stringify(results.find(r=>r.name==='CA').runs.filter(r=>r.panic>1)));
+console.log('CA outliers: '+JSON.stringify(results.find(r=>r.name==='CA').runs.filter(r=>r.panic>1).map(({trajectory,...r})=>r)));
