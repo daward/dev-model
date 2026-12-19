@@ -34,3 +34,7 @@
 .report-slide .report-tabs{flex-shrink:0}
 .report-slide .tablewrap table{table-layout:fixed;width:100%}
 .report-slide .sensitivity-table{min-height:226px}
+
+.report-provenance{font-size:11px;text-align:center;color:#60746e;padding:6px 0;line-height:1.4}
+.report-shell:has(.report-provenance) .report-frame{height:clamp(380px,calc(100dvh - 142px),900px)}
+#report:fullscreen .report-frame{height:100dvh}

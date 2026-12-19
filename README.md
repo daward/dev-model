@@ -4,7 +4,7 @@ A stochastic what-if model of software development and knowledge acquisition. Th
 
 ## Playground
 
-The browser UI compares Waterfall-like, Agile-like and CA economics using matched seeds. It runs the canonical v0.17 TypeScript engine in a Web Worker, with no server, database or simulation infrastructure.
+The browser UI compares Waterfall-like, Agile-like and CA economics using matched seeds. It runs the canonical TypeScript engine in a Web Worker, with no server, database or simulation infrastructure.
 
 ```sh
 npm install
@@ -19,12 +19,14 @@ The shared environment contains release confidence, initial conditions, uncertai
 
 ## Model
 
+- [Current v0.20 engine notes](docs/MODEL-v20.md)
+
 - [v0.17 requirements and code complexity](docs/MODEL-v17.md)
 - [v0.16 confidence acquisition scaling](docs/MODEL-v16.md)
 
 - [v0.14 changes](docs/MODEL-v14.md)
-- [v0.13 base specification](docs/dev-model-dward-v13.md)
-- [Mathematical core](docs/ca_mathematical_core.md)
+- [v0.13 base specification](docs/continuous-alignment-model-v13.md)
+- [Historical mathematical core (v0.13)](docs/ca_mathematical_core.md)
 - [Validation](docs/REPORT-v14.md)
 - [v0.13 experimental evidence](docs/ca_report_v13.md)
 

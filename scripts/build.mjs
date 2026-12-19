@@ -1,4 +1,5 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync, readdirSync, cpSync, rmSync } from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import { createHash } from 'node:crypto';
 mkdirSync('dist', { recursive: true });
 const hash=createHash('sha256');
@@ -11,7 +12,10 @@ mkdirSync(root,{recursive:true});
 copyFileSync('dist/model.js',root+'/model.js');
 cpSync('dist/ui',root+'/ui',{recursive:true});
 copyFileSync('ui/style.css',root+'/style.css');
-const html=readFileSync('ui/index.html','utf8').replace(/\.\/ui\/main\.js(?:\?[^"]*)?/,'./assets/'+version+'/ui/main.js').replace('./style.css','./assets/'+version+'/style.css');
+const modelVersion=JSON.parse(readFileSync('package.json','utf8')).version;
+const sourceCommit=process.env.GITHUB_SHA||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+const provenance={modelVersion,sourceCommit,engineHash:createHash('sha256').update(readFileSync('dist/model.js')).digest('hex'),generatedAt:new Date().toISOString()};
+const html=readFileSync('ui/index.html','utf8').replace(/\.\/ui\/main\.js(?:\?[^"]*)?/,'./assets/'+version+'/ui/main.js').replace('./style.css','./assets/'+version+'/style.css').replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit);
 writeFileSync('dist/index.html',html);
 copyFileSync('ui/style.css','dist/style.css');
 
@@ -22,3 +26,7 @@ await import('./illusion-of-progress-report.mjs');
 await import('./economics-of-listening-report.mjs');
 
 await import('./when-waterfall-wins-report.mjs');
+
+// Stamp the exact engine and generating revision on every built experiment.
+const reports=[['release-panic',d=>d.scale.flat().reduce((s,r)=>s+r.attempted,0)+d.qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+d.cheaper.flat().reduce((s,r)=>s+r.attempted,0)],['illusion-of-progress',d=>d.runs.length],['economics-of-listening',d=>(d.sweep.flat().length+d.focus.flat(2).length)*d.n],['when-waterfall-wins',d=>d.simulations]];
+for(const [name,count] of reports){const p='dist/reports/'+name,d=JSON.parse(readFileSync(p+'.json','utf8'));d.provenance={...provenance,simulations:count(d),reproduction:'https://github.com/daward/dev-model/blob/'+sourceCommit+'/scripts/'+name+'-report.mjs'};writeFileSync(p+'.json',JSON.stringify(d));const footer='<footer class="report-provenance">Model v'+modelVersion+' · '+count(d)+' simulations · Generated '+provenance.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+sourceCommit+'">Source '+sourceCommit.slice(0,7)+'</a> · <a href="'+d.provenance.reproduction+'">Reproduce</a></footer>';writeFileSync(p+'.html',readFileSync(p+'.html','utf8').replace('</main>',footer+'</main>'));}
