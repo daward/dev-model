@@ -16,6 +16,15 @@ const modelVersion=JSON.parse(readFileSync('package.json','utf8')).version;
 const sourceCommit=process.env.GITHUB_SHA||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const provenance={modelVersion,sourceCommit,engineHash:createHash('sha256').update(readFileSync('dist/model.js')).digest('hex'),generatedAt:new Date().toISOString()};
 const html=readFileSync('ui/index.html','utf8').replace(/\.\/ui\/main\.js(?:\?[^"]*)?/,'./assets/'+version+'/ui/main.js').replace('./style.css','./assets/'+version+'/style.css').replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit);
+// Run exactly the same experiment function as the browser worker.
+// JSON encodes non-finite values explicitly so failed forecast branches remain failures.
+const {defaultJob}=await import('../dist/ui/presets.js');
+const {executeExperiment}=await import('../dist/ui/experiment.js');
+const job=defaultJob(),rows=[];
+executeExperiment(job,row=>rows.push(row));
+if(rows.length!==job.runs*job.scenarios.length)throw Error('Incomplete default experiment');
+writeFileSync(root+'/default-experiment.json',JSON.stringify({job,rows},(_k,v)=>typeof v==='number'&&!Number.isFinite(v)?{$nonfinite:String(v)}:v));
+console.log('Default experiment: '+rows.filter(r=>r.complete).length+'/'+rows.length+' completed');
 writeFileSync('dist/index.html',html);
 copyFileSync('ui/style.css','dist/style.css');
 

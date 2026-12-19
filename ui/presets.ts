@@ -48,3 +48,6 @@ function canonical(v:unknown):unknown{if(Array.isArray(v))return v.map(canonical
 export function matchingPreset<K extends Category>(category:K,s:Scenario,e:Environment,library:PresetLibrary):string{
  const actual=JSON.stringify(canonical(values(category,s,e)));return Object.keys(library[category]).find(k=>JSON.stringify(canonical(library[category][k]))===actual)??'';
 }
+
+/** Shared initial experiment for the playground and build-time preview. */
+export const defaultJob=():import('./configuration.js').Job=>({environment:defaultEnvironment(),scenarios:playgroundScenarios(),size:200,people:10,runs:24,seed:83000,checkpoint:100,branches:16,deadline:30,forecastInterval:1,expenditure_multiplier:10});
