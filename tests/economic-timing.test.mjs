@@ -18,7 +18,7 @@ const cases=[
 for(const [idx,c] of cases.entries()){
  if(process.env.CA_TIMING_CASE!==undefined&&Number(process.env.CA_TIMING_CASE)!==idx)continue;
  test('neutral economic timing versus batching: '+c.cap+', decay '+c.decay,t=>{
-  const s=presetScenario('Matched','Agile',c.cap);
+  const s=presetScenario('Matched','Economic Agile',c.cap);
   s.environment.confidence_decay=c.decay;
   const base=scenarioConfig({size:200,people:10,environment:defaultEnvironment()},s);
   function run(trigger,interval,e,f){
@@ -50,7 +50,9 @@ for(const [idx,policy] of ['Waterfall','Agile'].entries()){
  test('400-unit neutral economic timing versus scheduled '+policy,t=>{
   const job={size:400,people:10,environment:defaultEnvironment()};
   const configs=[scenarioConfig(job,presetScenario(policy,idx?'Agile (10-day cycle)':'Waterfall (25% progress)','Senior')),
-   {...scenarioConfig(job,presetScenario(policy,policy,'Senior')),thetaI:1,thetaF:1}];
+   {...scenarioConfig(job,presetScenario(policy,'Economic '+policy,'Senior')),thetaI:1,thetaF:1}];
+  assert.equal(configs[0].examination_trigger,idx?'time':'progress');
+  assert.equal(configs[1].examination_trigger??'economic','economic');
   const rows=configs.map((p,j)=>Array.from({length:n},(_,i)=>{
    const seed=170000+idx*n+i;
    const r=simulate(p,seed,{budget:20000,...(j&&analytic?{timingAnalytic:analytic}:{})});

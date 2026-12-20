@@ -4,7 +4,7 @@ import {simulate} from '../dist/model.js';
 import {presetScenario} from '../dist/ui/presets.js';
 import {defaultEnvironment,scenarioConfig} from '../dist/ui/configuration.js';
 
-const p={...scenarioConfig({environment:defaultEnvironment(),size:70,people:10},presetScenario('CA','Agile','Continuously aligned')),betaB:0};
+const p={...scenarioConfig({environment:defaultEnvironment(),size:70,people:10},presetScenario('CA','Economic Agile','Continuously aligned')),betaB:0};
 const settings={samples:3,maxStories:2};
 test('lookahead compares immediate and delayed examination without changing true scope',()=>{
  const a=simulate(p,115000,{timingLookahead:settings,budget:3500,trace:true});

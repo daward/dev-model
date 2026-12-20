@@ -6,7 +6,7 @@ import {scenarioConfig,defaultEnvironment} from '../dist/ui/configuration.js';
 
 for(const timingAnalytic of [true,'resolution-aware','repeated']){
  test('analytic timing preserves fixed scope and accounting: '+timingAnalytic,()=>{
-  const p=scenarioConfig({size:70,people:10,environment:defaultEnvironment()},presetScenario('CA','Agile','Continuously aligned'));
+  const p=scenarioConfig({size:70,people:10,environment:defaultEnvironment()},presetScenario('CA','Economic Agile','Continuously aligned'));
   const r=simulate(p,115000,{timingAnalytic,budget:3500,trace:true});
   assert.equal(r.actual_scope,70);
   assert.ok(r.events.every(e=>e.actual_scope===70));
@@ -23,7 +23,7 @@ for(const timingAnalytic of [true,'resolution-aware','repeated']){
 }
 
 test('repeated timing honors both release rules, without changing scope or confidence targets',()=>{
- const p=scenarioConfig({size:400,people:10,environment:defaultEnvironment()},presetScenario('Waterfall','Waterfall','Senior'));
+ const p=scenarioConfig({size:400,people:10,environment:defaultEnvironment()},presetScenario('Waterfall','Economic Waterfall','Senior'));
  const strict=[],permissive=[];
  for(let i=0;i<96;i++){
   const seed=181000+i;
@@ -41,7 +41,7 @@ test('repeated timing honors both release rules, without changing scope or confi
 });
 
 test('v0.24 default economic timing matches the validated repeated policy',()=>{
- const p=scenarioConfig({size:70,people:10,environment:defaultEnvironment()},presetScenario('CA','Agile','Continuously aligned'));
+ const p=scenarioConfig({size:70,people:10,environment:defaultEnvironment()},presetScenario('CA','Economic Agile','Continuously aligned'));
  for(const release_rule of ['strict','permissive']){
   const q={...p,release_rule};
   assert.deepEqual(simulate(q,115000,{budget:3500}),simulate(q,115000,{budget:3500,timingAnalytic:'repeated'}));
