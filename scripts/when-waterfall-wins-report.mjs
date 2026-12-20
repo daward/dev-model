@@ -1,7 +1,7 @@
 import {pairedDifference} from './paired-statistics.mjs';
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
-import {defaultEnvironment,newScenario,scenarioConfig,priorityToSensitivity} from './report-configuration.mjs';
+import {defaultEnvironment,newScenario,presetScenario,scenarioConfig,priorityToSensitivity} from './report-configuration.mjs';
 const people=10,n=16,seed=96000,limit=20,costs=[.25,1,4,8,16],decays=[0,.005,.01,.025,.05],sizes=[50,100,200,400],complexities=[.1,.5,.9];
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const cache=new Map();
@@ -15,6 +15,39 @@ function pair(size,cost,decay,complexity){
 const grid=costs.map(c=>decays.map(d=>pair(200,c,d,.5)));
 const sizeGrid=sizes.map(s=>costs.map(c=>pair(s,c,0,.5)));
 const complexityGrid=complexities.map(q=>costs.map(c=>pair(200,c,.005,q)));
-const data={people,n,seed,limit,costs,decays,sizes,complexities,grid,sizeGrid,complexityGrid,simulations:cache.size*2*n};
+// Release-rule control: identical scenarios and matched seeds, changing only
+// eligibility of known uncertainties at release. Extend the exploratory eight
+// seeds to sixteen; report noncompletion rather than averaging survivors.
+const releaseSeed=98100,releaseLimit=50,releaseSizes=[400,1600,3200];
+const releaseComparison=releaseSizes.map(size=>{
+ const scenarios=['permissive','strict'].flatMap(release=>[
+  ['Economic Waterfall','Waterfall','Senior'],
+  ['Batched Waterfall','Waterfall (25% progress)','Senior'],
+  ['Economic Agile','Agile','Senior'],
+  ['Cyclical Agile','Agile (10-day cycle)','Senior'],
+  ['CA','Agile','Continuously aligned']
+ ].map(([name,process,capability])=>{
+  const s=presetScenario(name+' · '+release,process,capability);
+  s.process={...s.process,release_rule:release};return s;
+ }));
+ const job={environment:defaultEnvironment(),scenarios,size,people,runs:n,seed:releaseSeed,checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:releaseLimit};
+ const results=scenarios.map((s,j)=>{
+  const config=scenarioConfig(job,s),release=j<5?'permissive':'strict',runs=[];
+  if(config.release_rule!==release)throw Error('Wrong release rule');
+  for(let i=0;i<n;i++){
+   let r,complete=false,reason=null;
+   try{r=simulate(config,releaseSeed+i,{budget:releaseLimit*config.T0/config.kB,onPartial:x=>r=x});complete=true;}
+   catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
+   if(complete&&release==='strict'&&r.open_questions!==0)throw Error('Strict release left known uncertainties');
+   runs.push({seed:releaseSeed+i,complete,reason,effort:r?.effort??null,open:r?.open_questions??null,repair:r?.qa_build_effort??null,CI:r?.CI??null,CF:r?.CF??null});
+  }
+  const ok=runs.filter(r=>r.complete),avg=k=>ok.length===n?mean(ok.map(r=>r[k])):null;
+  return {name:s.name.split(' · ')[0],release,config,completed:ok.length,effort:avg('effort'),open:avg('open'),repair:avg('repair'),runs};
+ });
+ for(let i=0;i<5;i++)for(const k of Object.keys(results[i].config))if(k!=='release_rule'&&JSON.stringify(results[i].config[k])!==JSON.stringify(results[i+5].config[k]))throw Error('Release control changed '+k);
+ const paired=results.slice(0,5).map((r,i)=>({name:r.name,effort:pairedDifference(r.runs,results[i+5].runs,x=>x.effort)}));
+ return {size,results,paired,links:[scenarios.slice(0,5),scenarios.slice(5)].map(scenarios=>'../#'+encodeURIComponent(JSON.stringify({...job,scenarios})))};
+});
+const data={people,n,seed,limit,costs,decays,sizes,complexities,grid,sizeGrid,complexityGrid,releaseSeed,releaseLimit,releaseSizes,releaseComparison,simulations:cache.size*2*n+releaseComparison.length*10*n};
 mkdirSync('dist/reports',{recursive:true});writeFileSync('dist/reports/when-waterfall-wins.json',JSON.stringify(data));for(const f of ['when-waterfall-wins.html','waterfall-viewer.js'])copyFileSync('ui/reports/'+f,'dist/reports/'+f);
 console.log('When Waterfall wins: '+data.simulations+' simulations');console.log(JSON.stringify(grid.map(a=>a.map(p=>p.results.map(r=>[r.completed,r.effort,r.repair])))));
