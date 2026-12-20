@@ -3,7 +3,7 @@ import {presetScenario} from '../dist/ui/presets.js';
 import {defaultEnvironment,scenarioConfig} from '../dist/ui/configuration.js';
 import {pairedDifference} from './paired-statistics.mjs';
 import {writeFileSync} from 'node:fs';
-const analytic=process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
+const analytic=process.env.CA_TIMING==='repeated'?'repeated':process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
 const n=Number(process.argv[2]??24),seed=Number(process.argv[3]??115000),samples=Number(process.argv[4]??4),output=process.argv[5]??'/tmp/timing-lookahead.json';
 const cases=[
  {size:200,decay:.025,cap:'Continuously aligned',progress:[25,2,2],time:[7,1,1],economic:[1,1]},
@@ -26,5 +26,5 @@ for(const c of (process.argv[6]===undefined?cases:[cases[Number(process.argv[6])
  }
  const summary=rows.map(r=>({name:r.name,complete:r.rows.filter(x=>x.complete).length,effort:r.rows.reduce((a,x)=>a+x.effort,0)/n,adjusted:r.rows.reduce((a,x)=>a+x.adjusted,0)/n,panic:r.rows.reduce((a,x)=>a+x.panic,0)/n,decisions:r.rows.reduce((a,x)=>a+(x.decisions??0),0)/n,deferrals:r.rows.reduce((a,x)=>a+(x.deferrals??0),0)/n}));
  const pairs=rows.slice(0,3).map(r=>({name:r.name,difference:pairedDifference(rows[3].rows,r.rows,x=>x.adjusted)}));
- results.push({case:c,n,seed,samples,policy:analytic?'analytic':'lookahead',summary,pairs,rows});writeFileSync(output,JSON.stringify(results));console.log(JSON.stringify({case:c,summary,pairs:pairs.map(({name,difference:{differences,...difference}})=>({name,difference}))}));
+ results.push({case:c,n,seed,samples,policy:analytic||'lookahead',summary,pairs,rows});writeFileSync(output,JSON.stringify(results));console.log(JSON.stringify({case:c,summary,pairs:pairs.map(({name,difference:{differences,...difference}})=>({name,difference}))}));
 }

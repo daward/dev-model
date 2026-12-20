@@ -1,0 +1,61 @@
+# Repeated economic examination (research candidate)
+
+The prior direct rule valued a single examination now versus one later.
+This candidate compares immediate examination with advancing building, while
+accounting for the possibility of repeated subsequent examinations. It minimizes
+expected remaining expenditure (including strict-release examination, resolution
+and estimated corrective building). It is a deterministic numerical recursion,
+not a Monte Carlo forecast, new uncertainty source, or access to hidden scope.
+No changes to the simulated world, actual scope, confidence decay, or release
+mechanics. Neutral sensitivity is 1; other values bias discretionary examination
+cost, never mandatory release cost.
+
+Opt in with `simulate(p, seed, {timingAnalytic:'repeated'})`, currently for
+fixed-scope, strict-release, economic examination and the legacy resolution
+policy only. The deployed rule is unchanged.
+
+## Approximations
+
+Separate what and how confidence pairs, using observed scope rounded to a story
+for a reusable table, 64 progress steps and 33 hazard states per channel, and six
+candidate examination durations. The observed live decision is evaluated at
+the actual current progress, not restricted to the table grid. Expected
+acquisition, resolution, invalidation, build-time decay, risk transfer and
+incidental review are included. Cross-pair effects and recursive consequences
+of response expense are approximated/omitted. This is not a proof of a global
+optimum. The planning objective does not independently minimize release panic.
+
+## Acceptance results
+
+Run `npx tsc`, then:
+
+- `CA_TIMING=repeated node --test tests/economic-neutrality.test.mjs`: all four
+  regimes pass; 25 pairs on 48 training seeds, neutral versus screened
+  challenger on 96 separate matched seeds. No challenger has a statistically
+  demonstrated advantage. Challengers still have slightly lower measured means
+  in two regimes.
+- `CA_TIMING=repeated node --test tests/economic-timing.test.mjs`: four regimes
+  pass, 96 matched validation seeds each. Previously screened batch schedules
+  do not demonstrate a cost advantage; one comparison favors economic timing
+  significantly.
+- `CA_TIMING=repeated node --test tests/examination-economics.test.mjs`: both
+  cost regimes pass using 48 training and 48 holdout seeds, with measured
+  training minima at neutral priority in both.
+- Core/model/research and analytic invariants: 92 tests pass.
+
+200 actual building units, 10 people. Delivery plus estimated corrective
+building person-days (not full post-release cost):
+
+| Capability | Decay | Best screened progress | Best screened time | Previous economic | Repeated economic |
+|---|---:|---:|---:|---:|---:|
+| Senior | .025 | 392.53 | 390.99 | 391.53 | 384.89 |
+| CA | .025 | 299.43 | 299.16 | 300.80 | 299.79 |
+| Senior | .05 | 492.41 | 482.20 | 490.56 | 488.03 |
+| CA | .05 | 322.61 | 325.22 | 324.45 | 323.04 |
+
+Only Senior/.025 progress versus repeated has a 95% paired interval wholly
+above zero (7.63 PD, [2.00, 13.32]). All other batch comparisons are uncertain.
+The mean release panic increased versus the old economic rule in all four
+cases. It must not be claimed that the new timing rule eliminates release
+panic. Permissive release needs an appropriate terminal objective before
+making causal strict-versus-permissive comparisons with this candidate.

@@ -9,7 +9,7 @@ import {pairedDifference} from '../scripts/paired-statistics.mjs';
 // universal claim that every environment must have an interior optimum.
 // This deliberately extends the published sweep on both ends. Choose an
 // interior candidate on one seed block and validate on unseen matched seeds.
-const analytic=process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
+const analytic=process.env.CA_TIMING==='repeated'?'repeated':process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
 const priorities=[.001,.01,.025,.05,.1,.25,.5,1,2,5,10,20];
 const n=Number(process.env.CA_ECON_N??48),trainingSeed=95000,holdoutSeed=97500;
 const low=priorities[0],high=priorities.at(-1);

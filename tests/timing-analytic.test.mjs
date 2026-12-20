@@ -4,7 +4,7 @@ import {simulate,config} from '../dist/model.js';
 import {presetScenario} from '../dist/ui/presets.js';
 import {scenarioConfig,defaultEnvironment} from '../dist/ui/configuration.js';
 
-for(const timingAnalytic of [true,'resolution-aware']){
+for(const timingAnalytic of [true,'resolution-aware','repeated']){
  test('analytic timing preserves fixed scope and accounting: '+timingAnalytic,()=>{
   const p=scenarioConfig({size:70,people:10,environment:defaultEnvironment()},presetScenario('CA','Agile','Continuously aligned'));
   const r=simulate(p,115000,{timingAnalytic,budget:3500,trace:true});

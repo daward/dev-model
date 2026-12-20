@@ -5,7 +5,7 @@ import {scenarioConfig} from '../dist/ui/configuration.js';
 import {listeningJob} from '../scripts/listening-experiment.mjs';
 import {pairedDifference} from '../scripts/paired-statistics.mjs';
 
-const analytic=process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
+const analytic=process.env.CA_TIMING==='repeated'?'repeated':process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
 const nTrain=Number(process.env.CA_NEUTRAL_TRAIN??48);
 const nHold=Number(process.env.CA_NEUTRAL_HOLD??96);
 const priorities=[.25,.5,1,2,4];
@@ -52,7 +52,7 @@ for(const [idx,regime] of regimes.entries()){
   assert.equal(a.completed,nHold,'Neutral scenario did not complete holdout block');
   if(b.completed!==nHold){t.diagnostic('Challenger incomplete on holdout: no comparable cost advantage established');return;}
   const diff=pairedDifference(b.rows,a.rows,r=>r.adjusted);
-  t.diagnostic(JSON.stringify({policy:analytic?'analytic':'current',regime,train:train.map(r=>[label(r.e,r.f),r.mean]),neutral:a.mean,challenger:label(b.e,b.f),challengerMean:b.mean,advantage:diff.mean,interval:[diff.lo,diff.hi],trainNeutral:neutral.mean,trainChallenger:challenger.mean}));
+  t.diagnostic(JSON.stringify({policy:analytic||'current',regime,train:train.map(r=>[label(r.e,r.f),r.mean]),neutral:a.mean,challenger:label(b.e,b.f),challengerMean:b.mean,advantage:diff.mean,interval:[diff.lo,diff.hi],trainNeutral:neutral.mean,trainChallenger:challenger.mean}));
   assert.ok(!(challenger.mean<neutral.mean&&diff.hi<0),
    'Non-neutral sensitivity '+label(b.e,b.f)+' reproducibly beats neutral: '+(-diff.mean).toFixed(2)+' person-days saved (paired interval '+[-diff.hi,-diff.lo].map(x=>x.toFixed(2)).join(' to ')+')');
  });

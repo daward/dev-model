@@ -5,7 +5,7 @@ import {presetScenario} from '../dist/ui/presets.js';
 import {scenarioConfig,defaultEnvironment} from '../dist/ui/configuration.js';
 import {pairedDifference} from '../scripts/paired-statistics.mjs';
 
-const analytic=process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
+const analytic=process.env.CA_TIMING==='repeated'?'repeated':process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
 const n=Number(process.env.CA_TIMING_RUNS??96);
 const cases=[
  {cap:'Senior',decay:.025,progress:[33,4,4],time:[2,1,1]},
@@ -36,7 +36,7 @@ for(const [idx,c] of cases.entries()){
    const rows=run(trigger,...c[trigger]),diff=pairedDifference(rows,economic,r=>r.adjusted);
    return {trigger,mean:diff.mean,lo:diff.lo,hi:diff.hi};
   });
-  t.diagnostic(JSON.stringify({policy:analytic?'analytic':'current',case:c,results}));
+  t.diagnostic(JSON.stringify({policy:analytic||'current',case:c,results}));
   // Negative difference means batching was cheaper.
   assert.ok(results.every(r=>r.hi>=0),'A screened batching schedule demonstrably outperforms neutral economic timing: '+JSON.stringify(results));
  });
