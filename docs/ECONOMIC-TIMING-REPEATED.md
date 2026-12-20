@@ -107,3 +107,10 @@ Examination and Where Waterfall Wins. Release Panic failed the old absolute
 one-day bound; its revised claims are comparative, and distinguish the
 expenditure objective from minimizing the final panic period. No
 production defaults are changed by this experiment.
+
+To regenerate and test all reports with the candidate as economic default,
+run `node scripts/repeated-report-regression.mjs`. This compiles and runs a
+temporary copy, so it cannot alter the normal build or deployable artifacts.
+`--compile-only` runs the candidate invariants without full report generation.
+The candidate-default core and research suite passed all 86 tests, and the
+seven timing-invariant tests also passed.
