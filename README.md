@@ -67,3 +67,29 @@ release panic audit also compares scheduled examination policies. Previous
 report editions remain reproducible from their source commits. Older
 unversioned shared configurations adopt the new defaults unless they specify
 legacy switches. Re-run calibration before comparing v0.20 and v0.21 results.
+
+
+### Examination economics regression
+
+Run `npm run test:economics` to exercise the current model defaults on the
+Economics of Listening workload. On a 200-unit project, medium complexity,
+normal confidence decay and fixed examination costs of 1 and 4 person-days,
+the test varies combined existing/future examination priority from 0.001×
+to 20×. It selects an interior candidate using 48 matched seeds and tests
+both extremes against that candidate using 48 independent matched seeds.
+Both extremes must have a positive lower bound on paired delivery-effort
+difference (95% bootstrap interval); high priority must also incur greater
+examination effort. It reports estimated audit repair separately because that
+is not a full lifecycle-cost measure. It rejects incomplete seed blocks.
+This is a benchmark of economically nontrivial workloads, not an assumption
+that every possible project or environment should exhibit an interior optimum.
+
+The dedicated **Examination economics** CI check runs automatically on
+both maintained branches and pull requests. As of v0.21, the low-priority
+test is expected to fail: suppressing almost all discretionary examination
+is at least as cheap up to delivery as the best tested interior candidate.
+This is a genuine outstanding model defect, not an expected-failure
+annotation. The economics check is separate from the ordinary engine and
+deployment smoke tests so it can remain visibly red without blocking
+unrelated UI/report deployments. Do not promote new model mathematics
+without reviewing this check.
