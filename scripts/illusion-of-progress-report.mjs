@@ -3,7 +3,7 @@ import {simulate} from '../dist/model.js';
 import {defaultEnvironment,scenarioConfig} from './report-configuration.mjs';
 import {presetScenario} from './report-configuration.mjs';
 const size=400,people=10,n=80,seed=91000,limit=50,levels=[25,50,75,90,100];
-const scenarios=[presetScenario('Waterfall','Waterfall (25% progress)','Senior'),presetScenario('Agile','Agile (10-day cycle)','Senior'),presetScenario('CA','Agile','Continuously aligned')];
+const scenarios=[presetScenario('Waterfall','Waterfall (25% progress)','Senior'),presetScenario('Agile','Agile (10-day cycle)','Senior'),presetScenario('CA','Economic Agile','Continuously aligned')];
 const job={environment:defaultEnvironment(),scenarios,size,people,runs:n,seed,checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:limit};
 const runs=[];
 for(const s of scenarios){const p=scenarioConfig(job,s);for(let i=0;i<n;i++){

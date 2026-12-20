@@ -22,11 +22,11 @@ const complexityGrid=complexities.map(q=>costs.map(c=>pair(200,c,.005,q)));
 const releaseSeed=98100,releaseLimit=50,releaseSizes=[400,1600,3200];
 const releaseComparison=releaseSizes.map(size=>{
  const scenarios=['permissive','strict'].flatMap(release=>[
-  ['Economic Waterfall','Waterfall','Senior'],
+  ['Economic Waterfall','Economic Waterfall','Senior'],
   ['Batched Waterfall','Waterfall (25% progress)','Senior'],
-  ['Economic Agile','Agile','Senior'],
+  ['Economic Agile','Economic Agile','Senior'],
   ['Cyclical Agile','Agile (10-day cycle)','Senior'],
-  ['CA','Agile','Continuously aligned']
+  ['CA','Economic Agile','Continuously aligned']
  ].map(([name,process,capability])=>{
   const s=presetScenario(name+' · '+release,process,capability);
   s.process={...s.process,release_rule:release};return s;

@@ -31,7 +31,7 @@ function selectField(target:object,key:string,label:string,options:string[]){con
 function examinationPolicyFields(strategy:Scenario['strategy']):HTMLElement[]{
  const triggerLabel=el('label','','Examination policy'),trigger=document.createElement('select');
  trigger.setAttribute('aria-label','Examination policy');
- for(const [value,label] of [['economic','Economic'],['progress','Progress-based'],['time','Time-based']]){
+ for(const [value,label] of [['economic','Economic'],['progress','Progress-based (required)'],['time','Time-based (required)']]){
   const option=document.createElement('option');option.value=value;option.textContent=label;trigger.append(option);
  }
  trigger.value=strategy.examination_trigger??'economic';triggerLabel.append(trigger);
@@ -64,7 +64,11 @@ function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement
      const p=v as PresetValues['Process'];
      controls=strategyFields.map(([key,title,min,max])=>{const data=p.strategy as unknown as Record<string,number>,proxy={value:sensitivityToPriority(data[key])},control=numberField(proxy,['value',title,min,max]);control.querySelector('input')!.oninput=()=>data[key]=priorityToSensitivity(control.querySelector('input')!.valueAsNumber);return control});
      const review=el('label','scope-toggle','Require code review'),check=document.createElement('input');check.type='checkbox';check.checked=!!p.review.reviewRequired;check.onchange=()=>p.review.reviewRequired=check.checked;review.prepend(check);
-     controls.push(...examinationPolicyFields(p.strategy),...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
+     const policyFields=examinationPolicyFields(p.strategy);
+     const examinationPriorities=controls.slice(0,2);
+     const refreshPriorities=()=>{const economic=(p.strategy.examination_trigger??'economic')==='economic';for(const label of examinationPriorities){label.hidden=!economic;label.querySelector('input')!.disabled=!economic;}};
+     policyFields[0].querySelector('select')!.addEventListener('change',refreshPriorities);refreshPriorities();
+     controls.push(...policyFields,...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
     }else{
      const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' cost',0,100]),numberField(c.team.channels[k],['rate',n+' effectiveness',.01,1000])])];
     }
@@ -96,7 +100,7 @@ function renderScenarios(){
    const custom=document.createElement('option');custom.value='\\u0000custom';custom.textContent='Custom…';select.append(custom);
    select.value=current;label.append(select);group.append(label);
    select.onchange=()=>{if(select.value===custom.value){select.value=selectedPreset(category,s,library());openPresetDrawer(category,s,select);}else{apply(category,s,library()[category][select.value]);rememberPreset(s,category,select.value);if(category==='Process')renderScenarios();}};
-   if(category==='Process'){const mode=s.strategy.examination_trigger??'economic';const interval=s.strategy.examination_interval;group.append(el('small','hint',mode==='economic'?'Examination: economic':mode==='progress'?'Examination: every '+interval+'% progress':'Examination: every '+interval+' days'));}
+   if(category==='Process'){const mode=s.strategy.examination_trigger??'economic';const interval=s.strategy.examination_interval;group.append(el('small','hint',mode==='economic'?'Examination: economic':mode==='progress'?'Required examination: every '+interval+'% progress':'Required examination: every '+interval+' days'));}
    card.append(group);
   }
   host.append(card);

@@ -4,7 +4,7 @@ import {defaultEnvironment,scenarioConfig} from './report-configuration.mjs';
 import {presetScenario} from './report-configuration.mjs';
 import {activityTrace,bucketActivity,activeActivityRuns,activities} from '../dist/ui/activity.js';
 const sizes=[100,200,400,800],people=10,seed=83000,limit=50;
-const scenarios=[presetScenario('Waterfall','Waterfall (25% progress)','Senior'),presetScenario('Agile','Agile (10-day cycle)','Senior'),presetScenario('CA','Agile','Continuously aligned')];
+const scenarios=[presetScenario('Waterfall','Waterfall (25% progress)','Senior'),presetScenario('Agile','Agile (10-day cycle)','Senior'),presetScenario('CA','Economic Agile','Continuously aligned')];
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const job=(size,ss=scenarios,n=16,cutoff=limit)=>({environment:defaultEnvironment(),scenarios:ss,size,people,runs:n,seed,checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:cutoff});
 const link=j=>'../playground.html#'+encodeURIComponent(JSON.stringify(j));
@@ -29,12 +29,12 @@ const profile=scale[2],maxDay=Math.ceil(Math.max(...profile.flatMap(r=>r.traces.
 for(const r of profile){r.activity=bucketActivity(r.traces,maxDay,bins);r.active=activeActivityRuns(r.traces,maxDay,bins);}
 const qualities=[{key:'confidence_decay',label:'Daily confidence decay rate',values:[.005,.025,.05,.1]},{key:'code_complexity',label:'Code complexity',values:[.2,.5,.8]},{key:'requirements_complexity',label:'Requirements complexity',values:[.2,.5,.8]},{key:'scope_change_magnitude',label:'Scope change magnitude (multiplier)',values:[0,1,2]}].map(q=>({...q,results:q.values.map(v=>experiment(200,scenarios.map(s=>({...structuredClone(s),environment:{...s.environment,[q.key]:v}})),12))}));
 const reductions=[1,2,4,8,16],decays=[.005,.025,.05,.1];
-const cheaper=decays.map(decay=>reductions.map(factor=>{const s=presetScenario('Agile','Agile','Senior');s.environment.confidence_decay=decay;s.capabilities.fR/=factor;s.capabilities.kR*=factor;s.capabilities.channels=s.capabilities.channels.map(c=>({...c,cost:c.cost/factor}));return experiment(200,[s],8,10)[0];}));
-const base=presetScenario('Agile','Agile','Senior'),aligned=presetScenario('CA','Agile','Continuously aligned');
+const cheaper=decays.map(decay=>reductions.map(factor=>{const s=presetScenario('Agile','Economic Agile','Senior');s.environment.confidence_decay=decay;s.capabilities.fR/=factor;s.capabilities.kR*=factor;s.capabilities.channels=s.capabilities.channels.map(c=>({...c,cost:c.cost/factor}));return experiment(200,[s],8,10)[0];}));
+const base=presetScenario('Agile','Economic Agile','Senior'),aligned=presetScenario('CA','Economic Agile','Continuously aligned');
 const variant=(name,edit)=>{const s=structuredClone(base);s.name=name;edit(s);return s;};
 const mechanismScenarios=[base,variant('Cheaper examination',s=>s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:aligned.capabilities.channels[i].cost}))),variant('More effective examination',s=>s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,rate:aligned.capabilities.channels[i].rate}))),variant('Cheaper resolution',s=>s.capabilities.fR=aligned.capabilities.fR),variant('More effective resolution',s=>s.capabilities.kR=aligned.capabilities.kR),aligned,variant('CA, permissive release',s=>{s.capabilities=structuredClone(aligned.capabilities);s.process={...s.process,release_rule:'permissive'};})];
 const mechanism=experiment(400,mechanismScenarios,24,50);
-const data={mechanism,permissive,version:'0.24.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
+const data={mechanism,permissive,version:'0.25.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
 mkdirSync('dist/reports',{recursive:true});
 for(const r of scale.flat())delete r.traces;
 writeFileSync('dist/reports/release-panic.json',JSON.stringify(data));

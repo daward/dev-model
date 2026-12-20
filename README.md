@@ -19,7 +19,7 @@ The shared environment contains release confidence, initial conditions, uncertai
 
 ## Model
 
-- [Current v0.24 economic timing amendment](docs/ECONOMIC-TIMING-REPEATED.md), [v0.23 fixed-scope amendment](docs/FIXED-SCOPE.md) and [v0.22 mathematical core](docs/MODEL-v22.md)
+- [v0.24 economic timing amendment](docs/ECONOMIC-TIMING-REPEATED.md), [v0.23 fixed-scope amendment](docs/FIXED-SCOPE.md) and [v0.22 mathematical core](docs/MODEL-v22.md)
 
 - [v0.17 requirements and code complexity](docs/MODEL-v17.md)
 - [v0.16 confidence acquisition scaling](docs/MODEL-v16.md)
@@ -35,6 +35,10 @@ TypeScript is the sole canonical implementation. The UI does not change the engi
 ## Hosting
 
 Build output in `dist/` is static. The AWS deployment uses GitHub OIDC and the dedicated `dev-model-dward` bucket in us-east-1. Direct S3 website hosting is HTTP only.
+
+### Scheduled examination (v0.25)
+
+The Waterfall process preset requires one deliberate examination at the start and each 25% progress milestone; Agile requires one at the start and every ten elapsed days. The economic rule cannot skip those checkpoints. Examination priority/sensitivity does not affect the scheduled examination; its channel and amount are selected using the neutral expected-value score. The separately named Economic Waterfall and Economic Agile retain on-demand examination. The default CA comparison uses Economic Agile with Continuously aligned capabilities. Existing shared configurations retain their explicit trigger; all progress/time triggers now use mandatory examination. Code review, known-question resolution, and release checks are distinct from the scheduled examination. Reports are regenerated on the revised engine.
 
 ### Confidence decay (v0.20)
 One environmental parameter, `confidence_decay`, specifies the combined loss of confidence per elapsed day for a ten-person reference team. The effective rate is confidence_decay × people / 10. Both aggregate existing and future confidence decay as exp(-effective rate × days) absent acquisition; each what/how dimension uses half that rate. The default .025 preserves ten-person behavior. Team size scales decay linearly; no new configurable parameter is introduced. Older playground links discard retired decay settings and use the new default unless a unified rate is present; older research requests must be updated. Previous calibrations may need revisiting.

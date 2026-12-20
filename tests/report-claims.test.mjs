@@ -84,6 +84,7 @@ test('Economics of batching: isolate schedule, cost, effectiveness and economica
    assert.ok(g.train.every(r=>r.seed===d.trainingSeed)&&g.validation.every(r=>r.seed===d.validationSeed));
    assert.equal(g.selectedInterval,best(g.train,'adjusted').interval,'select on training only');
    assert.deepEqual(g.selected,g.validation.find(r=>r.interval===g.selectedInterval));
+   for(const r of [...g.train,...g.validation]){for(const run of r.runs){assert.equal(run.emptyPeriods,0,'all checkpoints execute examinations');assert.ok(run.examinations>=run.periods);assert.ok(Math.abs(run.gaps.reduce((a,b)=>a+b,0)-run.build)<1e-6);}}
    configs.push(...g.validation.map(r=>r.config));
   }
   configs.push(s.economic.config);
@@ -98,10 +99,15 @@ test('Economics of batching: isolate schedule, cost, effectiveness and economica
  for(const family of Object.keys(d.families)){
   const selected=s=>s.byFamily[family].selected;
   const baseline=a.byFamily[family].validation;
-  assert.ok(spread(baseline,'adjusted')<.02*selected(a).adjusted,'baseline cadence has little effect');
+  assert.ok(baseline.at(-1).adjusted>1.5*baseline[0].adjusted,'excessively frequent mandatory examinations consume effort');
+  assert.ok(baseline.at(-1).examinations>5*baseline[0].examinations,'the schedule must actually change examination behavior');
+  assert.ok(baseline.at(-1).examinationEffort>baseline[0].examinationEffort,'additional examination expenditure explains cost');
+  assert.ok(best(c.byFamily[family].validation,'adjusted').interval<best(baseline,'adjusted').interval,'cheaper examination favors a smaller observed batch');
   assert.ok(selected(a).adjusted>selected(b).adjusted&&selected(b).adjusted>selected(c).adjusted,'cheaper acquisition reduces measured cost');
-  assert.ok(selected(c).adjusted>selected(e).adjusted&&selected(e).adjusted>selected(f).adjusted,'more effective and further cheaper acquisition reduce measured cost');
-  positive(a.economic.runs,selected(a).runs,metric,'expensive on-demand policy costs more');
+  assert.ok(best(c.byFamily[family].validation,'adjusted').adjusted>best(e.byFamily[family].validation,'adjusted').adjusted&&best(e.byFamily[family].validation,'adjusted').adjusted>best(f.byFamily[family].validation,'adjusted').adjusted,'more effective and further cheaper acquisition reduce lowest observed mean');
+  const optimum=best(baseline,'adjusted');assert.ok(optimum!==baseline[0]&&optimum!==baseline.at(-1),'expensive scheduled examination has an interior minimum');
+  const atHighCost=pairedDifference(selected(a).runs,a.economic.runs,metric);
+  assert.ok(atHighCost.lo<=0&&atHighCost.hi>=0,'high-cost comparison has no clear advantage');
   for(const s of [b,c,e,f])positive(selected(s).runs,s.economic.runs,metric,'lower-cost on-demand wins against separately selected '+family);
  }
  assert.ok(d.stages.every((s,i)=>i===0||s.economic.meanGap<d.stages[i-1].economic.meanGap),'emergent batch sizes decrease');

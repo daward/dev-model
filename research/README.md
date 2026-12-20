@@ -39,7 +39,7 @@ To remove the service: sam delete --stack-name ca-research-mcp --region us-east-
 
 ChatGPT custom MCP availability depends on account/workspace eligibility. Use a supported remote MCP client; for ChatGPT if the connection option is available, enter the secret endpoint and choose No authentication (the URL itself is the pilot credential). This is not a public plugin. Never share the URL.
 
-### Experimental examination policy (MCP only)
+### Examination scheduling policy
 
 Scenario fields `examination_trigger` (`economic`, `progress`, `time`) and
 `examination_interval` (percent or elapsed days) can be used in research
@@ -52,19 +52,16 @@ consumed once even if rework reverses progress. Progress intervals must be
 allows the initial period and the normal release audit, with no intermediate
 discretionary periods.
 
-Periods permit existing economic examination choices until no further action
-is selected; fixed cost, effectiveness and economic sensitivities still apply.
+Each scheduled period requires one deliberate examination when there is relevant work to examine, regardless of expected savings. Fixed cost and effectiveness still apply; examination priorities do not control scheduled timing. The legacy `strategy` field sets priority defaults, not a cadence; specify `examination_trigger` and `examination_interval` to choose a schedule.
 Known-question resolution and mandatory code review remain available outside
 periods. Release confidence checks remain mandatory. Scheduled triggers occur
 at action boundaries (waiting can end at a time trigger); milestones passed
 during an open period are coalesced rather than starting redundant periods.
 The trigger/state are carried into forecast continuations. Explicit scheduled
-snapshots require `examination_policy_state: {next, active}`, where `next` is
-the index of the next unconsumed milestone (zero-based). Trajectory inspection
+snapshots require `examination_policy_state: {next, active, reviewed}`, where `next` is
+the index of the next unconsumed milestone (zero-based), and `reviewed` records whether the current scheduled examination has already been performed. Trajectory inspection
 returns up to 200 exact start/end markers, and experiments expose
-`examination_periods`. Numeric interval sweeps are supported. Scheduled
-configurations deliberately have no playground link while the deployed
-playground lacks the policy.
+`examination_periods`. Numeric interval sweeps are supported. Scheduled configurations can be reproduced in the playground.
 
 ### Experimental actual-scope accounting (MCP only)
 
@@ -154,5 +151,5 @@ default timing rule compares expected remaining expenditure, accounting for
 repeated opportunities to examine. It uses the observed scope and confidence,
 not hidden scope or sampled future discoveries. Sensitivity remains a
 discretionary cost bias; neutral is 1. Both release rules are supported.
-Scheduled examination and historical worlds retain their prior behavior.
+Since v0.25 scheduled triggers require one deliberate examination per checkpoint and never use economic timing. Historical economic worlds retain their prior behavior.
 The objective minimizes expenditure, not specifically release panic.

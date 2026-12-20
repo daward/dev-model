@@ -27,6 +27,12 @@
      const chart=slide.querySelector('svg[aria-label="Team activity over elapsed time: Waterfall, Agile and Continuous Alignment"]');
      if(!chart||!['Waterfall','Agile','Continuous Alignment (CA)'].every(name=>[...chart.querySelectorAll('text')].some(label=>label.textContent===name)))throw Error('Missing activity profile label');
     }
+    if(file==='economics-of-batching'&&(i===1||i===2)){
+     const chart=slide.querySelector('.batching-chart svg');
+     if(!chart?.getAttribute('aria-label')?.includes('Total work (person-days)')||!chart.getAttribute('aria-label').includes(i===1?'percentage of understood work built':'Days between scheduled examinations'))throw Error('Missing explicit batching axes');
+     const ys=[...chart.querySelectorAll('circle')].map(c=>Number(c.getAttribute('cy')));
+     if(ys.length!==7||!(ys[2]>ys[0]&&ys[2]>ys.at(-1)))throw Error('Scheduled batching curve should have an interior minimum');
+    }
     const trigger=slide.querySelector('.report-term');
     if(!trigger)throw Error('Missing vocabulary help '+file+' '+(i+1));
     const checkTerm=async (term,keyboard=false)=>{

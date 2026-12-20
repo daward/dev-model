@@ -1,65 +1,67 @@
-# The economics of batching (v0.24)
+# The economics of batching (v0.25)
 
-This revised report follows the experimental progression: establish the
-economic limits of scheduled progress gates and time cycles; make examination
-cheaper; make examination more effective; then remove the schedule. It asks
-whether the on-demand policy beats the best screened scheduled controls
-at identical capabilities, not merely whether batches get smaller. The
-earlier batch-size, project-size, and volatility study is preserved in
-the prior report revision (commit 8e6a617df88a3c9c0a6f3547b4ef2f044ddf7b0c).
+The earlier report incorrectly varied *opportunities* to examine: expensive
+examinations were skipped at most checkpoints, making the initial curves
+almost flat. Version 0.25 fixes the actual scheduled policies, not only
+the report: progress and time triggers require one deliberate examination
+at every checkpoint. The neutral expected-value score chooses the channel
+and investigation effort; it cannot veto the examination. Existing/future
+examination priorities are ignored on scheduled policies. The unchanged
+release checks and code reviews are separate. On-demand examination uses
+the v0.24 economic timing policy.
 
-## Reproduction and controls
+## Reproduce
 
-Run `npm run build` (or `npx tsc && node scripts/economics-of-batching-report.mjs`
-for only this experiment). The generated JSON records every configuration,
-training and validation outcome, gross building gap, and expenditure.
+Run `npm run build`, or `npx tsc && node scripts/economics-of-batching-report.mjs`.
+The generated JSON contains all parameters and individual runs.
 
-- 200 true building units, 10 people, fixed scope, strict release,
-  normal environment (.025 confidence decay), medium complexity, neutral
-  existing/future sensitivity; same Agile story size, Senior building,
-  code review and resolution capabilities throughout. These comparisons isolate
-  examination policy; they are not comparisons of complete named process presets.
-- Progress gates: 100%, 50%, 25%, 10%, 5%, 2.5%, 1%.
-  Time cycles: 40, 20, 10, 5, 2, 1, .5, .25, .1 days.
-- Five capability stages: (fixed overhead in PD, rate) (4,50), (1,50),
-  (.25,50), (.25,100), (.015625,100). Same cost/rate in all examination channels.
-- Select each family's lowest complete mean on 24 training seeds (222000–222023);
-  plot every candidate on a separate 64-seed block (223000–223063).
-  Compare the selected candidates to economic timing on those same validation
-  seeds. Selection does not use the validation block. This is a finite screen,
-  not a global optimizer; selected intervals need not have the lowest validation
-  mean by chance. Scheduled policies retain their internal decision rule;
-  economic timing uses the v0.24 on-demand rule, so comparison is of policies,
-  not pure timing alone. Gates are examination opportunities, not compulsory reviews.
-- 7,360 attempted runs; all completed. All costs are person-days; hour/minute
-  labels assume an eight-hour workday and represent effort, not elapsed time.
+- Fixed true scope of 200 building units, 10 people, normal environment,
+  medium complexity, strict release. Identical Agile work-item size, Senior
+  building, code-review and resolution capabilities. Waterfall and Agile in
+  this report refer to the examination trigger only, not complete process
+  presets.
+- Progress checkpoints: 100%, 50%, 25%, 10%, 5%, 2.5%, 1%.
+  Time checkpoints: 40, 20, 10, 5, 2, 1, .5 days. Time and progress gates
+  include the start; final release is independently examined. Missed
+  checkpoints during a review are consumed, not backlogged.
+- Fixed overhead in person-days / effectiveness: (4,50), (1,50), (.25,50),
+  (.25,100), (.015625,100). Only cost or effectiveness changes in a step.
+  An eight-hour person-day is used for overhead conversions.
+- Select each schedule on 24 trial runs (226000–226023); evaluate each
+  candidate and the on-demand policy on 64 fresh matched runs (227000–227063).
+  Matched means the same random starting sequences, not identical outcomes.
+  Selected candidates are not claimed to be global optima.
+- 6,480 simulations, all completed. Each mandatory examination period is
+  checked to contain exactly one deliberate examination. The gross building
+  gaps sum to total gross building including rebuilding.
 
 ## Results
 
-Mean delivery expenditure plus estimated remaining corrective building
-(person-days; not full lifecycle cost):
+Mean delivery expenditure + estimated remaining corrective building
+(person-days, not full lifecycle expenditure):
 
-| Overhead / rate | Selected progress | Selected time | Economic |
+| Overhead / rate | Selected progress | Selected time | On demand |
 |---|---:|---:|---:|
-| 4 / 50 | 386.4 (1%) | 386.3 (.25 d) | 395.6 |
-| 1 / 50 | 366.3 (2.5%) | 367.3 (.25 d) | 355.6 |
-| .25 / 50 | 355.8 (50%) | 355.8 (20 d) | 341.2 |
-| .25 / 100 | 351.8 (1%) | 351.2 (.5 d) | 336.0 |
-| .015625 / 100 | 344.5 (2.5%) | 343.3 (2 d) | 329.2 |
+| 4 / 50 | 394.7 (25%) | 397.6 (10 days) | 393.2 |
+| 1 / 50 | 367.3 (10%) | 364.5 (5 days) | 353.3 |
+| .25 / 50 | 357.5 (5%) | 360.5 (1 day) | 340.0 |
+| .25 / 100 | 358.9 (2.5%) | 355.3 (1 day) | 334.1 |
+| .015625 / 100 | 347.5 (1%) | 346.8 (.5 day) | 327.9 |
 
-At expensive examination, the full held-out progress/time curves vary by
-less than 2 PD; on demand is worse than both selected controls. Lower
-overhead shifts both curves downward, increased effectiveness improves the
-selected schedules, and on demand beats both selected controls at each of
-the four subsequent settings (paired 95% bootstrap intervals exclude zero).
-This outcome is conditional on the tested workload and capabilities. The
-small training block limits optimization precision; all validation curves
-are displayed so the reader can assess the complete tested range. These
-intervals represent Monte Carlo uncertainty, not calibration to real teams.
+At high examination cost the curve has an interior minimum: progress batches
+at 100%, 25%, 1% cost 440.3, 394.7, 804.6 PD; time cycles of 40, 10, .5
+days cost 440.2, 397.6, 1075.6 PD. Cheaper examination lowers costs and
+shifts the attractive interval smaller. Doubling effectiveness at equal
+overhead lowers the lowest observed scheduled costs, though the independently
+selected progress candidate has a slightly higher validation mean due to
+sampling/selection variability.
 
-The mean gross building gap under on-demand examination drops from 70.6 to
-25.9, 11.3, 10.1 and 3.0 units. Batch size is the per-project mean positive
-gross building gap between deliberate examinations, including the final
-building segment. Adjacent examination actions without building are counted
-as one interruption. Incidental learning and code review are excluded.
-Every simulated gross gap sum is checked against total gross building units.
+The high-cost on-demand comparison is inconclusive. At all four lower-cost
+settings, paired 95% bootstrap ranges favor on demand over both selected
+schedules, conditional on this workload and the tested set of intervals.
+These ranges describe Monte Carlo variation, not empirically estimated
+real-world uncertainty. The on-demand building gap shrinks from 70.7 to
+3.0 gross building units. The experiment shows a mechanism, not a universal
+advantage or an empirical calibration.
+
+Previous report revisions remain in repository history.

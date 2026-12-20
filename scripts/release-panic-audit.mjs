@@ -4,9 +4,9 @@ import {defaultEnvironment,scenarioConfig} from './report-configuration.mjs';
 import {presetScenario} from './report-configuration.mjs';
 import {activityTrace,activities} from '../dist/ui/activity.js';
 const size=400,people=10,seed=94000,n=96,limit=50;
-const aligned=presetScenario('CA','Agile','Continuously aligned');
-const agile=presetScenario('Economic Agile','Agile','Senior');
-const waterfall=presetScenario('Economic Waterfall','Waterfall','Senior');
+const aligned=presetScenario('CA','Economic Agile','Continuously aligned');
+const agile=presetScenario('Economic Agile','Economic Agile','Senior');
+const waterfall=presetScenario('Economic Waterfall','Economic Waterfall','Senior');
 function expensive(name,indices){const s=structuredClone(aligned);s.name=name;for(const i of indices)s.capabilities.channels[i].cost=4;return s;}
 const wait=structuredClone(aligned);wait.name='CA, five-day review wait';wait.capabilities.tDB=5;
 const progress=presetScenario('Waterfall','Waterfall (25% progress)','Senior');
