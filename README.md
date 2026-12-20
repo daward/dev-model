@@ -44,3 +44,23 @@ The playground offers four independent preset categories per scenario: Environme
 In v0.19 the only environment preset controls are confidence decay and scope change magnitude. The latter scales the signed sizes of discoveries using fixed baseline stochastic distributions; 1 preserves the previous default simulation, 0 disables scope changes (not invalidation), and 2 doubles their magnitude. Stable/Normal/Chaotic use .5/1/2 respectively. Legacy distribution overrides are discarded rather than silently approximated; old custom environment presets default to magnitude 1. Research requests using retired distribution keys are rejected.
 
 Advanced experiment controls include maximum expenditure (1–50 times the initial build effort, default 10). This is a simulation cutoff, not the project deadline. Forecast branches inherit the same cutoff; noncompletion at the cutoff is not proof of mathematical impossibility.
+
+### Model v0.21
+
+The default engine now uses actual remaining scope for future examination and
+resolution sizing, action-dependent existing-what confidence decay during
+building/resolution, and proportional transfer of undiscovered-problem risk
+from future to existing what/how during building. No questions are pre-seeded.
+The new Process examination policy is economic, progress-based (percent of
+understood scope), or time-based (elapsed model workdays). Scheduled periods
+begin at zero and subsequent milestones, end when economic sensitivities no
+longer justify examination, and do not alter required code reviews, resolution
+or release checks. Built-in process variants include 25% progress and a ten-day
+cycle; custom intervals can be saved in the Process drawer.
+
+Existing research options can explicitly request v0.20 compatibility
+(`world_model: "legacy"`, `action_dependent_decay: false`,
+`risk_transfer_on_build: false`). Published v0.20 reports explicitly use
+that configuration, including their playground reproduction links. Older
+unversioned shared configurations adopt the new defaults unless they specify
+legacy switches. Re-run calibration before comparing v0.20 and v0.21 results.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {config,simulate,resolutionWork,reviewCost,REVIEW_EFFORT_MAX_MULTIPLIER} from '../dist/model.js';
 import {defaultEnvironment,defaultScenarios,scenarioConfig,migrateScenario,migrateEnvironment,newScenario,applyStrategyPreset} from '../dist/ui/configuration.js';
 const near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
-const simple={requirements_complexity:1,code_complexity:1,T0:10,R:5,CG:.7,CI0:.81,CF0:.81,density:0,confidence_decay:0,betaB:0,story_size:5,reviewRequired:true,fDB:.5/16,kDB:5,thetaI:100,thetaF:100};
+const simple={world_model:"legacy",action_dependent_decay:false,risk_transfer_on_build:false,requirements_complexity:1,code_complexity:1,T0:10,R:5,CG:.7,CI0:.81,CF0:.81,density:0,confidence_decay:0,betaB:0,story_size:5,reviewRequired:true,fDB:.5/16,kDB:5,thetaI:100,thetaF:100};
 test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.effort,a.build+a.detect_I+a.detect_F+a.resolution+a.review_effort);near(a.pending_investment,0);near(a.CI,a.CIwhat*a.CIhow);near(a.CF,a.CFwhat*a.CFhow);assert.ok(a.CI>=p.CG-1e-8&&a.CF>=p.CG-1e-8);});
 test('pending investment and actual waiting time',()=>{const a=simulate(config({...simple,tDB:0}),1,{trace:true}),b=simulate(config({...simple,tDB:3}),1,{trace:true,checkpoints:[5],branches:2});near(a.effort,11);near(b.effort,11);near(a.days,2.2);near(b.days,5.1);near(b.idle_days,2.9);near(b.peak_pending,10);near(b.pending_investment,0);near(b.events[0].I,0);near(b.events[0].P,1);near(b.events[0].CI,.81);near(b.events[0].CIwhat,.9);near(b.events[0].CIhow,.9);near(b.forecasts[0].mean_days,b.days);});
 test('code review changes existing how only, absent decay',()=>{const r=simulate(config({...simple,betaB:1,kDB:5,tDB:1}),1,{trace:true});for(const [i,e] of r.events.entries())if(e.action==='code_review'){const prev=r.events[i-1];near(e.CIwhat,prev.CIwhat);near(e.CFwhat,prev.CFwhat);near(e.CFhow,prev.CFhow);assert.ok(e.CIhow>prev.CIhow);}});
@@ -93,3 +93,185 @@ import {effectiveConfidenceDecay} from '../dist/model.js';
 test('effective decay doubles with team size while decay per person-day is constant',()=>{for(const R of [2,5,10,20]){near(effectiveConfidenceDecay({confidence_decay:.025,R}),.025*R/10);near(effectiveConfidenceDecay({confidence_decay:.025,R})/R,.0025);near(effectiveConfidenceDecay({confidence_decay:0,R}),0);}});
 
 test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,story_size:5,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.I+(e.P??0)>=e.T-1e-9);assert.ok(first);near(r.first_implementation_effort,first.E);near(r.release_panic_effort,r.effort-first.E);near(r.release_panic_pct,100*(r.effort-first.E)/(p.T0/p.kB));assert.ok(r.release_panic_days>=0);});
+
+test('economic examination default is unchanged and explicit economic is identical',()=>{
+ for(const decision_policy of ['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']){
+ const p=config({...simple,T0:30,density:.025,CI0:.5,CF0:.5,thetaI:1,thetaF:1,decision_policy});
+ assert.deepEqual(simulate(p,43,{trace:true}),simulate({...p,examination_trigger:'economic'},43,{trace:true}));
+ }
+});
+test('progress examination starts once per milestone, not on every build or rework',()=>{
+ const p=config({...simple,T0:40,CI0:.8,CF0:.4,thetaI:1,thetaF:.1,confidence_decay:.01,scope_change_magnitude:0,examination_trigger:'progress',examination_interval:25});
+ const r=simulate(p,21,{trace:true,budget:2000});
+ const starts=r.events.filter(e=>e.action==='examination_period_start');
+ assert.deepEqual(starts.map(e=>e.milestone),[0,25,50,75]);
+ assert.equal(r.examination_periods,4);
+ let active=false;
+ for(const e of r.events){
+ if(e.action==='examination_period_start'){assert.equal(active,false);active=true;assert.ok(e.position+1e-8>=e.milestone);}
+ if(e.action==='examination_period_end'){assert.equal(active,true);active=false;}
+ if(e.action==='review'&&e.I+(e.P??0)<e.T-1e-8)assert.ok(active,'discretionary review outside scheduled period');
+ if(e.action==='build')assert.equal(active,false);
+ }
+ assert.equal(active,false);assert.ok(r.CI>=p.CG-1e-8&&r.CF>=p.CG-1e-8);
+ near(r.effort,r.build+r.detect_I+r.detect_F+r.resolution+r.review_effort);
+});
+test('100 percent schedule permits only initial discretionary examination and normal release',()=>{
+ const r=simulate(config({...simple,CI0:.4,CF0:.4,thetaI:1,thetaF:.1,examination_trigger:'progress',examination_interval:100}),31,{trace:true,budget:2000});
+ assert.deepEqual(r.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[0]);
+ assert.ok(r.CI>=simple.CG-1e-8&&r.CF>=simple.CG-1e-8);
+});
+test('time schedule opens at elapsed day boundaries including during review waiting',()=>{
+ const p=config({...simple,tDB:3,examination_trigger:'time',examination_interval:1});
+ const r=simulate(p,1,{trace:true,checkpoints:[5],branches:2});
+ const starts=r.events.filter(e=>e.action==='examination_period_start');
+ assert.deepEqual(starts.map(e=>e.milestone),[0,1,2,3,4]);
+ assert.ok(starts.every(e=>e.day+1e-8>=e.milestone));
+ assert.ok(starts.some(e=>e.day===3));
+ near(r.days,5.1);near(r.effort,11);near(r.forecasts[0].mean_days,r.days);
+});
+test('scheduled snapshots preserve consumed and active periods',()=>{
+ const p=config({...simple,reviewRequired:false,examination_trigger:'progress',examination_interval:25});
+ const base={I:5,T:10,H:[.1,.1,0,.1,.1],E:5,known:[],gross:0,trial:1};
+ assert.throws(()=>simulate(p,1,{snapshot:base}),/requires policy state/);
+ const active=simulate(p,1,{snapshot:{...base,examination_policy_state:{next:3,active:true}},trace:true});
+ assert.equal(active.events[0].action,'examination_period_end');
+ assert.deepEqual(active.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[75]);
+ assert.throws(()=>simulate({...p,examination_interval:0},1),/invalid examination policy/);
+});
+
+test('scalar actual scope adds only realized scope changes and survives resolution',()=>{
+ const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
+ const snapshot={I:100,T:100,H:[0,1.5,0,0,1.5],E:0,known:[],gross:0,trial:1};
+ const r=simulate(p,42,{snapshot,trace:true,budget:10000});
+ assert.equal(r.initial_actual_scope,100);assert.equal(r.initial_actual_remaining_work,0);
+ const review=r.events.find(e=>e.action==='review'),resolved=r.events.find(e=>e.action==='resolve');
+ assert.equal(review.T,100);assert.equal(review.actual_scope,104);assert.equal(review.actual_remaining_work,4);
+ assert.equal(resolved.T,102);assert.equal(resolved.actual_scope,104);
+ assert.ok(resolved.cost>p.fR);
+ near(r.actual_scope,r.scope);near(r.actual_remaining_work,0);
+ near(r.effort,r.build+r.detect_I+r.detect_F+r.resolution);
+});
+test('future examination uses realized remaining work while selection uses the existing estimate',()=>{
+ const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:100,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
+ const snapshot={I:50,T:100,H:[0,1.5,0,0,1.5],E:0,known:[[1,100,20,0]],gross:0,trial:1};
+ const r=simulate(p,42,{snapshot,trace:true,budget:10000});
+ const a=r.events[0];assert.equal(a.action,'review');assert.ok(a.cost>a.estimated_cost);
+ assert.equal(r.initial_actual_scope,120);assert.equal(r.initial_actual_remaining_work,70);
+});
+test('original code review discovery and expenditure stay exactly the same when no future examination intervenes',()=>{
+ const p=config({...simple,T0:40,CI0:.75,CF0:1,thetaR:.1,betaB:1,requirements_complexity:.5,code_complexity:.5});
+ const a=simulate(p,6,{trace:true,budget:1000}),b=simulate({...p,world_model:'actual_scope'},6,{trace:true,budget:1000});
+ assert.ok(a.questions_B>0);assert.equal(a.questions_B,b.questions_B);assert.equal(a.questions_I,b.questions_I);
+ const strip=events=>events.map(({actual_scope,actual_remaining_work,cost,...e})=>e.action==='code_review'?{...e,cost}:e);
+ assert.deepEqual(strip(a.events),strip(b.events));
+ near(a.effort,b.effort);near(a.review_effort,b.review_effort);
+});
+test('scalar mode does not seed initial unknown scope, and forecast observation preserves outcomes',()=>{
+ const p=config({...simple,T0:100,CI0:.8,CF0:.8,requirements_complexity:.5,code_complexity:.5,fD:.25,kD:100,thetaI:1,thetaF:1,world_model:'actual_scope',examination_trigger:'progress',examination_interval:25});
+ for(const seed of [1,2,3]){
+ const a=simulate(p,seed,{trace:true,budget:10000}),b=simulate(p,seed,{trace:true,budget:10000,checkpoints:[10,50],branches:2});
+ assert.equal(a.initial_actual_scope,100);assert.equal(a.initial_actual_remaining_work,100);
+ assert.deepEqual(a.events,b.events);near(a.effort,b.effort);
+ assert.ok(b.checkpoints.every(x=>Number.isFinite(x.actual_scope)));
+ assert.equal(b.forecasts.length,2);
+ }
+ assert.throws(()=>simulate({...p,world_model:'latent_scope'},1),/invalid world model/);
+});
+test('release sizing uses physical scope consistently and avoids cycling just below the threshold',()=>{
+ const p=config({T0:400,R:10,reviewRequired:true,tDB:0,story_size:10,fDB:.25,kDB:5,thetaI:1,thetaF:.1,thetaR:.25,channels:Array.from({length:4},()=>({cost:.25,rate:50})),examination_trigger:'progress',examination_interval:25,world_model:'actual_scope'});
+ const r=simulate(p,94007,{budget:20000});
+ assert.ok(r.CI>=p.CG-1e-8&&r.CF>=p.CG-1e-8);
+ assert.ok(r.effort<5000,'acceptance solver should not cycle through confidence thresholds');
+});
+
+test('action-dependent decay increases existing-what risk during building only to the extent future what is uncertain',()=>{
+ const p=config({...simple,reviewRequired:false,CG:.5,confidence_decay:.025,thetaI:1000,thetaF:1000,action_dependent_decay:true});
+ for(const CF0 of [1,.81,.04]){
+  const r=simulate({...p,CF0},1,{trace:true,budget:1000}),e=r.events[0];
+  assert.equal(e.action,'build');
+  const a=.025/20*e.E, extra=a+Math.sqrt(CF0)*Math.expm1(-a);
+  near(e.CIwhat,Math.sqrt(p.CI0)*Math.exp(-a-extra));
+  near(e.CIhow,Math.sqrt(p.CI0)*Math.exp(-a));
+  near(e.CFwhat,Math.sqrt(CF0)*Math.exp(-a));
+  near(e.CFhow,e.CFwhat);
+ }
+});
+test('resolution adds the same action-dependent decay without creating new questions or scope',()=>{
+ const p=config({...simple,reviewRequired:false,CG:.5,confidence_decay:.025,thetaR:.01,action_dependent_decay:true});
+ const snapshot={I:5,T:10,H:[.1,1,0,.1,.1],E:0,known:[[1,1,0,0]],gross:0,trial:1};
+ const r=simulate(p,1,{snapshot,trace:true,budget:1000}),e=r.events[0];
+ assert.equal(e.action,'resolve');assert.equal(e.I,5);assert.equal(e.T,10);
+ const a=.025/20*e.E,extra=a+Math.exp(-1)*Math.expm1(-a);
+ near(e.CIwhat,Math.exp(-.1-a-extra));near(e.CIhow,Math.exp(-.1-a));
+ near(e.CFwhat,Math.exp(-1-a));
+});
+test('examination, code review and waiting do not incur action-dependent decay',()=>{
+ const p=config({...simple,T0:20,tDB:3,CG:.9,confidence_decay:.025,action_dependent_decay:true});
+ const r=simulate(p,1,{trace:true,budget:1000});
+ const seen=new Set();
+ for(const [i,e] of r.events.entries()){
+  if(i===0)continue;
+  const prev=r.events[i-1];
+  if(e.action==='wait_review'||e.action==='code_review'||(e.action==='review'&&e.channel!==0)){
+   seen.add(e.action);near(e.CIwhat/prev.CIwhat,Math.exp(-.025*p.R/20*(e.day-prev.day)));
+  }
+ }
+ for(const action of ['wait_review','code_review','review'])assert.ok(seen.has(action),action);
+});
+test('disabled or zero action-dependent decay preserves the seeded trajectory exactly',()=>{
+ const p=config({...simple,T0:40,CF0:.4,confidence_decay:.025});
+ assert.deepEqual(simulate({...p,action_dependent_decay:false},42,{trace:true}),simulate(p,42,{trace:true}));
+ const z={...p,confidence_decay:0};
+ assert.deepEqual(simulate({...z,action_dependent_decay:true},42,{trace:true}),simulate(z,42,{trace:true}));
+});
+
+test('build risk transfer conserves what/how confidence products and transfers the proportional hazard',()=>{
+ const p=config({...simple,reviewRequired:false,CI0:.81,CF0:.25,thetaI:1000,thetaF:1000,risk_transfer_on_build:true});
+ const r=simulate(p,1,{trace:true,budget:1000}),builds=r.events.filter(e=>e.action==='build').slice(0,10);
+ assert.equal(builds.length,10);
+ for(const e of builds){
+  const fraction=e.I/p.T0;
+  near(e.CIwhat,.9*Math.pow(.5,fraction));near(e.CIhow,e.CIwhat);
+  near(e.CFwhat,Math.pow(.5,1-fraction));near(e.CFhow,e.CFwhat);
+  near(e.CIwhat*e.CFwhat,.45);near(e.CIhow*e.CFhow,.45);
+ }
+ near(builds.at(-1).CF,1);
+});
+test('risk transfers when building pending work, not again on code review',()=>{
+ const p=config({...simple,CI0:.81,CF0:.25,thetaI:1000,thetaF:1000,risk_transfer_on_build:true});
+ const r=simulate(p,1,{trace:true,budget:1000});
+ for(const [i,e] of r.events.entries()){
+  if(e.action==='build'&&e.P>0&&e.E<=r.first_implementation_effort+1e-9){near(e.CFwhat,Math.pow(.5,1-(e.I+e.P)/p.T0));}
+  if(e.action==='code_review'){const prev=r.events[i-1];near(e.CFwhat,prev.CFwhat);near(e.CIwhat,prev.CIwhat);near(e.CFhow,prev.CFhow);}
+ }
+});
+test('risk transfer uses actual remaining work when tracking actual scope, without altering known questions',()=>{
+ const p=config({...simple,reviewRequired:false,thetaI:1000,thetaF:1000,thetaR:1000,world_model:'actual_scope',risk_transfer_on_build:true});
+ const snapshot={I:0,T:10,H:[.1,1,0,.2,2],E:0,known:[[1,100,10,0]],gross:0,trial:1};
+ const r=simulate(p,1,{snapshot,trace:true,budget:1000}),e=r.events[0];
+ assert.equal(e.action,'build');assert.equal(r.initial_actual_remaining_work,20);
+ near(e.CFwhat,Math.exp(-.95));near(e.CIwhat,Math.exp(-.15));
+ near(e.CFhow,Math.exp(-1.9));near(e.CIhow,Math.exp(-.3));
+ assert.equal(e.actual_scope,20);
+});
+test('risk transfer disabled preserves seeded results, including with action-dependent decay',()=>{
+ const p=config({...simple,confidence_decay:.025,CF0:.4,action_dependent_decay:true});
+ assert.deepEqual(simulate({...p,risk_transfer_on_build:false},42,{trace:true}),simulate(p,42,{trace:true}));
+});
+
+
+test('v0.21 default uses actual scope, action-dependent decay and build risk transfer',()=>{
+ const p=config();assert.equal(p.world_model,'actual_scope');assert.equal(p.action_dependent_decay,true);assert.equal(p.risk_transfer_on_build,true);
+ const e=defaultEnvironment();
+ for(const [name,trigger,interval] of [['Waterfall (25% progress)','progress',25],['Agile (10-day cycle)','time',10]]){
+  const s=presetScenario('scheduled',name),j={environment:e,size:100,people:10};
+  const c=scenarioConfig(j,s);assert.equal(c.examination_trigger,trigger);assert.equal(c.examination_interval,interval);
+  assert.equal(c.world_model,'actual_scope');assert.equal(c.action_dependent_decay,true);assert.equal(c.risk_transfer_on_build,true);
+  assert.deepEqual(scenarioConfig(j,migrateScenario(JSON.parse(JSON.stringify(s)))),c);
+  const r=simulate(c,42,{trace:true,budget:5000});assert.ok(r.events.some(e=>e.action==='examination_period_start'));
+ }
+ const s=migrateScenario({name:'Historical',strategy:{world_model:'legacy',action_dependent_decay:false,risk_transfer_on_build:false}});
+ const c=scenarioConfig({environment:e,size:100,people:10},s);
+ assert.equal(c.world_model,'legacy');assert.equal(c.action_dependent_decay,false);assert.equal(c.risk_transfer_on_build,false);
+});

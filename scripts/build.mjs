@@ -30,8 +30,9 @@ copyFileSync('ui/style.css','dist/style.css');
 
 await import('./release-panic-report.mjs');
 await import('./release-panic-audit.mjs');
+const historicalProvenance={...provenance,modelConfiguration:'v0.20 legacy mathematics; v0.21 compatibility mode'};
 const auditPath='dist/reports/release-panic-audit.json',audit=JSON.parse(readFileSync(auditPath,'utf8'));
-audit.provenance={...provenance,simulations:audit.results.reduce((s,r)=>s+r.attempted,0),reproduction:'https://github.com/daward/dev-model/blob/'+sourceCommit+'/scripts/release-panic-audit.mjs'};
+audit.provenance={...historicalProvenance,simulations:audit.results.reduce((s,r)=>s+r.attempted,0),reproduction:'https://github.com/daward/dev-model/blob/'+sourceCommit+'/scripts/release-panic-audit.mjs'};
 writeFileSync(auditPath,JSON.stringify(audit));
 
 await import('./illusion-of-progress-report.mjs');
@@ -42,4 +43,4 @@ await import('./when-waterfall-wins-report.mjs');
 
 // Stamp the exact engine and generating revision on every built experiment.
 const reports=[['release-panic',d=>audit.provenance.simulations+(d.mechanism??[]).reduce((s,r)=>s+r.attempted,0)+d.scale.flat().reduce((s,r)=>s+r.attempted,0)+d.qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+d.cheaper.flat().reduce((s,r)=>s+r.attempted,0)],['illusion-of-progress',d=>d.runs.length],['economics-of-listening',d=>(d.sweep.flat().length+d.focus.flat(2).length)*d.n],['when-waterfall-wins',d=>d.simulations]];
-for(const [name,count] of reports){const p='dist/reports/'+name,d=JSON.parse(readFileSync(p+'.json','utf8'));d.provenance={...provenance,simulations:count(d),reproduction:'https://github.com/daward/dev-model/blob/'+sourceCommit+'/scripts/'+name+'-report.mjs'};writeFileSync(p+'.json',JSON.stringify(d));const footer='<footer class="report-provenance">Model v'+modelVersion+' · '+count(d)+' simulations · Generated '+provenance.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+sourceCommit+'">Source '+sourceCommit.slice(0,7)+'</a> · <a href="'+d.provenance.reproduction+'">Reproduce</a></footer>';writeFileSync(p+'.html',readFileSync(p+'.html','utf8').replace('</main>',footer+'</main>'));}
+for(const [name,count] of reports){const p='dist/reports/'+name,d=JSON.parse(readFileSync(p+'.json','utf8'));d.provenance={...historicalProvenance,simulations:count(d),reproduction:'https://github.com/daward/dev-model/blob/'+sourceCommit+'/scripts/'+name+'-report.mjs'};writeFileSync(p+'.json',JSON.stringify(d));const footer='<footer class="report-provenance">Model v0.20 legacy mathematics (v'+modelVersion+' compatibility mode) · '+count(d)+' simulations · Generated '+provenance.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+sourceCommit+'">Source '+sourceCommit.slice(0,7)+'</a> · <a href="'+d.provenance.reproduction+'">Reproduce</a></footer>';writeFileSync(p+'.html',readFileSync(p+'.html','utf8').replace('</main>',footer+'</main>'));}

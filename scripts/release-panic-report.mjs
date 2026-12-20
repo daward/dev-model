@@ -1,7 +1,7 @@
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
-import {defaultEnvironment,scenarioConfig} from '../dist/ui/configuration.js';
-import {presetScenario} from '../dist/ui/presets.js';
+import {defaultEnvironment,scenarioConfig} from './legacy-report-configuration.mjs';
+import {presetScenario} from './legacy-report-configuration.mjs';
 import {activityTrace,bucketActivity,activeActivityRuns,activities} from '../dist/ui/activity.js';
 const sizes=[100,200,400,800],people=10,seed=83000,limit=50;
 const scenarios=[presetScenario('Waterfall','Waterfall','Senior'),presetScenario('Agile','Agile','Senior'),presetScenario('CA','Agile','Continuously aligned')];

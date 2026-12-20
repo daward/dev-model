@@ -1,7 +1,7 @@
 import { config, defaults, type Config } from '../model.js';
 export const channelNames=['Existing what','Future what','Existing how','Future how'] as const;
 export const environmentKeys = ['CG','story_size','build_variability','requirements_complexity','code_complexity','density','confidence_decay','CI0','CF0','I0','tG','scope_change_magnitude','release_rule'] as const;
-export const strategyKeys = ['thetaI','thetaF','thetaR','decision_policy'] as const;
+export const strategyKeys = ['thetaI','thetaF','thetaR','decision_policy','examination_trigger','examination_interval','world_model','action_dependent_decay','risk_transfer_on_build'] as const;
 export const capabilityKeys = ['fR','kR','kB','betaB','reviewRequired','tDB','fDB','kDB'] as const;
 export type Environment = Pick<Config,typeof environmentKeys[number]>;
 export type Strategy = Pick<Config,typeof strategyKeys[number]>;
@@ -10,7 +10,7 @@ export type ProcessOverrides = Partial<Pick<Config,'CG'|'story_size'|'release_ru
 export type ScenarioEnvironment = Pick<Environment,'confidence_decay'|'density'|'requirements_complexity'|'code_complexity'|'build_variability'|'scope_change_magnitude'>;
 export type Scenario = {environment?:Partial<ScenarioEnvironment>;name:string; strategy:Strategy; capabilities:Capabilities; process?:ProcessOverrides};
 export type Job = {scenarios:Scenario[];environment:Environment;size:number;people:number;runs:number;seed:number;checkpoint:number;branches:number;deadline?:number;forecastInterval?:number;expenditure_multiplier?:number};
-function pick<K extends keyof Config>(source:Config, keys:readonly K[]):Pick<Config,K>{return Object.fromEntries(keys.map(k=>[k,structuredClone(source[k])])) as Pick<Config,K>}
+function pick<K extends keyof Config>(source:Config, keys:readonly K[]):Pick<Config,K>{return Object.fromEntries(keys.filter(k=>source[k]!==undefined).map(k=>[k,structuredClone(source[k])])) as Pick<Config,K>}
 const channels=(ic:number,fc:number,ir:number,fr:number)=>[{cost:ic,rate:ir},{cost:fc,rate:fr},{cost:ic,rate:ir},{cost:fc,rate:fr}];
 export const defaultEnvironment=():Environment=>pick(defaults,environmentKeys);
 export const defaultStrategy=():Strategy=>({...pick(defaults,strategyKeys),thetaR:1});

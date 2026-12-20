@@ -28,6 +28,19 @@ let customPresets:Partial<PresetLibrary>={};
 try{customPresets=JSON.parse(localStorage.getItem(storageKey)??'{}');for(const [name,v] of Object.entries(customPresets.Environment??{})){customPresets.Environment![name]={confidence_decay:v.confidence_decay,scope_change_magnitude:v.scope_change_magnitude??1};}}catch{}
 function library():PresetLibrary{return Object.fromEntries(categories.map(k=>[k,{...builtInPresets[k],...customPresets[k]}])) as PresetLibrary;}
 function selectField(target:object,key:string,label:string,options:string[]){const l=el('label','',label),input=document.createElement('select'),data=target as Record<string,unknown>;for(const v of options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');input.append(o)}input.value=String(data[key]);input.onchange=()=>data[key]=input.value;l.append(input);return l}
+function examinationPolicyFields(strategy:Scenario['strategy']):HTMLElement[]{
+ const triggerLabel=el('label','','Examination policy'),trigger=document.createElement('select');
+ trigger.setAttribute('aria-label','Examination policy');
+ for(const [value,label] of [['economic','Economic'],['progress','Progress-based'],['time','Time-based']]){
+  const option=document.createElement('option');option.value=value;option.textContent=label;trigger.append(option);
+ }
+ trigger.value=strategy.examination_trigger??'economic';triggerLabel.append(trigger);
+ const intervalLabel=el('label'),intervalText=el('span'),interval=document.createElement('input');interval.type='number';interval.step='any';interval.min='.01';intervalLabel.append(intervalText,interval);
+ const refresh=()=>{const mode=trigger.value;intervalLabel.hidden=mode==='economic';interval.disabled=mode==='economic';interval.required=mode!=='economic';interval.max=mode==='progress'?'100':'50000';intervalText.textContent=mode==='progress'?'Examination interval (% progress)':'Examination interval (days)';interval.setAttribute('aria-label',intervalText.textContent!);interval.value=String(strategy.examination_interval??'');};
+ trigger.onchange=()=>{strategy.examination_trigger=trigger.value as Config['examination_trigger'];if(trigger.value==='economic')delete strategy.examination_interval;else strategy.examination_interval=trigger.value==='progress'?25:10;refresh();};
+ interval.oninput=()=>{strategy.examination_interval=interval.valueAsNumber;};
+ refresh();return [triggerLabel,intervalLabel];
+}
 const selectedNames=new WeakMap<Scenario,Partial<Record<Category,string>>>();
 function selectedPreset(category:Category,s:Scenario,lib:PresetLibrary){
  const preferred=selectedNames.get(s)?.[category];
@@ -51,7 +64,7 @@ function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement
      const p=v as PresetValues['Process'];
      controls=strategyFields.map(([key,title,min,max])=>{const data=p.strategy as unknown as Record<string,number>,proxy={value:sensitivityToPriority(data[key])},control=numberField(proxy,['value',title,min,max]);control.querySelector('input')!.oninput=()=>data[key]=priorityToSensitivity(control.querySelector('input')!.valueAsNumber);return control});
      const review=el('label','scope-toggle','Require code review'),check=document.createElement('input');check.type='checkbox';check.checked=!!p.review.reviewRequired;check.onchange=()=>p.review.reviewRequired=check.checked;review.prepend(check);
-     controls.push(...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['permissive','strict']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
+     controls.push(...examinationPolicyFields(p.strategy),...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['permissive','strict']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
     }else{
      const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' cost',0,100]),numberField(c.team.channels[k],['rate',n+' effectiveness',.01,1000])])];
     }
@@ -82,7 +95,8 @@ function renderScenarios(){
    for(const p of Object.keys(lib[category])){const o=document.createElement('option');o.textContent=p;select.append(o)}
    const custom=document.createElement('option');custom.value='\\u0000custom';custom.textContent='Custom…';select.append(custom);
    select.value=current;label.append(select);group.append(label);
-   select.onchange=()=>{if(select.value===custom.value){select.value=selectedPreset(category,s,library());openPresetDrawer(category,s,select);}else{apply(category,s,library()[category][select.value]);rememberPreset(s,category,select.value);}};
+   select.onchange=()=>{if(select.value===custom.value){select.value=selectedPreset(category,s,library());openPresetDrawer(category,s,select);}else{apply(category,s,library()[category][select.value]);rememberPreset(s,category,select.value);if(category==='Process')renderScenarios();}};
+   if(category==='Process'){const mode=s.strategy.examination_trigger??'economic';const interval=s.strategy.examination_interval;group.append(el('small','hint',mode==='economic'?'Examination: economic':mode==='progress'?'Examination: every '+interval+'% progress':'Examination: every '+interval+' days'));}
    card.append(group);
   }
   host.append(card);

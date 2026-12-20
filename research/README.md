@@ -38,3 +38,97 @@ The HTTPS server uses stateless Streamable HTTP with JSON responses; GET/SSE is 
 To remove the service: sam delete --stack-name ca-research-mcp --region us-east-1. SAM's managed packaging bucket may remain.
 
 ChatGPT custom MCP availability depends on account/workspace eligibility. Use a supported remote MCP client; for ChatGPT if the connection option is available, enter the secret endpoint and choose No authentication (the URL itself is the pilot credential). This is not a public plugin. Never share the URL.
+
+### Experimental examination policy (MCP only)
+
+Scenario fields `examination_trigger` (`economic`, `progress`, `time`) and
+`examination_interval` (percent or elapsed days) can be used in research
+experiments. Omit both for the existing economic decision policy. Scheduled
+policies start with a period at zero, then open periods at interval multiples.
+Progress is built investment (including pending code review) divided by current
+known scope, not original scope or cumulative gross effort. Each milestone is
+consumed once even if rework reverses progress. Progress intervals must be
+0.01–100 percent; time intervals must be 0.01–50,000 days. A 100% interval
+allows the initial period and the normal release audit, with no intermediate
+discretionary periods.
+
+Periods permit existing economic examination choices until no further action
+is selected; fixed cost, effectiveness and economic sensitivities still apply.
+Known-question resolution and mandatory code review remain available outside
+periods. Release confidence checks remain mandatory. Scheduled triggers occur
+at action boundaries (waiting can end at a time trigger); milestones passed
+during an open period are coalesced rather than starting redundant periods.
+The trigger/state are carried into forecast continuations. Explicit scheduled
+snapshots require `examination_policy_state: {next, active}`, where `next` is
+the index of the next unconsumed milestone (zero-based). Trajectory inspection
+returns up to 200 exact start/end markers, and experiments expose
+`examination_periods`. Numeric interval sweeps are supported. Scheduled
+configurations deliberately have no playground link while the deployed
+playground lacks the policy.
+
+### Experimental actual-scope accounting (MCP only)
+
+Set `world_model: "actual_scope"` on a scenario. The default remains
+`legacy`. This replaces the discarded seeded `latent_scope` experiment.
+
+- One scalar accounts for actual scope: initialize it from understood scope
+  plus already-realized scope consequences in a supplied snapshot. On each
+  original stochastic discovery, add the realized scope change exactly once.
+  On resolution, transfer that change into understood scope without adding
+  it to actual scope again. If removal is clipped at zero understood scope,
+  reconcile that exceptional excess.
+- Actual remaining work subtracts physically built investment, less invalidation
+  implied by currently known marks, from actual scope. Future examination
+  execution and future resolution sizing use this quantity. Examination
+  selection still uses understood scope; productive effort for the selected
+  search depth is scaled at execution. Existing examination and resolution,
+  code review and incidental mechanisms, discovery distributions, and release
+  trigger and confidence criteria are unchanged. The release examination solver
+  uses physical size consistently with execution to avoid repeated under-sizing.
+- No individual uncertainties or initial hidden scope are seeded. Actual scope
+  in this mode accounts only for consequences already realized by the original
+  discovery generator. It cannot include future random discoveries before they
+  are sampled; in particular when no unresolved work exists, the first
+  examination of an unknown scope change still has its prior size estimate.
+  The independent terminal quality audit still estimates unseen consequences
+  and can report repair effort beyond the realized remaining-work scalar.
+- Actual scope and actual remaining work appear in research results, trajectories
+  and checkpoints. Forecasts reconstruct actual scope from their own sampled
+  known consequences, not from the live scenario's scalar. No playground link
+  is generated for this experimental mode.
+
+### Experimental action-dependent confidence decay
+
+Set `action_dependent_decay: true` on a research scenario (default false).
+During building and resolution, existing-what hazard increases at the ordinary
+per-channel decay rate multiplied by `1 - future-what confidence`, in addition
+to baseline decay. The integral uses future-what confidence throughout the
+action, rather than its value at an arbitrarily chosen action boundary. No
+extra hazard is added during examination, review or waiting; no known questions
+are created directly, no uncertainties are seeded, and examination sizing is
+unchanged. This is a structural hypothesis, not a calibrated law. There is no
+additional tunable decay coefficient. Experimental scenarios do not generate
+playground links; the default model and UI remain unchanged.
+
+### Experimental build risk transfer
+
+Set `risk_transfer_on_build: true` on a research scenario (default false).
+Each build action moves the fraction of future-what and future-how hazard
+corresponding to the fraction of remaining work implemented into the
+respective existing channels, conserving the sum for each pair. Actual-scope
+mode uses actual remaining work; otherwise, current understood remaining
+work is used. Pending work transfers on building, not again at code review.
+The experiment does not move known questions, seed unknown consequences,
+change decay rates, or move risk back upon invalidation. It is independently
+selectable from action-dependent decay, and does not generate playground links.
+
+### Promotion in v0.21
+
+The earlier experimental defaults in this document describe the v0.20 research
+revision. In v0.21, `actual_scope`, `action_dependent_decay: true` and
+`risk_transfer_on_build: true` are the standard configuration. Explicit
+legacy overrides remain accepted for reproduction. Economic examination
+remains the default; scheduled progress and time policies are available in
+the playground Process editor and research tools. Links are supported for
+ordinary playground-compatible jobs; arbitrary snapshots, forecast branches
+and projects above the playground size limit still have no link.

@@ -1,7 +1,7 @@
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
-import {defaultEnvironment,scenarioConfig} from '../dist/ui/configuration.js';
-import {presetScenario} from '../dist/ui/presets.js';
+import {defaultEnvironment,scenarioConfig} from './legacy-report-configuration.mjs';
+import {presetScenario} from './legacy-report-configuration.mjs';
 import {activityTrace,activities} from '../dist/ui/activity.js';
 const size=400,people=10,seed=94000,n=96,limit=50;
 const aligned=presetScenario('CA','Agile','Continuously aligned');
