@@ -146,3 +146,13 @@ they deliver equivalent quality.
 ### v0.23 fixed true scope
 
 The default world is `fixed_scope`. Project size is the actual required building work rather than the initial team estimate. Discoveries correct the understood scope, never the true scope. Optional `initial_understood_scope` overrides the initial estimate. Delivery completeness and waste are estimated by the release audit. See [model specification](../docs/FIXED-SCOPE.md).
+
+### v0.24 economic timing
+
+For fixed-scope economic examination with the legacy resolution policy, the
+default timing rule compares expected remaining expenditure, accounting for
+repeated opportunities to examine. It uses the observed scope and confidence,
+not hidden scope or sampled future discoveries. Sensitivity remains a
+discretionary cost bias; neutral is 1. Both release rules are supported.
+Scheduled examination and historical worlds retain their prior behavior.
+The objective minimizes expenditure, not specifically release panic.

@@ -31,7 +31,7 @@ copyFileSync('ui/style.css','dist/style.css');
 
 await import('./release-panic-report.mjs');
 await import('./release-panic-audit.mjs');
-const reportProvenance={...provenance,worldModel:process.env.CA_REPORT_WORLD_MODEL??'fixed_scope',modelConfiguration:(process.env.CA_REPORT_WORLD_MODEL??'fixed_scope')+', action-dependent decay, risk transfer; strict release except explicitly permissive controls; progress-batched Waterfall (25%), time-based Agile (10 days), and economically triggered CA; explicit economic controls'};
+const reportProvenance={...provenance,worldModel:process.env.CA_REPORT_WORLD_MODEL??'fixed_scope',modelConfiguration:(process.env.CA_REPORT_WORLD_MODEL??'fixed_scope')+', action-dependent decay, risk transfer; strict release except explicitly permissive controls; progress-batched Waterfall (25%), time-based Agile (10 days), and economically triggered CA (repeated expected-expenditure timing); explicit economic controls'};
 const auditPath='dist/reports/release-panic-audit.json',audit=JSON.parse(readFileSync(auditPath,'utf8'));
 audit.provenance={...reportProvenance,simulations:audit.results.reduce((s,r)=>s+r.attempted,0),reproduction:'https://github.com/daward/dev-model/blob/'+sourceCommit+'/scripts/release-panic-audit.mjs'};
 writeFileSync(auditPath,JSON.stringify(audit));

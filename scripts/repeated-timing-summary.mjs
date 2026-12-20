@@ -7,7 +7,7 @@ for(const [idx,c] of cases.entries()){
  const s=presetScenario('Matched','Agile',c.cap);s.environment.confidence_decay=c.decay;
  const base=scenarioConfig({size:200,people:10,environment:defaultEnvironment()},s);
  const definitions=[['progress',...c.progress],['time',...c.time],['economic',undefined,1,1],['repeated',undefined,1,1]];
- const data=definitions.map(([trigger,interval,e,f])=>{const p={...base,examination_trigger:trigger==='repeated'?'economic':trigger,examination_interval:interval,thetaI:1/e,thetaF:1/f};const rows=Array.from({length:96},(_,i)=>{const seed=151000+idx*96+i,r=simulate(p,seed,{budget:10000,...(trigger==='repeated'?{timingAnalytic:'repeated'}:{})});return {seed,complete:true,adjusted:r.delivery_plus_remaining_build_effort,panic:r.release_panic_days,effort:r.effort};});return {trigger,rows,adjusted:rows.reduce((a,r)=>a+r.adjusted,0)/96,panic:rows.reduce((a,r)=>a+r.panic,0)/96};});
+ const data=definitions.map(([trigger,interval,e,f])=>{const p={...base,examination_trigger:trigger==='repeated'?'economic':trigger,examination_interval:interval,thetaI:1/e,thetaF:1/f};const rows=Array.from({length:96},(_,i)=>{const seed=151000+idx*96+i,r=simulate(p,seed,{budget:10000,...(trigger==='repeated'?{timingAnalytic:'repeated'}:trigger==='economic'?{timingAnalytic:false}:{})});return {seed,complete:true,adjusted:r.delivery_plus_remaining_build_effort,panic:r.release_panic_days,effort:r.effort};});return {trigger,rows,adjusted:rows.reduce((a,r)=>a+r.adjusted,0)/96,panic:rows.reduce((a,r)=>a+r.panic,0)/96};});
  const diff=pairedDifference(data[3].rows,data[2].rows,r=>r.adjusted);
  console.log(JSON.stringify({c,results:data.map(({rows,...r})=>r),difference:{mean:diff.mean,lo:diff.lo,hi:diff.hi}}));
 }

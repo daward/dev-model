@@ -1,4 +1,6 @@
-# Repeated economic examination (research candidate)
+# v0.24: repeated economic examination
+
+This amendment builds on the [fixed-scope specification](FIXED-SCOPE.md) and [mathematical core](MODEL-v22.md).
 
 The prior direct rule valued a single examination now versus one later.
 This candidate compares immediate examination with advancing building, while
@@ -10,9 +12,10 @@ No changes to the simulated world, actual scope, confidence decay, or release
 mechanics. Neutral sensitivity is 1; other values bias discretionary examination
 cost, never mandatory release cost.
 
-Opt in with `simulate(p, seed, {timingAnalytic:'repeated'})`, currently for
-fixed-scope, economic examination and the legacy resolution
-policy only (both release rules). The deployed rule is unchanged.
+In v0.24 this is the default for fixed-scope economic examination with the
+legacy resolution policy (both release rules). Explicit `timingAnalytic:false`
+retains the historical discretionary timing for research comparisons. Other
+worlds, scheduled examination, and alternative decision policies are unchanged.
 
 ## Approximations
 
@@ -105,8 +108,7 @@ is not a universal claim about permissive release.
 The first full report regression passed Illusion of Progress, Economics of
 Examination and Where Waterfall Wins. Release Panic failed the old absolute
 one-day bound; its revised claims are comparative, and distinguish the
-expenditure objective from minimizing the final panic period. No
-production defaults are changed by this experiment.
+expenditure objective from minimizing the final panic period. The above experiments preceded promotion to the v0.24 default.
 
 To regenerate and test all reports with the candidate as economic default,
 run `node scripts/repeated-report-regression.mjs`. This compiles and runs a

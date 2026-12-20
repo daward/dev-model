@@ -1,4 +1,4 @@
-/** Continuous Alignment v0.23; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.24; pooled-resource engine, no runtime dependencies. */
 export type ExaminationTrigger = 'economic' | 'progress' | 'time';
 export interface ExaminationPolicyState { next: number; active: boolean; }
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
@@ -535,6 +535,11 @@ function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
     repeatedPlanCache.set(key,result);return result;
 }
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
+    // v0.24: economic timing minimizes expected expenditure across repeated
+    // examination opportunities. Scheduled and historical worlds are unchanged.
+    if(o.timingAnalytic===undefined&&!o.timingLookahead&&!o.timingFirstAction&&p.world_model==='fixed_scope'&&
+        (p.examination_trigger??'economic')==='economic'&&p.decision_policy==='legacy')
+        o={...o,timingAnalytic:'repeated'};
     const trigger=p.examination_trigger??'economic', interval=p.examination_interval;
     const scheduled=trigger!=='economic', fixedScope=p.world_model==='fixed_scope', trackActual=fixedScope||p.world_model==='actual_scope';
     check(p.world_model===undefined||p.world_model==='legacy'||trackActual,'invalid world model');
@@ -849,7 +854,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     function capture(nxt: number) { const fr = new Random(seedOf(seed, 7919, Math.trunc(nxt * 1000))), vals: number[] = [], dayVals:number[]=[]; for (let i = 0; i < branches; i++) {
         const ss = fr.below48(), stream = new Streams(ss + 1); let gap=p.T0-T; const marks = known.map(([j, c]) => { const a = draw(p, j, stream.q); const n=fixedScope?boundedScopeCorrection(j,a[2],gap):a[2]; gap-=n; return [j, c, n, a[3]] as Mark; });
         try {
-            const result=simulate(p, ss, { snapshot: { I, T, H, E, known: marks, gross, trial, queue, pending, openPending, openOpportunities, elapsed, carried_rate: gross > trial - 1 + 1e-9 ? currentMultiplier() : null, ...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive}}:{}) }, budget }); vals.push(result.effort); dayVals.push(result.days);
+            const result=simulate(p, ss, { snapshot: { I, T, H, E, known: marks, gross, trial, queue, pending, openPending, openOpportunities, elapsed, carried_rate: gross > trial - 1 + 1e-9 ? currentMultiplier() : null, ...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive}}:{}) }, budget, timingAnalytic:o.timingAnalytic }); vals.push(result.effort); dayVals.push(result.days);
         }
         catch (e) {
             if (!(e instanceof Error) || !['resource limit', 'step limit'].includes(e.message))

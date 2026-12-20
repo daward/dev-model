@@ -19,7 +19,7 @@ The shared environment contains release confidence, initial conditions, uncertai
 
 ## Model
 
-- [Current mathematical specification (v0.23 fixed-scope amendment)](docs/FIXED-SCOPE.md) and [v0.22 mathematical core](docs/MODEL-v22.md)
+- [Current v0.24 economic timing amendment](docs/ECONOMIC-TIMING-REPEATED.md), [v0.23 fixed-scope amendment](docs/FIXED-SCOPE.md) and [v0.22 mathematical core](docs/MODEL-v22.md)
 
 - [v0.17 requirements and code complexity](docs/MODEL-v17.md)
 - [v0.16 confidence acquisition scaling](docs/MODEL-v16.md)

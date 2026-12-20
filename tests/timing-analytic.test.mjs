@@ -39,3 +39,11 @@ test('repeated timing honors both release rules, without changing scope or confi
  assert.ok(permissive.some(r=>r.open_questions>0));
  assert.ok(permissive.reduce((a,b)=>a+b.effort,0)<strict.reduce((a,b)=>a+b.effort,0));
 });
+
+test('v0.24 default economic timing matches the validated repeated policy',()=>{
+ const p=scenarioConfig({size:70,people:10,environment:defaultEnvironment()},presetScenario('CA','Agile','Continuously aligned'));
+ for(const release_rule of ['strict','permissive']){
+  const q={...p,release_rule};
+  assert.deepEqual(simulate(q,115000,{budget:3500}),simulate(q,115000,{budget:3500,timingAnalytic:'repeated'}));
+ }
+});

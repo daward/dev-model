@@ -23,6 +23,8 @@ jobs:
         run: npm test
       - name: Check examination economics
         run: npm run test:economics
+      - name: Check economic timing and sensitivity
+        run: npm run test:decision-rule
       - name: Build
         run: npm run build
       - name: Check report conclusions

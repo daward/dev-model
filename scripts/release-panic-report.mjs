@@ -34,7 +34,7 @@ const base=presetScenario('Agile','Agile','Senior'),aligned=presetScenario('CA',
 const variant=(name,edit)=>{const s=structuredClone(base);s.name=name;edit(s);return s;};
 const mechanismScenarios=[base,variant('Cheaper examination',s=>s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:aligned.capabilities.channels[i].cost}))),variant('More effective examination',s=>s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,rate:aligned.capabilities.channels[i].rate}))),variant('Cheaper resolution',s=>s.capabilities.fR=aligned.capabilities.fR),variant('More effective resolution',s=>s.capabilities.kR=aligned.capabilities.kR),aligned,variant('CA, permissive release',s=>{s.capabilities=structuredClone(aligned.capabilities);s.process={...s.process,release_rule:'permissive'};})];
 const mechanism=experiment(400,mechanismScenarios,24,50);
-const data={mechanism,permissive,version:'0.23.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
+const data={mechanism,permissive,version:'0.24.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
 mkdirSync('dist/reports',{recursive:true});
 for(const r of scale.flat())delete r.traces;
 writeFileSync('dist/reports/release-panic.json',JSON.stringify(data));
