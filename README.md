@@ -102,7 +102,7 @@ Explicit `release_rule: "permissive"` remains supported for studies of
 quality trade-offs and historical reproduction. Existing configurations
 with an explicit delivery rule retain it; unspecified rules now default
 to strict. The built-in process presets and MCP defaults are aligned.
-All four reports use strict release as the primary delivery condition;
+All reports use strict release as the primary delivery condition;
 a permissive control is retained in the release-panic mechanism data.
 Strict release is not proof of identical delivered quality: undiscovered
 problems may remain. In high-complexity or high-decay regimes, simulations
@@ -110,4 +110,4 @@ can exhaust their expenditure limit under either policy.
 
 ### Report-level model regression checks
 
-Run `npm run test:reports` to regenerate every report and check its central qualitative conclusions. Review changes in the magnitudes and any failed claims before deploying model changes, rather than silently changing assertions or preserving a desired result. See [report regression process and fixed-scope comparison](docs/REPORT-REGRESSIONS.md) and the [fixed-scope model semantics](docs/FIXED-SCOPE.md).
+See also [the economics of batching experiment](docs/ECONOMICS-OF-BATCHING.md). Run `npm run test:reports` to regenerate every report and check its central qualitative conclusions. Review changes in the magnitudes and any failed claims before deploying model changes, rather than silently changing assertions or preserving a desired result. See [report regression process and fixed-scope comparison](docs/REPORT-REGRESSIONS.md) and the [fixed-scope model semantics](docs/FIXED-SCOPE.md).

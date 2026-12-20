@@ -69,3 +69,33 @@ test('When Waterfall wins: a credible strict-release cost advantage exists; perm
  const w=q.results.find(r=>r.name==='Economic Waterfall'&&r.release==='permissive'),s=q.results.find(r=>r.name===w.name&&r.release==='strict');
  assert.ok(w.completed===d.n&&s.completed===d.n&&w.effort<s.effort&&w.open>0,'permissive economic Waterfall trade-off');
 });
+test('Economics of batching: smaller economically chosen batches emerge as examination overhead falls',()=>{
+ const d=read('economics-of-batching');
+ const groups=[...d.sweep,...d.scale,...d.effectiveness];
+ for(const g of groups){
+  for(const r of g){
+   assert.equal(r.completed,r.attempted,'all sweep configurations must deliver');
+   for(const run of r.runs){
+    assert.ok(Math.abs(run.gaps.reduce((a,b)=>a+b,0)-run.build)<1e-6,'gross batch accounting');
+    assert.ok(run.gaps.every(x=>x>0),'positive gaps only');
+   }
+  }
+ }
+ for(const g of [...d.sweep,...d.scale]){
+  assert.ok(g.every((r,i)=>i===0||r.meanGap<g[i-1].meanGap),'batch size shrinks as overhead falls');
+  assert.ok(g.at(-1).meanGap<=1.5,'near one-unit batches in the zero-overhead limit');
+ }
+ for(const [i,g] of d.sweep.entries()){
+  for(const c of [0,.015625,.25]){
+   const a=g.find(r=>r.cost===c).meanGap,b=d.scale[i].find(r=>r.cost===c).meanGap;
+   assert.ok(Math.abs(a-b)/a<.25,'low-overhead batch size similar across tested project sizes');
+  }
+ }
+ assert.ok(d.sweep[1].every((r,i)=>r.meanGap<d.sweep[0][i].meanGap),'more volatile environment has smaller batches');
+ for(const c of d.comparisons){
+  assert.ok(c.economic.completed===c.economic.attempted);
+  for(const s of c.scheduled)assert.ok(s&&s.completed===s.attempted&&s.seed!==c.train[0].seed,'scheduled candidates validated separately');
+ }
+ assert.ok(d.comparisons.some(c=>c.pairs.some(p=>p.lo<=0&&p.hi>=0)),'not an established universal economic victory');
+ for(const g of d.effectiveness)assert.ok(g.every((r,i)=>i===0||(r.meanGap<g[i-1].meanGap&&r.adjusted<g[i-1].adjusted)),'higher effectiveness makes smaller batches and lowers mean adjusted cost in tested regimes');
+});
