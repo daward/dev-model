@@ -1,7 +1,7 @@
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
-import {defaultEnvironment,scenarioConfig} from './legacy-report-configuration.mjs';
-import {presetScenario} from './legacy-report-configuration.mjs';
+import {defaultEnvironment,scenarioConfig} from './report-configuration.mjs';
+import {presetScenario} from './report-configuration.mjs';
 import {activityTrace,bucketActivity,activeActivityRuns,activities} from '../dist/ui/activity.js';
 const sizes=[100,200,400,800],people=10,seed=83000,limit=50;
 const scenarios=[presetScenario('Waterfall','Waterfall','Senior'),presetScenario('Agile','Agile','Senior'),presetScenario('CA','Agile','Continuously aligned')];
@@ -33,7 +33,7 @@ const base=presetScenario('Agile','Agile','Senior'),aligned=presetScenario('CA',
 const variant=(name,edit)=>{const s=structuredClone(base);s.name=name;edit(s);return s;};
 const mechanismScenarios=[base,variant('Cheaper examination',s=>s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:aligned.capabilities.channels[i].cost}))),variant('More effective examination',s=>s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,rate:aligned.capabilities.channels[i].rate}))),variant('Cheaper resolution',s=>s.capabilities.fR=aligned.capabilities.fR),variant('More effective resolution',s=>s.capabilities.kR=aligned.capabilities.kR),aligned,variant('CA, strict release',s=>{s.capabilities=structuredClone(aligned.capabilities);s.process={...s.process,release_rule:'strict'};})];
 const mechanism=experiment(400,mechanismScenarios,24,50);
-const data={mechanism,version:'0.20.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
+const data={mechanism,version:'0.21.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
 mkdirSync('dist/reports',{recursive:true});
 for(const r of scale.flat())delete r.traces;
 writeFileSync('dist/reports/release-panic.json',JSON.stringify(data));

@@ -1,7 +1,7 @@
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
-import {defaultEnvironment,scenarioConfig} from './legacy-report-configuration.mjs';
-import {presetScenario} from './legacy-report-configuration.mjs';
+import {defaultEnvironment,scenarioConfig} from './report-configuration.mjs';
+import {presetScenario} from './report-configuration.mjs';
 const size=400,people=10,n=80,seed=91000,limit=50,levels=[25,50,75,90,100];
 const scenarios=[presetScenario('Waterfall','Waterfall','Senior'),presetScenario('Agile','Agile','Senior'),presetScenario('CA','Agile','Continuously aligned')];
 const job={environment:defaultEnvironment(),scenarios,size,people,runs:n,seed,checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:limit};

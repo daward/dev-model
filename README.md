@@ -60,7 +60,10 @@ cycle; custom intervals can be saved in the Process drawer.
 
 Existing research options can explicitly request v0.20 compatibility
 (`world_model: "legacy"`, `action_dependent_decay: false`,
-`risk_transfer_on_build: false`). Published v0.20 reports explicitly use
-that configuration, including their playground reproduction links. Older
+`risk_transfer_on_build: false`). The current reports have been regenerated on v0.21, with the model switches
+explicitly recorded in their reproduction links. The main report experiments
+retain economic examination for comparison with the previous edition; the
+release panic audit also compares scheduled examination policies. Previous
+report editions remain reproducible from their source commits. Older
 unversioned shared configurations adopt the new defaults unless they specify
 legacy switches. Re-run calibration before comparing v0.20 and v0.21 results.

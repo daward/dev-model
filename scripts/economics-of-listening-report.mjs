@@ -1,6 +1,6 @@
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
-import {defaultEnvironment,newScenario,scenarioConfig,priorityToSensitivity} from './legacy-report-configuration.mjs';
+import {defaultEnvironment,newScenario,scenarioConfig,priorityToSensitivity} from './report-configuration.mjs';
 const size=200,people=10,n=16,seed=95000,limit=20,priorities=[.05,.25,1,2,5,10],costs=[4,1,.25],decays=[.005,.025,.05];
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 function run(cost,existing,future,decay){

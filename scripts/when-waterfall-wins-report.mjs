@@ -1,7 +1,7 @@
 import {pairedDifference} from './paired-statistics.mjs';
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
-import {defaultEnvironment,newScenario,scenarioConfig,priorityToSensitivity} from './legacy-report-configuration.mjs';
+import {defaultEnvironment,newScenario,scenarioConfig,priorityToSensitivity} from './report-configuration.mjs';
 const people=10,n=16,seed=96000,limit=20,costs=[.25,1,4,8,16],decays=[0,.005,.01,.025,.05],sizes=[50,100,200,400],complexities=[.1,.5,.9];
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const cache=new Map();

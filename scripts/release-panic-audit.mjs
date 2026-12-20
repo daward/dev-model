@@ -1,7 +1,7 @@
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
-import {defaultEnvironment,scenarioConfig} from './legacy-report-configuration.mjs';
-import {presetScenario} from './legacy-report-configuration.mjs';
+import {defaultEnvironment,scenarioConfig} from './report-configuration.mjs';
+import {presetScenario} from './report-configuration.mjs';
 import {activityTrace,activities} from '../dist/ui/activity.js';
 const size=400,people=10,seed=94000,n=96,limit=50;
 const aligned=presetScenario('CA','Agile','Continuously aligned');
@@ -9,7 +9,9 @@ const agile=presetScenario('Agile','Agile','Senior');
 const waterfall=presetScenario('Waterfall','Waterfall','Senior');
 function expensive(name,indices){const s=structuredClone(aligned);s.name=name;for(const i of indices)s.capabilities.channels[i].cost=4;return s;}
 const wait=structuredClone(aligned);wait.name='CA, five-day review wait';wait.capabilities.tDB=5;
-const scenarios=[waterfall,agile,aligned,expensive('Expensive existing what',[0]),expensive('Expensive future what',[1]),expensive('Expensive existing how',[2]),expensive('Expensive future how',[3]),expensive('Expensive existing',[0,2]),expensive('Expensive future',[1,3]),expensive('Expensive all',[0,1,2,3]),wait];
+const progress=presetScenario('Waterfall (25% progress)','Waterfall (25% progress)','Senior');
+const cycle=presetScenario('Agile (10-day cycle)','Agile (10-day cycle)','Senior');
+const scenarios=[waterfall,agile,aligned,progress,cycle,expensive('Expensive existing what',[0]),expensive('Expensive future what',[1]),expensive('Expensive existing how',[2]),expensive('Expensive future how',[3]),expensive('Expensive existing',[0,2]),expensive('Expensive future',[1,3]),expensive('Expensive all',[0,1,2,3]),wait];
 const job={environment:defaultEnvironment(),scenarios,size,people,runs:n,seed,checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:limit};
 const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const q=(a,p)=>a.length?a.slice().sort((a,b)=>a-b)[Math.max(0,Math.ceil(p*a.length)-1)]:null;
@@ -31,7 +33,7 @@ const results=scenarios.map(s=>{
   runs.push({seed:seed+i,complete,panic:r.release_panic_days,panicEffort:r.release_panic_effort,effort:r.effort,qa:r.qa_build_effort,ci:r.first_implementation_CI,cf:r.first_implementation_CF,post,tail,firstIndex,postDiscoveries:after.reduce((v,e)=>v+Number(e.found??0),0),postResolution:after.filter(e=>e.action==='resolve').length,postInvalidation:after.reduce((v,e)=>v+Number(e.rework??0),0),postScope:after.reduce((v,e)=>v+Number(e.n??0),0),trajectory:s.name==='CA'&&r.release_panic_days>1?events.slice(firstIndex).map(e=>({day:Number(e.day??e.E/people)-first,remaining:Math.max(0,e.T-e.I-Number(e.P??0)),CI:e.CI,CF:e.CF,action:e.action,found:Number(e.found??0),rework:Number(e.rework??0),scope:Number(e.n??0)})):undefined});
  }
  const ok=runs.filter(r=>r.complete);
- return {name:s.name,config:p,runs,completed:ok.length,attempted:n,mean:avg(ok.map(r=>r.panic)),median:q(ok.map(r=>r.panic),.5),p90:q(ok.map(r=>r.panic),.9),over1:ok.filter(r=>r.panic>1).length,ci:avg(ok.map(r=>r.ci)),cf:avg(ok.map(r=>r.cf)),both:ok.filter(r=>r.ci>=p.CG&&r.cf>=p.CG).length,post:activities.map((_,i)=>avg(ok.map(r=>r.post[i]))),tail:[0,1,2,3,4].map(i=>({offset:[-5,-2,-1,-.5,0][i],ci:avg(ok.flatMap(r=>r.tail[i]?[r.tail[i].CI]:[])),cf:avg(ok.flatMap(r=>r.tail[i]?[r.tail[i].CF]:[]))})),postDiscoveryRuns:ok.filter(r=>r.postDiscoveries>0).length,reopened:ok.filter(r=>r.post[0]>1e-9).length};
+ return {name:s.name,config:p,runs,completed:ok.length,attempted:n,mean:avg(ok.map(r=>r.panic)),effort:avg(ok.map(r=>r.effort)),median:q(ok.map(r=>r.panic),.5),p90:q(ok.map(r=>r.panic),.9),over1:ok.filter(r=>r.panic>1).length,ci:avg(ok.map(r=>r.ci)),cf:avg(ok.map(r=>r.cf)),both:ok.filter(r=>r.ci>=p.CG&&r.cf>=p.CG).length,post:activities.map((_,i)=>avg(ok.map(r=>r.post[i]))),tail:[0,1,2,3,4].map(i=>({offset:[-5,-2,-1,-.5,0][i],ci:avg(ok.flatMap(r=>r.tail[i]?[r.tail[i].CI]:[])),cf:avg(ok.flatMap(r=>r.tail[i]?[r.tail[i].CF]:[]))})),postDiscoveryRuns:ok.filter(r=>r.postDiscoveries>0).length,reopened:ok.filter(r=>r.post[0]>1e-9).length};
 });
 mkdirSync('dist/reports',{recursive:true});
 writeFileSync('dist/reports/release-panic-audit.json',JSON.stringify({job,activities,results}));
