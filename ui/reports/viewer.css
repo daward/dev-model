@@ -151,3 +151,15 @@
 .report-data[open] summary::before{content:"−"}
 .report-data summary:focus-visible{outline:2px solid #176a60;outline-offset:2px}
 .report-data .tablewrap{margin-top:8px;max-width:100%;min-width:0;overflow-x:auto}
+
+/* Inline vocabulary help is deliberately quiet: no extra icons or layout. */
+.report-term{cursor:help;text-decoration-line:underline;text-decoration-style:dotted;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:#52827b}
+.report-term:hover{color:#155c51;text-decoration-style:solid}
+.report-term:focus-visible{outline:2px solid #176a60;outline-offset:2px;border-radius:2px}
+svg text.report-term:hover{fill:#155c51}
+.report-vocabulary{box-sizing:border-box;max-width:calc(100vw - 32px);width:420px;max-height:calc(100dvh - 48px);overflow:auto;padding:22px;border:1px solid #c9d8d0;border-radius:10px;background:#fff;color:#172d2e;box-shadow:0 14px 42px #172d2e30}
+.report-vocabulary::backdrop{background:#172d2e40}
+.report-vocabulary h2{font-size:21px;letter-spacing:-.02em;margin:0 0 10px}
+.report-vocabulary p{font-size:15px;line-height:1.45;margin:0 0 12px}
+.report-vocabulary .report-vocab-example{padding:12px;background:#f1f6f3;border-radius:6px}
+.report-vocabulary .report-vocab-close{display:block;margin-left:auto}

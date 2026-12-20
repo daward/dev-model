@@ -27,6 +27,22 @@
      const chart=slide.querySelector('svg[aria-label="Team activity over elapsed time: Waterfall, Agile and Continuous Alignment"]');
      if(!chart||!['Waterfall','Agile','Continuous Alignment (CA)'].every(name=>[...chart.querySelectorAll('text')].some(label=>label.textContent===name)))throw Error('Missing activity profile label');
     }
+    const trigger=slide.querySelector('.report-term');
+    if(!trigger)throw Error('Missing vocabulary help '+file+' '+(i+1));
+    const checkTerm=async (term,keyboard=false)=>{
+     term.dispatchEvent(keyboard?new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}):new w.MouseEvent('click',{bubbles:true,cancelable:true}));
+     const pop=d.querySelector('dialog.report-vocabulary[open]');
+     if(!pop||!pop.querySelector('h2')?.textContent||!pop.querySelector('.report-vocab-example')?.textContent)throw Error('Vocabulary popup did not open '+file+' '+(i+1));
+     pop.querySelector('button').click();if(pop.open)throw Error('Vocabulary popup did not close');
+     await pause(20);
+    };
+    await checkTerm(trigger);
+    if(file==='economics-of-listening'&&i===2){
+     const cost=slide.querySelector('[data-term="fixed cost per examination"]');
+     if(!cost)throw Error('Missing examination cost definition');
+     await checkTerm(cost,true);
+     if(width===1366){const axis=slide.querySelector('svg text.report-term');if(!axis)throw Error('Missing chart vocabulary');await checkTerm(axis);}
+    }
     for(const tab of slide.querySelectorAll('[role="tab"]')){
      if(!tab.isConnected)continue;tab.click();
      const updated=d.querySelector('.report-slide');
