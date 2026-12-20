@@ -5,12 +5,12 @@ import {presetScenario} from './report-configuration.mjs';
 import {activityTrace,activities} from '../dist/ui/activity.js';
 const size=400,people=10,seed=94000,n=96,limit=50;
 const aligned=presetScenario('CA','Agile','Continuously aligned');
-const agile=presetScenario('Agile','Agile','Senior');
-const waterfall=presetScenario('Waterfall','Waterfall','Senior');
+const agile=presetScenario('Economic Agile','Agile','Senior');
+const waterfall=presetScenario('Economic Waterfall','Waterfall','Senior');
 function expensive(name,indices){const s=structuredClone(aligned);s.name=name;for(const i of indices)s.capabilities.channels[i].cost=4;return s;}
 const wait=structuredClone(aligned);wait.name='CA, five-day review wait';wait.capabilities.tDB=5;
-const progress=presetScenario('Waterfall (25% progress)','Waterfall (25% progress)','Senior');
-const cycle=presetScenario('Agile (10-day cycle)','Agile (10-day cycle)','Senior');
+const progress=presetScenario('Waterfall','Waterfall (25% progress)','Senior');
+const cycle=presetScenario('Agile','Agile (10-day cycle)','Senior');
 const scenarios=[waterfall,agile,aligned,progress,cycle,expensive('Expensive existing what',[0]),expensive('Expensive future what',[1]),expensive('Expensive existing how',[2]),expensive('Expensive future how',[3]),expensive('Expensive existing',[0,2]),expensive('Expensive future',[1,3]),expensive('Expensive all',[0,1,2,3]),wait];
 const job={environment:defaultEnvironment(),scenarios,size,people,runs:n,seed,checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:limit};
 const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
