@@ -32,8 +32,8 @@ export function mobileBars(rows,max,caption){
  '<div class="mobile-bar-row"><div class="mobile-bar-heading"><strong>'+esc(r.name)+'</strong><span>'+esc(r.value)+'</span></div><div class="mobile-bar-line"><div class="mobile-bar-track" aria-hidden="true">'+r.segments.map(([v,c])=>'<i style="width:'+Math.max(0,v/max*100)+'%;background:'+c+'"></i>').join('')+'</div>'+(inlineNotes?'<span class="mobile-bar-note">'+esc(r.note)+'</span>':'')+'</div>'+(!inlineNotes&&r.note?'<div class="mobile-bar-note">'+esc(r.note)+'</div>':'')+'</div>').join('')+'</div>';
 }
 
-// Keep charts and their supporting tables together on wide screens. The
-// source order stays chart, legend, table for narrow screens.
+// Supporting tables belong below the full-width chart, collapsed by default.
 export function evidenceLayout(body){
- return body.replace(/(<svg [\s\S]*?<\/svg>)(<div class="legend">[\s\S]*?<\/div>)?(<div class="tablewrap(?: [^"]*)?">[\s\S]*?<\/table><\/div>)/g,(_,chart,legend,table)=>'<div class="evidence-pair"><div class="evidence-chart">'+chart+(legend??'')+'</div>'+table+'</div>');
+ if(!/<svg\b|class="mobile-bars"|class="compact-chart"/.test(body)||body.includes('class="mobile-heat"'))return body;
+ return body.replace(/<div class="tablewrap(?: [^"]*)?">[\s\S]*?<\/table><\/div>/g,table=>'<details class="report-data"><summary>See data</summary>'+table+'</details>');
 }

@@ -28,6 +28,12 @@
      const updated=d.querySelector('.report-slide');
      if(updated.scrollHeight>updated.clientHeight+2)throw Error('Trapped tab content '+file+' '+(i+1)+' '+width);
     }
+    if(slide.querySelector('.evidence-pair'))throw Error('Side-by-side chart and table');
+    for(const disclosure of slide.querySelectorAll('details.report-data')){
+     if(disclosure.open||!disclosure.querySelector('table'))throw Error('Data disclosure not collapsed');
+     disclosure.querySelector('summary').click();if(!disclosure.open)throw Error('See data did not expand');
+     disclosure.querySelector('summary').click();if(disclosure.open)throw Error('See data did not close');
+    }
     if(file==='release-panic'&&i===9){
      const terms=[...slide.querySelectorAll('[data-examination-term]')];
      if(terms.length!==11)throw Error('Missing examination definitions');

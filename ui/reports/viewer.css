@@ -118,12 +118,10 @@
 #report:fullscreen .report-frame{height:auto;min-height:100dvh}
 @media(max-width:800px){.report-slide{padding:16px}.report-slide>svg,.report-slide:has(>.tablewrap)>svg{max-height:none}.report-frame .report-bottom{padding:5px 38px;position:sticky;bottom:0}.report-prev,.report-next,#report:fullscreen .report-prev,#report:fullscreen .report-next{position:absolute;top:auto;bottom:5px;transform:none;margin:0;z-index:4}.report-slide .intro p{font-size:16px}.report-slide .tablewrap th,.report-slide .tablewrap td{padding:5px}.report-slide .release-rule-table th,.report-slide .release-rule-table td{font-size:11px}.report-slide .mobile-bars{gap:8px;margin-block:10px}.report-slide .mobile-bar-heading{font-size:13px}}
 
-.evidence-pair{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:center;margin-block:8px}.evidence-chart{min-width:0}.evidence-pair .tablewrap{min-width:0}.evidence-pair .evidence-chart svg{max-height:310px}.evidence-pair .legend{font-size:12px}.report-slide .evidence-pair table{font-size:12px}@media(max-width:1050px){.evidence-pair{grid-template-columns:1fr}.evidence-pair .evidence-chart svg{max-height:none}}
 
-/* The largest comparison uses both columns on wide screens instead of
-   stacking two sets of controls, a full chart and annotations vertically. */
-.release-comparison-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:22px;align-items:start}
-.release-comparison-chart{min-width:0;align-self:center}.release-comparison-chart svg{max-height:none}
+/* Release comparison controls sit above the full-width chart. */
+.release-comparison-layout{display:block}
+.release-comparison-chart{min-width:0}.release-comparison-chart svg{width:100%;max-height:none}
 .release-comparison-controls .report-tabs{margin-top:5px}
 @media(min-width:1100px) and (max-height:850px){
  .report-shell{margin-block:8px}
@@ -140,10 +138,8 @@
  .report-slide .report-tabs button{padding:5px 9px}
  .report-slide .tablewrap th,.report-slide .tablewrap td{padding:5px 8px}
  .report-slide .sensitivity-impact{margin-bottom:5px}
- .report-slide .evidence-pair{margin-block:4px}
  .report-provenance{padding:4px 0}
 }
-@media(max-width:1000px){.release-comparison-layout{grid-template-columns:1fr;gap:8px}}
 
 /* Examination channel names are actual buttons, not inert SVG labels. */
 .examination-chart{display:grid;grid-template-columns:minmax(160px,1.1fr) minmax(0,2.4fr) max-content;column-gap:14px;row-gap:4px;align-items:center;margin:12px 0 7px;font-size:13px;color:#425e58;font-variant-numeric:tabular-nums}
@@ -168,3 +164,14 @@
 @media(max-width:570px){.examination-chart{grid-template-columns:minmax(0,1.25fr) minmax(0,1.3fr) max-content;column-gap:7px;row-gap:9px;font-size:12px}.examination-chart-head{font-size:11px}.examination-term{font-size:12px;min-height:35px}.examination-bar-cell{grid-template-columns:minmax(0,1fr) 30px;gap:4px}.examination-bar-track{height:15px}.examination-ticks{padding-right:34px;font-size:9px}.examination-ticks span:not(:first-child):not(:last-child){display:none}}
 
 .inline-examination-term{display:inline;padding:0;font:inherit;min-height:0;vertical-align:baseline}
+
+/* Full-width charts, with optional supporting tables. Do not squeeze a
+   chart to make room for data. Long slides use normal page scrolling. */
+.report-slide>svg,.report-slide:has(>.tablewrap)>svg{width:100%;height:auto;max-height:none}
+.report-data{margin:6px 0 8px}
+.report-data summary{display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:6px 12px;border:1px solid #c9d8d0;border-radius:6px;color:#155c51;background:#fff;font-size:13px;font-weight:650;list-style:none}
+.report-data summary::-webkit-details-marker{display:none}
+.report-data summary::before{content:"+";font-size:16px;line-height:1}
+.report-data[open] summary::before{content:"−"}
+.report-data summary:focus-visible{outline:2px solid #176a60;outline-offset:2px}
+.report-data .tablewrap{margin-top:8px;max-width:100%;min-width:0;overflow-x:auto}
