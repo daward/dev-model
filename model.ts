@@ -404,6 +404,8 @@ export interface Result {
     [key: string]: number | Forecast[] | ResearchCheckpoint[] | Event[] | StoryResolution[] | undefined;
 }
 export interface Options {
+    /** Research-only: compare analytic cost of examining now or after building. */
+    timingAnalytic?: boolean | 'resolution-aware';
     /** Research-only: compare immediate review to postponing by one or more stories. */
     timingLookahead?: {samples:number; maxStories:number};
     /** Internal counterfactual first action, not a production timing policy. */
@@ -480,6 +482,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const examination = [0,0,0,0,0];
     let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
     let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, timingCommit=false;
+    if(o.timingAnalytic)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&p.release_rule==='strict'&&!o.timingLookahead,'unsupported analytic timing configuration');
     if(o.timingLookahead)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&p.release_rule==='strict'&&Number.isInteger(o.timingLookahead.samples)&&o.timingLookahead.samples>0&&Number.isInteger(o.timingLookahead.maxStories)&&o.timingLookahead.maxStories>0,'unsupported lookahead configuration');
 
     let firstImplementationEffort:number|undefined, firstImplementationDay:number|undefined, firstImplementationCI:number|undefined, firstImplementationCF:number|undefined;
@@ -602,6 +605,99 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         case 'consequence_first': return [Number(kind === 'resolve'), benefit, net / cost];
         default: throw Error('unknown policy');
     } }); }
+    // Deterministic expected-cost comparison. No sampled futures, hidden
+    // target, or changes to the simulated cost/decay/discovery mechanisms.
+    // Approximate the cost of one intermediate examination and the same
+    // remaining implementation/release with that examination later or omitted.
+    function analyticReview(W:number):Candidate|undefined{
+        if(W<=1e-9)return undefined;
+        const A=exposed(), rate=d.map(v=>v/p.R), target=-Math.log(p.CG)*uncertaintyShare;
+        const theta=(j:number)=>isExisting(j)?p.thetaI:p.thetaF;
+        const relevant=(j:number,a:number)=>isExisting(j)?a:Math.max(0,T-a);
+        const size=(j:number,a:number)=>examinationSize(relevant(j,a),questionComplexity(p,j));
+        const questionCost=(j:number,a:number)=>{
+            const resolve=p.fR+resolutionWork(p,j,relevant(j,a))/p.kR;
+            let at=a;
+            if(o.timingAnalytic==='resolution-aware'){
+                // Preserve the real resolution rule. A discovery does not
+                // necessarily mean immediate resolution; its resolution
+                // effort is fixed at discovery while affected work can grow.
+                const need=(p.thetaR*resolve*p.kB-m[j][1])/m[j][2];
+                const complexity=questionComplexity(p,j);
+                if(need>affectedWork(relevant(j,a),complexity)){
+                    if(isExisting(j)){
+                        // Invert affectedWork(s,c)=min(s,s^c).
+                        const crossing=need<=1?need:complexity>0?Math.pow(need,1/complexity):Infinity;
+                        at=Math.min(T,Math.max(a,crossing));
+                    }else at=T; // future-work value only falls as it is built
+                }
+            }
+            return resolve+invalidatedWork(p,j,at,m[j][2])/p.kB;
+        };
+        function projectedBuild(h:number[],a:number,b:number):{h:number[];cost:number}{
+            if(b<=0)return {h:h.slice(),cost:0};
+            const cost=b/p.kB+(gated?reviewCost(p,p.story_size)*b/p.story_size:0);
+            const next=h.map((v,j)=>v+rate[j]*cost);
+            if(p.action_dependent_decay){const dt=rate[1]*cost;next[0]+=Math.max(0,dt+Math.exp(-h[1])*Math.expm1(-dt));}
+            if(p.risk_transfer_on_build){const f=Math.min(1,b/Math.max(1e-9,T-a));for(const j of [1,4]){const moved=next[j]*f;next[j]-=moved;next[j-1]+=moved;}}
+            // Expected incidental acquisition, aggregated at the end of this
+            // projected build segment; its actual execution is unchanged.
+            const r=gated?reviewRate:(p.kDB??detectionRate(p,3)*(p.incidentalScale??1));
+            const found=next[3]*(-Math.expm1(b*Math.log1p(-p.betaB*(-Math.expm1(-r/p.kB/size(3,a+b))))));
+            next[3]-=found;
+            return {h:next,cost:found/q[2]*questionCost(2,a+b)};
+        }
+        function projectedExam(h:number[],a:number,j:number,x:number):{h:number[];cost:number}{
+            const f=detectionCost(p,j),b=detectionRate(p,j)/size(j,a);
+            const next=h.map((v,k)=>v+rate[k]*(f+x));
+            const [after,removed]=flow(h[j]+rate[j]*f,rate[j],b,x);
+            next[j]=after;
+            // Every discovered question has resolution effort and expected
+            // invalidation in the engine, including future-channel questions.
+            // Actual required scope is fixed, so newly understood scope is
+            // not counted as either new expenditure or an avoidable loss.
+            return {h:next,cost:theta(j)*(f+x)+removed/q[j]*questionCost(j,a)};
+        }
+        function releaseCost(h:number[],a:number):number{
+            let result=0;
+            // Independent-channel approximation to the release planner.
+            // Match the half-target for each channel; include latent building
+            // repair below the confidence threshold, as the release audit does.
+            for(const j of ids){
+                const effort=accept(p,size(j,a),h[j],j,target);
+                if(!Number.isFinite(effort))return Infinity;
+                const f=detectionCost(p,j),b=detectionRate(p,j)/size(j,a);
+                const [remaining,removed]=effort>0?flow(h[j]+rate[j]*f,rate[j],b,Math.max(0,effort-f)):[h[j],0];
+                // Mandatory release is not a discretionary examination decision.
+                // Its expenditure is real and does not change with sensitivity.
+                result+=effort+removed/q[j]*questionCost(j,a)+remaining/q[j]*invalidatedWork(p,j,a,m[j][2])/p.kB;
+            }
+            return result;
+        }
+        const done=projectedBuild(H,A,W);
+        const omit=done.cost+releaseCost(done.h,T);
+        // Candidate timing grid is a numerical search, not a schedule.
+        // A near-term step and progressively larger delays up to completion.
+        const delays=[0,Math.min(W,1),...Array.from({length:7},(_,i)=>W*(i+1)/8)].filter(b=>b<W-1e-9);
+        const states=delays.map(delay=>({delay,...projectedBuild(H,A,delay)}));
+        let chosen:Candidate|undefined;
+        for(const j of ids){
+            let now=Infinity,bestLater=omit,nowX=0;
+            for(const st of states){
+                const a=A+st.delay, b=detectionRate(p,j)/size(j,a);
+                if(st.h[j]<=1e-12)continue;
+                for(const factor of [.125,.25,.5,1,2,4]){
+                    const x=factor/b,exam=projectedExam(st.h,a,j,x),finish=projectedBuild(exam.h,a,W-st.delay);
+                    const cost=st.cost+exam.cost+finish.cost+releaseCost(finish.h,T);
+                    if(st.delay===0){if(cost<now){now=cost;nowX=x;}}
+                    else bestLater=Math.min(bestLater,cost);
+                }
+            }
+            const net=bestLater-now;
+            if(net>1e-9&&nowX>0&&(!chosen||net>chosen.net))chosen={kind:'review',j,x:nowX,net,benefit:bestLater,cost:now};
+        }
+        return chosen;
+    }
     // Common-random-number counterfactuals, from observable project state.
     // The forecast uses the understood scope plus the prior expected as-yet
     // unrecognized correction, never actualScope, nor the actual future RNG.
@@ -746,7 +842,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             continue;
         }
         if(forcedReview){const r=forcedReview;forcedReview=undefined;examine(r.j,r.x);continue;}
-        const review = builtUnits+1e-9<deferUntil ? undefined : p.decision_policy === 'legacy' ? best(reviewCandidates(), a => [a.net]) : action?.kind === 'review' ? action : undefined;
+        const review = builtUnits+1e-9<deferUntil ? undefined : o.timingAnalytic ? analyticReview(W) : p.decision_policy === 'legacy' ? best(reviewCandidates(), a => [a.net]) : action?.kind === 'review' ? action : undefined;
         if (review) {
             const delay=o.timingLookahead&&!timingCommit&&W>1e-9?chooseTiming(review,W):0;
             if(delay>0){deferUntil=builtUnits+delay;timingCommit=true;}

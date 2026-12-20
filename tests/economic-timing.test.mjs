@@ -1,0 +1,43 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {simulate} from '../dist/model.js';
+import {presetScenario} from '../dist/ui/presets.js';
+import {scenarioConfig,defaultEnvironment} from '../dist/ui/configuration.js';
+import {pairedDifference} from '../scripts/paired-statistics.mjs';
+
+const analytic=process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
+const n=Number(process.env.CA_TIMING_RUNS??96);
+const cases=[
+ {cap:'Senior',decay:.025,progress:[33,4,4],time:[2,1,1]},
+ {cap:'Continuously aligned',decay:.025,progress:[25,2,2],time:[7,1,1]},
+ {cap:'Senior',decay:.05,progress:[10,2,2],time:[30,4,4]},
+ {cap:'Continuously aligned',decay:.05,progress:[15,2,2],time:[3,2,2]},
+];
+// Scheduled configurations were selected on separate seeds in the original
+// batching comparison. Do not reselect them on the validation block.
+for(const [idx,c] of cases.entries()){
+ if(process.env.CA_TIMING_CASE!==undefined&&Number(process.env.CA_TIMING_CASE)!==idx)continue;
+ test('neutral economic timing versus batching: '+c.cap+', decay '+c.decay,t=>{
+  const s=presetScenario('Matched','Agile',c.cap);
+  s.environment.confidence_decay=c.decay;
+  const base=scenarioConfig({size:200,people:10,environment:defaultEnvironment()},s);
+  function run(trigger,interval,e,f){
+   const p={...base,examination_trigger:trigger,examination_interval:interval,thetaI:1/e,thetaF:1/f};
+   return Array.from({length:n},(_,i)=>{
+    const seed=151000+idx*n+i;
+    const r=simulate(p,seed,{budget:10000,...(trigger==='economic'&&analytic?{timingAnalytic:analytic}:{})});
+    assert.equal(r.actual_scope,200);
+    assert.ok(Number.isFinite(r.delivery_plus_remaining_build_effort));
+    return {seed,complete:true,adjusted:r.delivery_plus_remaining_build_effort};
+   });
+  }
+  const economic=run('economic',undefined,1,1);
+  const results=['progress','time'].map(trigger=>{
+   const rows=run(trigger,...c[trigger]),diff=pairedDifference(rows,economic,r=>r.adjusted);
+   return {trigger,mean:diff.mean,lo:diff.lo,hi:diff.hi};
+  });
+  t.diagnostic(JSON.stringify({policy:analytic?'analytic':'current',case:c,results}));
+  // Negative difference means batching was cheaper.
+  assert.ok(results.every(r=>r.hi>=0),'A screened batching schedule demonstrably outperforms neutral economic timing: '+JSON.stringify(results));
+ });
+}
