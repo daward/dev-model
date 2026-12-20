@@ -41,3 +41,25 @@ for(const [idx,c] of cases.entries()){
   assert.ok(results.every(r=>r.hi>=0),'A screened batching schedule demonstrably outperforms neutral economic timing: '+JSON.stringify(results));
  });
 }
+
+// Larger report-sized workload and authentic cadence, holding resolution and
+// capabilities constant; neutral discretionary bias rather than the Waterfall
+// preset's deliberately high future-examination priority.
+for(const [idx,policy] of ['Waterfall','Agile'].entries()){
+ if(process.env.CA_TIMING_CASE!==undefined&&Number(process.env.CA_TIMING_CASE)!==idx+cases.length)continue;
+ test('400-unit neutral economic timing versus scheduled '+policy,t=>{
+  const job={size:400,people:10,environment:defaultEnvironment()};
+  const configs=[scenarioConfig(job,presetScenario(policy,idx?'Agile (10-day cycle)':'Waterfall (25% progress)','Senior')),
+   {...scenarioConfig(job,presetScenario(policy,policy,'Senior')),thetaI:1,thetaF:1}];
+  const rows=configs.map((p,j)=>Array.from({length:n},(_,i)=>{
+   const seed=170000+idx*n+i;
+   const r=simulate(p,seed,{budget:20000,...(j&&analytic?{timingAnalytic:analytic}:{})});
+   assert.equal(r.actual_scope,400);
+   assert.ok(Number.isFinite(r.delivery_plus_remaining_build_effort));
+   return {seed,complete:true,adjusted:r.delivery_plus_remaining_build_effort};
+  }));
+  const d=pairedDifference(rows[0],rows[1],r=>r.adjusted);
+  t.diagnostic(JSON.stringify({policy:analytic||'current',size:400,process:policy,mean:d.mean,lo:d.lo,hi:d.hi}));
+  assert.ok(d.hi>=0,'The scheduled cadence demonstrably outperforms neutral economic timing');
+ });
+}

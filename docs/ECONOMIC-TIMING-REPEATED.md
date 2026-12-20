@@ -59,3 +59,22 @@ The mean release panic increased versus the old economic rule in all four
 cases. It must not be claimed that the new timing rule eliminates release
 panic. Permissive release needs an appropriate terminal objective before
 making causal strict-versus-permissive comparisons with this candidate.
+
+## Additional 400-unit validation
+
+96 fresh matched seeds: neutral discretionary timing versus the authentic
+cadences, holding resolution settings and capabilities constant. Against
+25%-progress Waterfall, adjusted expenditure was 1098.35 versus 1092.80 PD
+(batch minus economic: -5.54, 95% interval [-27.89, 17.58]). Against 10-day
+Agile, 877.20 versus 905.65 PD (28.45, [10.84, 46.25]). These larger tests are
+now part of the timing gate.
+
+A scratch report build using the candidate for strict economic scenarios
+showed that the existing report's panic claim needs revision: CA panic was
+1.25 and 1.10 days at 400 and 800 units. In the 400-unit audit, economic
+Agile had 8.88 days of panic versus 6.26 for scheduled Agile despite lower
+total effort. CA had 0.91 days. The Illusion of Progress ordering survives
+at 90% and 100%; the Economics of Examination sweep minima are now 1x for
+all three fixed examination costs. This scratch build uses the previous
+rule in permissive scenarios and is not valid as a controlled comparison
+of release rules.
