@@ -51,6 +51,8 @@ export interface Config {
     examination_interval?: number;
     /** Experimental scalar realized scope accounting; no pre-generated questions. */
     world_model?: 'legacy' | 'actual_scope';
+    /** Experimental: extra existing-what confidence decay during building and resolution. */
+    action_dependent_decay?: boolean;
     release_rule: 'strict' | 'permissive';
     story_size: number;
     build_variability: number;
@@ -473,13 +475,21 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         consumeDue();examinationActive=false;
         log('examination_period_end',{position:schedulePosition(),next_trigger:nextExamination*interval!});
     }
-    function spend(x: number, j = -1, built = 0) { if (E + x > budget + 1e-8)
+    function spend(x: number, j = -1, built = 0, resolving = false) { if (E + x > budget + 1e-8)
         throw Error('resource limit'); const old = H.slice(); let removed = 0; for (const k of ids) {
         const [h, v] = flow(H[k], d[k] / p.R, k === j && physicalSize(k) > 0 ? detectionRate(p,k) / physicalSize(k) : 0, x);
         H[k] = h;
         if (k === j)
             removed = v / q[k];
-    } pendingArea += P()*x/p.R; if(gated) openPending += built; else I += built; peakPending=Math.max(peakPending,P()); for (const k of [0,1]) {
+    }
+    // During building or resolution only, add existing-what hazard at the
+    // ordinary channel decay rate times (1 - future-what confidence).
+    // Integrate over the action since future-what confidence itself decays.
+    if(p.action_dependent_decay && (built>0 || resolving)){
+        const a=d[1]*x/p.R;
+        H[0]+=Math.max(0,a+Math.exp(-old[1])*Math.expm1(-a));
+    }
+    pendingArea += P()*x/p.R; if(gated) openPending += built; else I += built; peakPending=Math.max(peakPending,P()); for (const k of [0,1]) {
         const c = (confidence(old,k) + confidence(H,k)) / 2;
         areas[k] += x / p.R * c;
         gaps[k] += x / p.R * T * (1 - c);
@@ -607,7 +617,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 item = action?.kind === 'resolve' ? action.item! : best(known, v => [-v[1]])!;
             const [j, c, n, r] = item, cost = p.fR + c / p.kR;
             if ((atRelease && eligible.length > 0) || (!atRelease && ((p.decision_policy === 'legacy' && value(j, W) > p.thetaR * cost) || action?.kind === 'resolve'))) {
-                spend(cost);
+                spend(cost,-1,0,true);
                 Z += cost;
                 known.splice(known.indexOf(item), 1);
                 const loss = invalidatedWork(p,j,exposed(),r), fraction=exposed()>0?loss/exposed():0;

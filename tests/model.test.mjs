@@ -184,3 +184,44 @@ test('release sizing uses physical scope consistently and avoids cycling just be
  assert.ok(r.CI>=p.CG-1e-8&&r.CF>=p.CG-1e-8);
  assert.ok(r.effort<5000,'acceptance solver should not cycle through confidence thresholds');
 });
+
+test('action-dependent decay increases existing-what risk during building only to the extent future what is uncertain',()=>{
+ const p=config({...simple,reviewRequired:false,CG:.5,confidence_decay:.025,thetaI:1000,thetaF:1000,action_dependent_decay:true});
+ for(const CF0 of [1,.81,.04]){
+  const r=simulate({...p,CF0},1,{trace:true,budget:1000}),e=r.events[0];
+  assert.equal(e.action,'build');
+  const a=.025/20*e.E, extra=a+Math.sqrt(CF0)*Math.expm1(-a);
+  near(e.CIwhat,Math.sqrt(p.CI0)*Math.exp(-a-extra));
+  near(e.CIhow,Math.sqrt(p.CI0)*Math.exp(-a));
+  near(e.CFwhat,Math.sqrt(CF0)*Math.exp(-a));
+  near(e.CFhow,e.CFwhat);
+ }
+});
+test('resolution adds the same action-dependent decay without creating new questions or scope',()=>{
+ const p=config({...simple,reviewRequired:false,CG:.5,confidence_decay:.025,thetaR:.01,action_dependent_decay:true});
+ const snapshot={I:5,T:10,H:[.1,1,0,.1,.1],E:0,known:[[1,1,0,0]],gross:0,trial:1};
+ const r=simulate(p,1,{snapshot,trace:true,budget:1000}),e=r.events[0];
+ assert.equal(e.action,'resolve');assert.equal(e.I,5);assert.equal(e.T,10);
+ const a=.025/20*e.E,extra=a+Math.exp(-1)*Math.expm1(-a);
+ near(e.CIwhat,Math.exp(-.1-a-extra));near(e.CIhow,Math.exp(-.1-a));
+ near(e.CFwhat,Math.exp(-1-a));
+});
+test('examination, code review and waiting do not incur action-dependent decay',()=>{
+ const p=config({...simple,T0:20,tDB:3,CG:.9,confidence_decay:.025,action_dependent_decay:true});
+ const r=simulate(p,1,{trace:true,budget:1000});
+ const seen=new Set();
+ for(const [i,e] of r.events.entries()){
+  if(i===0)continue;
+  const prev=r.events[i-1];
+  if(e.action==='wait_review'||e.action==='code_review'||(e.action==='review'&&e.channel!==0)){
+   seen.add(e.action);near(e.CIwhat/prev.CIwhat,Math.exp(-.025*p.R/20*(e.day-prev.day)));
+  }
+ }
+ for(const action of ['wait_review','code_review','review'])assert.ok(seen.has(action),action);
+});
+test('disabled or zero action-dependent decay preserves the seeded trajectory exactly',()=>{
+ const p=config({...simple,T0:40,CF0:.4,confidence_decay:.025});
+ assert.deepEqual(simulate({...p,action_dependent_decay:false},42,{trace:true}),simulate(p,42,{trace:true}));
+ const z={...p,confidence_decay:0};
+ assert.deepEqual(simulate({...z,action_dependent_decay:true},42,{trace:true}),simulate(z,42,{trace:true}));
+});

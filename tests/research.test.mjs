@@ -180,3 +180,15 @@ test('scalar actual scope mode is exposed and the seeded world is removed',()=>{
  const s=invoke('research_json',{request_json:JSON.stringify({operation:'schema',arguments:{}})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
  assert.deepEqual(s.world_model.enum,['legacy','actual_scope']);
 });
+
+test('action-dependent decay is opt-in and mapped to the engine by the research API',()=>{
+ const profile={...scenario,action_dependent_decay:true,world_model:'actual_scope',examination_trigger:'progress',examination_interval:25};
+ const a=invoke('run_experiment',{...base,runs:1,environment:{...base.environment,confidence_decay:.025},scenarios:[profile,{...scenario,name:'Default'}]});
+ assert.equal(a.results[0].config.action_dependent_decay,true);
+ assert.equal(a.results[1].config.action_dependent_decay,undefined);
+ assert.equal(a.playground_url,null);
+ assert.equal(invoke('create_playground_link',{...base,scenarios:[{...scenario,action_dependent_decay:true}]}).playground_url,null);
+ assert.equal(invoke('describe_model',{}).action_dependent_decay.default,false);
+ const s=invoke('research_json',{request_json:JSON.stringify({operation:'schema',arguments:{}})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
+ assert.equal(s.action_dependent_decay.type,'boolean');
+});

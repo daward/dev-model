@@ -96,3 +96,16 @@ Set `world_model: "actual_scope"` on a scenario. The default remains
   and checkpoints. Forecasts reconstruct actual scope from their own sampled
   known consequences, not from the live scenario's scalar. No playground link
   is generated for this experimental mode.
+
+### Experimental action-dependent confidence decay
+
+Set `action_dependent_decay: true` on a research scenario (default false).
+During building and resolution, existing-what hazard increases at the ordinary
+per-channel decay rate multiplied by `1 - future-what confidence`, in addition
+to baseline decay. The integral uses future-what confidence throughout the
+action, rather than its value at an arbitrarily chosen action boundary. No
+extra hazard is added during examination, review or waiting; no known questions
+are created directly, no uncertainties are seeded, and examination sizing is
+unchanged. This is a structural hypothesis, not a calibrated law. There is no
+additional tunable decay coefficient. Experimental scenarios do not generate
+playground links; the default model and UI remain unchanged.
