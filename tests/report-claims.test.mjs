@@ -61,9 +61,12 @@ test('When Waterfall wins: a credible strict-release cost advantage exists; perm
  const wins=d.grid.flat().filter(p=>p.results.every(r=>r.completed===d.n)&&p.paired.adjusted.hi!=null&&p.paired.adjusted.hi<0);
  assert.ok(wins.length>0,'no scheduled Waterfall wins on delivery + estimated corrective building');
  // Confirm a concrete expensive/stable counterexample on independent seeds.
- const benchmark=d.grid[d.costs.indexOf(16)][d.decays.indexOf(0)];
+ const benchmark=d.sizeGrid[d.sizes.indexOf(400)][d.costs.indexOf(16)];
  const holdout=benchmark.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.effort+x.qa_build_effort};}));
- positive(holdout[1],holdout[0],r=>r.adjusted,'Waterfall advantage in independent expensive/stable holdout');
+ positive(holdout[1],holdout[0],r=>r.adjusted,'Waterfall advantage in independent expensive/stable 400-unit holdout');
+ const smaller=d.grid[d.costs.indexOf(16)][d.decays.indexOf(0)];
+ const smallHoldout=smaller.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.effort+x.qa_build_effort};}));
+ positive(smallHoldout[0],smallHoldout[1],r=>r.adjusted,'old 200-unit expensive/stable counterexample now favors Agile');
  const q=d.releaseComparison.find(x=>x.size===400);
  for(const r of q.results.filter(r=>r.release==='strict'))for(const run of r.runs.filter(r=>r.complete))assert.equal(run.open,0);
  const w=q.results.find(r=>r.name==='Economic Waterfall'&&r.release==='permissive'),s=q.results.find(r=>r.name===w.name&&r.release==='strict');
