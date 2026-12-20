@@ -132,3 +132,13 @@ remains the default; scheduled progress and time policies are available in
 the playground Process editor and research tools. Links are supported for
 ordinary playground-compatible jobs; arbitrary snapshots, forecast branches
 and projects above the playground size limit still have no link.
+
+### v0.22 default delivery rule
+
+Strict release is the default: known uncertainties must all be resolved,
+along with building currently known scope and reaching both confidence
+thresholds. Set `environment.release_rule: "permissive"` explicitly to
+reproduce permissive delivery, including when using an Agile strategy
+preset. This is a change of delivery policy, not engine mathematics.
+Results from different delivery rules should not be compared as if
+they deliver equivalent quality.

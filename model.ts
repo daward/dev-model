@@ -1,4 +1,4 @@
-/** Continuous Alignment v0.21; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.22; pooled-resource engine, no runtime dependencies. */
 export type ExaminationTrigger = 'economic' | 'progress' | 'time';
 export interface ExaminationPolicyState { next: number; active: boolean; }
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
@@ -62,7 +62,7 @@ export interface Config {
     requirements_complexity: number;
     code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'actual_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'permissive', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'actual_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };

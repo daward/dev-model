@@ -204,3 +204,17 @@ test('build risk transfer is enabled by default and independently selectable on 
  const s=invoke('research_json',{request_json:JSON.stringify({operation:'schema',arguments:{}})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
  assert.equal(s.risk_transfer_on_build.type,'boolean');
 });
+
+test('strict release is default for every research strategy; an explicit permissive release survives preset application',()=>{
+ const scenarios=['Balanced','Waterfall','Agile'].map(strategy=>({name:strategy,strategy}));
+ const d=invoke('describe_model',{});assert.equal(d.environment_defaults.release_rule,'strict');
+ const defaults=invoke('run_experiment',{...base,runs:1,scenarios});assert.ok(defaults.results.every(r=>r.config.release_rule==='strict'));
+ for(const release_rule of ['strict','permissive']){
+  const x=invoke('run_experiment',{...base,runs:1,environment:{release_rule},scenarios});
+  for(const r of x.results)assert.equal(r.config.release_rule,release_rule);
+  const y=invoke('create_playground_link',{...base,environment:{release_rule},scenarios});
+  const job=JSON.parse(decodeURIComponent(new URL(y.playground_url).hash.slice(1)));
+  assert.equal(job.environment.release_rule,release_rule);
+  for(const s of job.scenarios)assert.equal(s.process.release_rule,release_rule);
+ }
+});

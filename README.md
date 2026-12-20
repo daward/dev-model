@@ -60,7 +60,7 @@ cycle; custom intervals can be saved in the Process drawer.
 
 Existing research options can explicitly request v0.20 compatibility
 (`world_model: "legacy"`, `action_dependent_decay: false`,
-`risk_transfer_on_build: false`). The current reports have been regenerated on v0.21, with the model switches
+`risk_transfer_on_build: false`). The reports have been regenerated on v0.22, with the model switches
 explicitly recorded in their reproduction links. The main report experiments
 retain economic examination for comparison with the previous edition; the
 release panic audit also compares scheduled examination policies. Previous
@@ -85,11 +85,25 @@ This is a benchmark of economically nontrivial workloads, not an assumption
 that every possible project or environment should exhibit an interior optimum.
 
 The dedicated **Examination economics** CI check runs automatically on
-both maintained branches and pull requests. As of v0.21, the low-priority
-test is expected to fail: suppressing almost all discretionary examination
-is at least as cheap up to delivery as the best tested interior candidate.
-This is a genuine outstanding model defect, not an expected-failure
-annotation. The economics check is separate from the ordinary engine and
-deployment smoke tests so it can remain visibly red without blocking
-unrelated UI/report deployments. Do not promote new model mathematics
-without reviewing this check.
+both maintained branches and pull requests. The v0.21 permissive default failed
+the low-priority test. With strict release as the v0.22 default the benchmark
+passes both extremes on independent seeds. The original test and its assertions
+are unchanged. The economics check is separate from ordinary engine and
+deployment smoke tests. Do not promote new model mathematics without reviewing
+this check.
+
+
+### Model v0.22: strict release by default
+
+Delivery requires all discovered uncertainties to be resolved, all known
+scope built and both confidence thresholds met. This changes the stopping
+policy, not the discovery, uncertainty, confidence, or effort equations.
+Explicit `release_rule: "permissive"` remains supported for studies of
+quality trade-offs and historical reproduction. Existing configurations
+with an explicit delivery rule retain it; unspecified rules now default
+to strict. The built-in process presets and MCP defaults are aligned.
+All four reports use strict release as the primary delivery condition;
+a permissive control is retained in the release-panic mechanism data.
+Strict release is not proof of identical delivered quality: undiscovered
+problems may remain. In high-complexity or high-decay regimes, simulations
+can exhaust their expenditure limit under either policy.

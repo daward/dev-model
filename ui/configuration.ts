@@ -21,13 +21,13 @@ export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional
 export function applyStrategyPreset(s:Scenario,preset:string):void {
  s.strategy={...defaultStrategy(),...strategies[preset]};
  if(preset==='Agile'){
-  s.process={CG:.9,story_size:2.7,release_rule:'permissive'};
+  s.process={CG:.9,story_size:2.7,release_rule:'strict'};
   Object.assign(s.capabilities,{reviewRequired:true,tDB:0,fDB:.081,fR:1});
   s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:i%2===0?1:4}));
   return;
  }
  if(preset!=='TSP')return;
- s.process={CG:.9,story_size:2.27,release_rule:'permissive'};
+ s.process={CG:.9,story_size:2.27,release_rule:'strict'};
  Object.assign(s.capabilities,{reviewRequired:true,tDB:0,fDB:.155,fR:.5});
  s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:i%2===0?1:2}));
 }
