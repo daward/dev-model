@@ -192,3 +192,15 @@ test('action-dependent decay is opt-in and mapped to the engine by the research 
  const s=invoke('research_json',{request_json:JSON.stringify({operation:'schema',arguments:{}})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
  assert.equal(s.action_dependent_decay.type,'boolean');
 });
+
+test('build risk transfer is opt-in and independently selectable on research scenarios',()=>{
+ const profile={...scenario,risk_transfer_on_build:true,action_dependent_decay:true,world_model:'actual_scope'};
+ const a=invoke('run_experiment',{...base,runs:1,scenarios:[profile,{...scenario,name:'Default'}]});
+ assert.equal(a.results[0].config.risk_transfer_on_build,true);
+ assert.equal(a.results[0].config.action_dependent_decay,true);
+ assert.equal(a.results[1].config.risk_transfer_on_build,undefined);
+ assert.equal(invoke('create_playground_link',{...base,scenarios:[{...scenario,risk_transfer_on_build:true}]}).playground_url,null);
+ assert.equal(invoke('describe_model',{}).risk_transfer_on_build.default,false);
+ const s=invoke('research_json',{request_json:JSON.stringify({operation:'schema',arguments:{}})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
+ assert.equal(s.risk_transfer_on_build.type,'boolean');
+});

@@ -109,3 +109,15 @@ are created directly, no uncertainties are seeded, and examination sizing is
 unchanged. This is a structural hypothesis, not a calibrated law. There is no
 additional tunable decay coefficient. Experimental scenarios do not generate
 playground links; the default model and UI remain unchanged.
+
+### Experimental build risk transfer
+
+Set `risk_transfer_on_build: true` on a research scenario (default false).
+Each build action moves the fraction of future-what and future-how hazard
+corresponding to the fraction of remaining work implemented into the
+respective existing channels, conserving the sum for each pair. Actual-scope
+mode uses actual remaining work; otherwise, current understood remaining
+work is used. Pending work transfers on building, not again at code review.
+The experiment does not move known questions, seed unknown consequences,
+change decay rates, or move risk back upon invalidation. It is independently
+selectable from action-dependent decay, and does not generate playground links.

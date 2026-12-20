@@ -53,6 +53,8 @@ export interface Config {
     world_model?: 'legacy' | 'actual_scope';
     /** Experimental: extra existing-what confidence decay during building and resolution. */
     action_dependent_decay?: boolean;
+    /** Experimental: transfer undiscovered-problem risk as remaining work is built. */
+    risk_transfer_on_build?: boolean;
     release_rule: 'strict' | 'permissive';
     story_size: number;
     build_variability: number;
@@ -488,6 +490,16 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     if(p.action_dependent_decay && (built>0 || resolving)){
         const a=d[1]*x/p.R;
         H[0]+=Math.max(0,a+Math.exp(-old[1])*Math.expm1(-a));
+    }
+    // Building moves exposure, not known questions. Conserve total hazard for
+    // each what/how pair; use actual remaining work in the actual-scope world.
+    if(p.risk_transfer_on_build && built>0){
+        const remaining=trackActual?actualRemaining():Math.max(0,T-exposed());
+        const fraction=remaining>0?Math.min(1,built/remaining):1;
+        for(const j of [1,4]){
+            const moved=H[j]*fraction;
+            H[j]-=moved; H[j-1]+=moved;
+        }
     }
     pendingArea += P()*x/p.R; if(gated) openPending += built; else I += built; peakPending=Math.max(peakPending,P()); for (const k of [0,1]) {
         const c = (confidence(old,k) + confidence(H,k)) / 2;

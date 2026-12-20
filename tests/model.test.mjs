@@ -225,3 +225,37 @@ test('disabled or zero action-dependent decay preserves the seeded trajectory ex
  const z={...p,confidence_decay:0};
  assert.deepEqual(simulate({...z,action_dependent_decay:true},42,{trace:true}),simulate(z,42,{trace:true}));
 });
+
+test('build risk transfer conserves what/how confidence products and transfers the proportional hazard',()=>{
+ const p=config({...simple,reviewRequired:false,CI0:.81,CF0:.25,thetaI:1000,thetaF:1000,risk_transfer_on_build:true});
+ const r=simulate(p,1,{trace:true,budget:1000}),builds=r.events.filter(e=>e.action==='build').slice(0,10);
+ assert.equal(builds.length,10);
+ for(const e of builds){
+  const fraction=e.I/p.T0;
+  near(e.CIwhat,.9*Math.pow(.5,fraction));near(e.CIhow,e.CIwhat);
+  near(e.CFwhat,Math.pow(.5,1-fraction));near(e.CFhow,e.CFwhat);
+  near(e.CIwhat*e.CFwhat,.45);near(e.CIhow*e.CFhow,.45);
+ }
+ near(builds.at(-1).CF,1);
+});
+test('risk transfers when building pending work, not again on code review',()=>{
+ const p=config({...simple,CI0:.81,CF0:.25,thetaI:1000,thetaF:1000,risk_transfer_on_build:true});
+ const r=simulate(p,1,{trace:true,budget:1000});
+ for(const [i,e] of r.events.entries()){
+  if(e.action==='build'&&e.P>0&&e.E<=r.first_implementation_effort+1e-9){near(e.CFwhat,Math.pow(.5,1-(e.I+e.P)/p.T0));}
+  if(e.action==='code_review'){const prev=r.events[i-1];near(e.CFwhat,prev.CFwhat);near(e.CIwhat,prev.CIwhat);near(e.CFhow,prev.CFhow);}
+ }
+});
+test('risk transfer uses actual remaining work when tracking actual scope, without altering known questions',()=>{
+ const p=config({...simple,reviewRequired:false,thetaI:1000,thetaF:1000,thetaR:1000,world_model:'actual_scope',risk_transfer_on_build:true});
+ const snapshot={I:0,T:10,H:[.1,1,0,.2,2],E:0,known:[[1,100,10,0]],gross:0,trial:1};
+ const r=simulate(p,1,{snapshot,trace:true,budget:1000}),e=r.events[0];
+ assert.equal(e.action,'build');assert.equal(r.initial_actual_remaining_work,20);
+ near(e.CFwhat,Math.exp(-.95));near(e.CIwhat,Math.exp(-.15));
+ near(e.CFhow,Math.exp(-1.9));near(e.CIhow,Math.exp(-.3));
+ assert.equal(e.actual_scope,20);
+});
+test('risk transfer disabled preserves seeded results, including with action-dependent decay',()=>{
+ const p=config({...simple,confidence_decay:.025,CF0:.4,action_dependent_decay:true});
+ assert.deepEqual(simulate({...p,risk_transfer_on_build:false},42,{trace:true}),simulate(p,42,{trace:true}));
+});
