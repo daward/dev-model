@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>Report layout smoke test</title>
+<div id="result">PENDING</div><pre id="details"></pre>
+<script>
+(async()=>{
+ const result=document.querySelector('#result'),logs=[];
+ const pause=ms=>new Promise(r=>setTimeout(r,ms));
+ try{
+ const reports=[['release-panic',13],['illusion-of-progress',5],['economics-of-listening',7],['when-waterfall-wins',7]];
+ for(const [width,height] of [[1366,768],[390,844]]){
+  let count=0,above=0;
+  for(const [file,pages] of reports){
+   const f=document.createElement('iframe');f.width=width;f.height=height;
+   f.src='./reports/'+file+'.html';document.body.append(f);
+   for(let i=0;i<150&&!f.contentDocument?.querySelector('.report-slide');i++)await pause(50);
+   const d=f.contentDocument,w=f.contentWindow;
+   if(!d.querySelector('.report-slide'))throw Error('Load failed '+file);
+   for(let i=0;i<pages;i++){
+    const target=d.querySelector('[data-slide="'+i+'"]');if(!target)throw Error('Missing slide '+file+' '+(i+1));
+    target.click();for(let j=0;j<50&&!d.querySelector('[data-slide="'+i+'"][aria-current]');j++)await pause(20);
+    await pause(20);
+    const slide=d.querySelector('.report-slide'),footer=d.querySelector('.report-provenance');
+    if(!slide||!footer||!d.querySelector('[data-slide="'+i+'"][aria-current]'))throw Error('Navigation failed '+file+' '+(i+1));
+    if(slide.scrollHeight>slide.clientHeight+2||getComputedStyle(slide).overflowY==='hidden')throw Error('Trapped slide content '+file+' '+(i+1)+' '+width+' '+slide.scrollHeight+'/'+slide.clientHeight);
+    if(d.documentElement.scrollWidth>w.innerWidth+2)throw Error('Horizontal page overflow '+file+' '+(i+1)+' '+width);
+    if(/NaN|Infinity|undefined/.test(slide.innerHTML))throw Error('Invalid output '+file+' '+(i+1));
+    for(const tab of slide.querySelectorAll('[role="tab"]')){
+     if(!tab.isConnected)continue;tab.click();
+     const updated=d.querySelector('.report-slide');
+     if(updated.scrollHeight>updated.clientHeight+2)throw Error('Trapped tab content '+file+' '+(i+1)+' '+width);
+    }
+    count++;if(footer.getBoundingClientRect().bottom<=height+2)above++;
+    logs.push(width+'x'+height+' '+file+' #'+(i+1)+' document '+d.documentElement.scrollHeight+'px');
+   }
+   f.remove();
+  }
+  logs.push(width+'x'+height+': '+count+' slides; '+above+' fully within viewport, remaining use normal page scrolling');
+ }
+ result.textContent='REPORT_PASS';
+ }catch(e){result.textContent='REPORT_FAIL: '+e.message;}
+ document.querySelector('#details').textContent=logs.join('\n');
+})()
+</script>

@@ -91,3 +91,31 @@
 .report-slide .mobile-heat table{table-layout:fixed;width:100%}
 .report-slide .mobile-heat th,.report-slide .mobile-heat td{text-align:center;padding:8px 2px;line-height:1.25;vertical-align:middle;font-size:12px}
 .report-slide .mobile-heat td{border:2px solid white}
+
+/* A presentation can grow to fit its evidence. Never hide a table or note
+   inside a fixed-height slide; the document scrolls on small screens. */
+.report-shell:has(.report-provenance) .report-frame,.report-frame{height:auto;min-height:clamp(420px,calc(100dvh - 118px),900px);overflow:visible}
+.report-slide{flex:1 0 auto;overflow:visible;min-height:0;padding:18px clamp(34px,5vw,60px);font-size:15px}
+.report-slide h1{margin:0 0 8px;line-height:1.13}
+.report-slide p{font-size:15px;line-height:1.45;margin:0 0 10px}
+.report-slide .intro p{font-size:17px;line-height:1.5;margin-bottom:12px}
+.report-slide .hint{font-size:12px;line-height:1.4;margin:8px 0 0}
+.report-slide .report-tabs{margin:7px 0 10px;gap:5px}
+.report-slide .report-tabs button{padding:6px 10px}
+.report-slide .sensitivity-impact{margin-bottom:8px}
+.report-slide .legend{margin:5px 0 8px;gap:6px 10px}
+.report-slide .tablewrap th,.report-slide .tablewrap td{padding:6px 9px;white-space:normal;overflow-wrap:break-word}
+.report-slide .sensitivity-table{min-height:0}
+.report-slide>svg{max-height:clamp(255px,38vh,340px)}
+.report-slide:has(>.tablewrap)>svg{max-height:clamp(240px,32vh,290px)}
+.report-slide .formula{padding:9px;margin:8px 0}
+.report-slide .release-rule-table{font-variant-numeric:tabular-nums}
+.report-slide .release-rule-table tbody tr:nth-child(2n){background:#f5f8f6}
+.report-frame .report-bottom{position:sticky;bottom:0;background:#fff;z-index:3;border-radius:0 0 12px 12px}
+.report-prev{position:absolute;top:50%;transform:translateY(-50%);margin:0}
+.report-next{position:absolute;top:50%;transform:translateY(-50%);margin:0}
+#report:fullscreen{overflow:auto}
+#report:fullscreen .report-frame{height:auto;min-height:100dvh}
+@media(max-width:800px){.report-slide{padding:16px}.report-slide>svg,.report-slide:has(>.tablewrap)>svg{max-height:none}.report-frame .report-bottom{padding:5px 38px;position:sticky;bottom:0}.report-prev,.report-next,#report:fullscreen .report-prev,#report:fullscreen .report-next{position:absolute;top:auto;bottom:5px;transform:none;margin:0;z-index:4}.report-slide .intro p{font-size:16px}.report-slide .tablewrap th,.report-slide .tablewrap td{padding:5px}.report-slide .release-rule-table th,.report-slide .release-rule-table td{font-size:11px}.report-slide .mobile-bars{gap:8px;margin-block:10px}.report-slide .mobile-bar-heading{font-size:13px}}
+
+.evidence-pair{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:center;margin-block:8px}.evidence-chart{min-width:0}.evidence-pair .tablewrap{min-width:0}.evidence-pair .evidence-chart svg{max-height:310px}.evidence-pair .legend{font-size:12px}.report-slide .evidence-pair table{font-size:12px}@media(max-width:1050px){.evidence-pair{grid-template-columns:1fr}.evidence-pair .evidence-chart svg{max-height:none}}

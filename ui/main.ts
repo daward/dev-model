@@ -132,7 +132,7 @@ const fmt=(v:number,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
 const svg=(inner:string,w=520,h=290)=>'<svg role="img" viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg">'+inner+'</svg>';
 const text=(x:number,y:number,t:string,extra='')=>'<text x="'+x+'" y="'+y+'" font-size="11" fill="#586e65" '+extra+'>'+t+'</text>';
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const axes=(xmax:number,ymax:number,xlabel:string,ylabel:string)=>{let a='';for(let i=0;i<=4;i++){const x=58+i*109,y=242-i*51;a+='<path d="M58 '+y+'H494 M'+x+' 38V242" stroke="#e2e9e3" fill="none"/>'+text(x,258,fmt(xmax*i/4,0),'text-anchor="middle"')+text(50,y+4,fmt(ymax*i/4,0),'text-anchor="end"');}return a+text(276,280,xlabel,'text-anchor="middle"')+text(12,140,ylabel,'transform="rotate(-90 12 140)" text-anchor="middle"')};
+const axes=(xmax:number,ymax:number,xlabel:string,ylabel:string)=>{let a='';for(let i=0;i<=4;i++){const x=58+i*109,y=242-i*51;a+='<path d="M58 '+y+'H494 M'+x+' 38V242" stroke="#e2e9e3" fill="none"/>'+text(x,258,fmt(xmax*i/4,xmax<4?2:xmax<20?1:0),'text-anchor="middle"')+text(50,y+4,fmt(ymax*i/4,ymax<4?2:ymax<20?1:0),'text-anchor="end"');}return a+text(276,280,xlabel,'text-anchor="middle"')+text(12,140,ylabel,'transform="rotate(-90 12 140)" text-anchor="middle"')};
 function renderInvestment(){
  if(!lastJob)return;
  const j=lastJob, byTime=$<HTMLSelectElement>('investment-axis').value==='time', horizontal=(e:import('../model.js').Event)=>byTime?Number(e.day??e.E/j.people):e.E, showScope=$<HTMLInputElement>('investment-scope').checked;

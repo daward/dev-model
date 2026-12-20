@@ -65,6 +65,11 @@ jobs:
           google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://localhost:8080/drawer-smoke.html > /tmp/drawer-dom.html
           grep -q 'id="result">DRAWER_PASS<' /tmp/drawer-dom.html || { cat /tmp/drawer-dom.html; exit 1; }
           rm dist/drawer-smoke.html
+          cp tests/report-browser-smoke.html dist/report-browser-smoke.html
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=120000 --dump-dom http://localhost:8080/report-browser-smoke.html > /tmp/report-dom.html
+          grep -q 'id="result">REPORT_PASS<' /tmp/report-dom.html || { cat /tmp/report-dom.html; exit 1; }
+          cat /tmp/report-dom.html
+          rm dist/report-browser-smoke.html
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@v4

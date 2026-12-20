@@ -17,13 +17,14 @@ function experiment(size,ss=scenarios,n=16,cutoff=limit,trace=false){
    try{r=simulate(p,seed+i,{budget:cutoff*p.T0/p.kB,onEvent:trace?e=>t.observe(e):undefined,onPartial:x=>r=x});complete=true;}
    catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
    if(trace)traces.push(t.finish(complete));
-   runs.push({seed:seed+i,complete,reason,days:r?.days??null,effort:r?.effort??null,panic:r?.release_panic_pct??null,panicDays:r?.release_panic_days??null,panicEffort:r?.release_panic_effort??null,first:r?.first_implementation_day??null,ci:r?.first_implementation_CI??null,cf:r?.first_implementation_CF??null,qa:r?.qa_repair??null});
+   runs.push({seed:seed+i,complete,reason,days:r?.days??null,effort:r?.effort??null,panic:r?.release_panic_pct??null,panicDays:r?.release_panic_days??null,panicEffort:r?.release_panic_effort??null,first:r?.first_implementation_day??null,ci:r?.first_implementation_CI??null,cf:r?.first_implementation_CF??null,qa:r?.qa_repair??null,open:r?.open_questions??null});
   }
   const ok=runs.filter(r=>r.complete),avg=k=>mean(ok.map(r=>r[k]).filter(v=>v!==null));
-  return {name:s.name,size,completed:ok.length,attempted:n,days:avg('days'),panic:avg('panic'),panicDays:avg('panicDays'),effort:avg('effort'),qa:avg('qa'),under10:runs.filter(r=>r.complete&&r.panic!==null&&r.panic<=10).length,runs,traces,link:link(j)};
+  return {name:s.name,size,completed:ok.length,attempted:n,days:avg('days'),panic:avg('panic'),panicDays:avg('panicDays'),effort:avg('effort'),qa:avg('qa'),open:avg('open'),under10:runs.filter(r=>r.complete&&r.panic!==null&&r.panic<=10).length,runs,traces,link:link(j)};
  });
 }
 const scale=sizes.map(size=>experiment(size,scenarios,16,limit,size===400));
+const permissive=experiment(400,scenarios.map(s=>({...structuredClone(s),process:{...s.process,release_rule:'permissive'}})),16,limit);
 const profile=scale[2],maxDay=Math.ceil(Math.max(...profile.flatMap(r=>r.traces.map(t=>t.end)))/30)*30,bins=100;
 for(const r of profile){r.activity=bucketActivity(r.traces,maxDay,bins);r.active=activeActivityRuns(r.traces,maxDay,bins);}
 const qualities=[{key:'confidence_decay',label:'Daily confidence decay rate',values:[.005,.025,.05,.1]},{key:'code_complexity',label:'Code complexity',values:[.2,.5,.8]},{key:'requirements_complexity',label:'Requirements complexity',values:[.2,.5,.8]},{key:'scope_change_magnitude',label:'Scope change magnitude (multiplier)',values:[0,1,2]}].map(q=>({...q,results:q.values.map(v=>experiment(200,scenarios.map(s=>({...structuredClone(s),environment:{...s.environment,[q.key]:v}})),12))}));
@@ -33,11 +34,11 @@ const base=presetScenario('Agile','Agile','Senior'),aligned=presetScenario('CA',
 const variant=(name,edit)=>{const s=structuredClone(base);s.name=name;edit(s);return s;};
 const mechanismScenarios=[base,variant('Cheaper examination',s=>s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:aligned.capabilities.channels[i].cost}))),variant('More effective examination',s=>s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,rate:aligned.capabilities.channels[i].rate}))),variant('Cheaper resolution',s=>s.capabilities.fR=aligned.capabilities.fR),variant('More effective resolution',s=>s.capabilities.kR=aligned.capabilities.kR),aligned,variant('CA, permissive release',s=>{s.capabilities=structuredClone(aligned.capabilities);s.process={...s.process,release_rule:'permissive'};})];
 const mechanism=experiment(400,mechanismScenarios,24,50);
-const data={mechanism,version:'0.22.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
+const data={mechanism,permissive,version:'0.22.0',people,seed,limit,activities,maxDay,bins,sizes,scale,qualities,reductions,decays,cheaper};
 mkdirSync('dist/reports',{recursive:true});
 for(const r of scale.flat())delete r.traces;
 writeFileSync('dist/reports/release-panic.json',JSON.stringify(data));
 for(const file of ['viewer.js','viewer.css','release-panic.html','index.html','comparison-layout.js'])copyFileSync('ui/reports/'+file,'dist/reports/'+file);
 console.log('Release panic mechanism: '+JSON.stringify(mechanism.map(r=>[r.name,r.completed,r.panicDays,r.effort,r.qa])));
-console.log('Release panic report: '+(mechanism.reduce((s,r)=>s+r.attempted,0)+scale.flat().reduce((s,r)=>s+r.attempted,0)+qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+cheaper.flat().reduce((s,r)=>s+r.attempted,0))+' simulations');
+console.log('Release panic report: '+(mechanism.reduce((s,r)=>s+r.attempted,0)+permissive.reduce((s,r)=>s+r.attempted,0)+scale.flat().reduce((s,r)=>s+r.attempted,0)+qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+cheaper.flat().reduce((s,r)=>s+r.attempted,0))+' simulations');
 for(const r of scale.flat())console.log(r.size,r.name,r.completed+'/'+r.attempted,'panic',r.panic,'days',r.panicDays);
