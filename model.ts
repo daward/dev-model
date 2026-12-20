@@ -404,6 +404,10 @@ export interface Result {
     [key: string]: number | Forecast[] | ResearchCheckpoint[] | Event[] | StoryResolution[] | undefined;
 }
 export interface Options {
+    /** Research-only: compare immediate review to postponing by one or more stories. */
+    timingLookahead?: {samples:number; maxStories:number};
+    /** Internal counterfactual first action, not a production timing policy. */
+    timingFirstAction?: { review?: {j:number;x:number}; deferBuild?:number };
     trace?: boolean;
     onEvent?: (event: Event) => void;
     snapshot?: Snapshot;
@@ -475,6 +479,9 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const startElapsed=elapsed; let reviewEffort=0, idleDays=0, reviewedBatches=0, peakPending=P(), pendingArea=0;
     const examination = [0,0,0,0,0];
     let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
+    let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, timingCommit=false;
+    if(o.timingLookahead)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&p.release_rule==='strict'&&Number.isInteger(o.timingLookahead.samples)&&o.timingLookahead.samples>0&&Number.isInteger(o.timingLookahead.maxStories)&&o.timingLookahead.maxStories>0,'unsupported lookahead configuration');
+
     let firstImplementationEffort:number|undefined, firstImplementationDay:number|undefined, firstImplementationCI:number|undefined, firstImplementationCF:number|undefined;
     const events: Event[] = [], areas = [0, 0], gaps = [0, 0], counts = [0, 0, 0, 0, 0], forecasts: Forecast[] = [], cp = o.checkpoints ?? [];
     const checkpoints: ResearchCheckpoint[] = [];
@@ -595,6 +602,40 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         case 'consequence_first': return [Number(kind === 'resolve'), benefit, net / cost];
         default: throw Error('unknown policy');
     } }); }
+    // Common-random-number counterfactuals, from observable project state.
+    // The forecast uses the understood scope plus the prior expected as-yet
+    // unrecognized correction, never actualScope, nor the actual future RNG.
+    function chooseTiming(review:Candidate,W:number):number{
+        const settings=o.timingLookahead!;
+        const delays=[...new Set([...Array.from({length:settings.maxStories},(_,i)=>Math.min(W,p.story_size*(i+1))),W])].filter(x=>x>1e-9);
+        const alternatives=[0,...delays];
+        const costs=alternatives.map(()=>0);
+        const decision=++timingDecisions;
+        const expected=(j:number)=>sum(scopeDistribution(p,j).map(([pr,n])=>pr*n));
+        const forecastScope=Math.max(1,T+sum([0,1].map(j=>(H[j]/q[j]+known.filter(m=>m[0]===j).length)*expected(j))));
+        const fp:Config={...p,T0:forecastScope,initial_understood_scope:undefined};
+        const cap=E+50*Math.max(1,forecastScope)/p.kB;
+        for(let i=0;i<settings.samples;i++){
+            // Choice-specific runs share seeds and a sampled observable-state
+            // forecast. No actual latent marks are generated or stored here.
+            const ss=1000003+7919*decision+104729*i, stream=new Streams(ss+1);
+            let gap=forecastScope-T;
+            const marks=known.map(([j,c])=>{const a=draw(fp,j,stream.q),n=boundedScopeCorrection(j,a[2],gap);gap-=n;return [j,c,n,a[3]] as Mark;});
+            const snapshot:Snapshot={I,T,H,E,known:marks,gross,trial,queue,pending,openPending,openOpportunities,elapsed,carried_rate:gross>trial-1+1e-9?currentMultiplier():null};
+            for(let k=0;k<alternatives.length;k++){
+                const delay=alternatives[k];
+                try{
+                    const r=simulate(fp,ss,{snapshot,budget:cap,timingFirstAction:delay===0?{review:{j:review.j,x:review.x}}:{deferBuild:delay}});
+                    costs[k]+=Number(r.delivery_plus_remaining_build_effort)-E;
+                }catch(e){if(!(e instanceof Error)||!['resource limit','step limit'].includes(e.message))throw e;costs[k]+=cap-E;}
+            }
+        }
+        let bestIndex=0;for(let k=1;k<costs.length;k++)if(costs[k]<costs[bestIndex])bestIndex=k;
+        const delay=alternatives[bestIndex];
+        log('timing_decision',{review_channel:review.j,delay_build_units:delay,immediate_estimated_cost:costs[0]/settings.samples,selected_estimated_cost:costs[bestIndex]/settings.samples});
+        if(delay>0)timingDeferrals++;
+        return delay;
+    }
     function capture(nxt: number) { const fr = new Random(seedOf(seed, 7919, Math.trunc(nxt * 1000))), vals: number[] = [], dayVals:number[]=[]; for (let i = 0; i < branches; i++) {
         const ss = fr.below48(), stream = new Streams(ss + 1); let gap=p.T0-T; const marks = known.map(([j, c]) => { const a = draw(p, j, stream.q); const n=fixedScope?boundedScopeCorrection(j,a[2],gap):a[2]; gap-=n; return [j, c, n, a[3]] as Mark; });
         try {
@@ -609,6 +650,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     function result(complete: boolean): Result {
                 const out: Result = { investment: I, scope: T, expenditure_limit: budget, examination_existing_what: examination[0], examination_future_what: examination[1], examination_existing_how: examination[3], examination_future_how: examination[4], discoveries_existing_what: counts[0], discoveries_future_what: counts[1], discoveries_existing_how: counts[3], discoveries_future_how: counts[4], effort: E, days: gated?elapsed:E/p.R, ...(gated?{review_effort:reviewEffort,idle_days:idleDays,reviewed_batches:reviewedBatches,peak_pending:peakPending,mean_pending:pendingArea/Math.max(1e-12,elapsed-startElapsed),pending_investment:P()}:{}), rework: L, newwork: N, build: B, detect_I: D, detect_F: F, resolution: Z, first_build: firstBuild ?? 0, first_CF: firstCF ?? confidence(H,1), questions_I: counts[0]+counts[2]+counts[3], questions_B: counts[2], questions_F: counts[1]+counts[4], CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean_CI: elapsed > startElapsed ? areas[0] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, mean_CF: elapsed > startElapsed ? areas[1] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, gap_I: gaps[0], gap_F: gaps[1], forecasts, ...(complete ? deliveryQuality(p, I, T, H, known, seed) : {open_questions:known.length}), stories_completed: queue.completed, stories_cancelled: queue.cancelled, stories_added: queue.added, building_units: builtUnits, ...(firstImplementationEffort===undefined?{}:{first_implementation_effort:firstImplementationEffort,first_implementation_day:firstImplementationDay,first_implementation_CI:firstImplementationCI,first_implementation_CF:firstImplementationCF,release_panic_effort:E-firstImplementationEffort,release_panic_pct:100*(E-firstImplementationEffort)/(p.T0/p.kB),release_panic_days:elapsed-firstImplementationDay!}) };
                 if(scheduled)out.examination_periods=examinationPeriods;
+                if(o.timingLookahead){out.timing_decisions=timingDecisions;out.timing_deferrals=timingDeferrals;}
                 if(trackActual)Object.assign(out,actualState(),{initial_actual_scope:initialActual!.actual_scope,initial_actual_remaining_work:initialActual!.actual_remaining_work});
                 if(fixedScope){
                     out.initial_understood_scope=startT;
@@ -703,10 +745,12 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             const [j,x]=acceptanceIncrement(p,sizes,H);examine(j,x,false,true);
             continue;
         }
-        const review = p.decision_policy === 'legacy' ? best(reviewCandidates(), a => [a.net]) : action?.kind === 'review' ? action : undefined;
+        if(forcedReview){const r=forcedReview;forcedReview=undefined;examine(r.j,r.x);continue;}
+        const review = builtUnits+1e-9<deferUntil ? undefined : p.decision_policy === 'legacy' ? best(reviewCandidates(), a => [a.net]) : action?.kind === 'review' ? action : undefined;
         if (review) {
-            examine(review.j, review.x);
-            continue;
+            const delay=o.timingLookahead&&!timingCommit&&W>1e-9?chooseTiming(review,W):0;
+            if(delay>0){deferUntil=builtUnits+delay;timingCommit=true;}
+            else {timingCommit=false;examine(review.j, review.x);continue;}
         }
         closeExamination();
         if(gated && W<=1e-9) {
