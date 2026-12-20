@@ -25,7 +25,8 @@ executeExperiment(job,row=>rows.push(row));
 if(rows.length!==job.runs*job.scenarios.length)throw Error('Incomplete default experiment');
 writeFileSync(root+'/default-experiment.json',JSON.stringify({job,rows},(_k,v)=>typeof v==='number'&&!Number.isFinite(v)?{$nonfinite:String(v)}:v));
 console.log('Default experiment: '+rows.filter(r=>r.complete).length+'/'+rows.length+' completed');
-writeFileSync('dist/index.html',html);
+writeFileSync('dist/playground.html',html);
+writeFileSync('dist/index.html',readFileSync('ui/home.html','utf8').replace('./style.css','./assets/'+version+'/style.css'));
 copyFileSync('ui/style.css','dist/style.css');
 
 await import('./release-panic-report.mjs');

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore Continuous Alignment and the economics of finding and resolving uncertainty in software development.">
+  <title>Continuous Alignment</title>
+  <link rel="stylesheet" href="./style.css">
+  <script>
+    // Old shared playground links stored the experiment configuration
+    // in the home URL's hash. Preserve them when moving the playground.
+    try {
+      const configuration=JSON.parse(decodeURIComponent(location.hash.slice(1)));
+      if(Array.isArray(configuration?.scenarios))location.replace('./playground.html'+location.hash);
+    }catch{}
+  </script>
+</head>
+<body>
+  <header class="top"><div class="shell brand"><a class="site-brand" href="./"><span class="brandmark" aria-hidden="true">CA</span><span>Continuous Alignment</span></a><nav class="site-nav" aria-label="Main navigation"><a href="./" aria-current="page">Home</a><a href="./reports/index.html">Reports</a><a href="./playground.html">Playground</a><a href="https://github.com/daward/dev-model">Source &amp; mathematics ↗</a></nav></div></header>
+  <main class="shell home-page">
+    <section class="hero home-intro">
+      <h1>Continuous Alignment</h1>
+      <p>Software development is as much about what we learn as what we build. Continuous Alignment is the ongoing reconciliation of information across a team, so that contradictions and changes are noticed and resolved before they accumulate.</p>
+      <p>What happens to the economics of building software when it becomes cheaper to find and resolve uncertainty? This model lets us explore that question, compare development practices, and challenge our assumptions.</p>
+      <p class="note">The experiments explore economic mechanisms, not forecasts calibrated to real teams.</p>
+    </section>
+    <section class="section home-reports" aria-labelledby="home-report-heading">
+      <div class="sectionhead"><h2 id="home-report-heading">Explore the reports</h2><a href="./reports/index.html">All reports →</a></div>
+      <div class="home-report-grid">
+        <a href="./reports/release-panic.html"><h3>Release panic</h3><p>Why does so much work remain when a team finishes building?</p><span>Read report →</span></a>
+        <a href="./reports/illusion-of-progress.html"><h3>The illusion of progress</h3><p>What does being 90% done actually tell us about the work remaining?</p><span>Read report →</span></a>
+        <a href="./reports/economics-of-listening.html"><h3>The economics of examination</h3><p>When is learning worth the cost, and what changes as examination becomes cheaper?</p><span>Read report →</span></a>
+        <a href="./reports/when-waterfall-wins.html"><h3>When does Waterfall win?</h3><p>Can the model find conditions in which Waterfall is the more economical choice?</p><span>Read report →</span></a>
+      </div>
+    </section>
+    <section class="section home-experiment" aria-labelledby="home-experiment-heading">
+      <div><h2 id="home-experiment-heading">Run your own experiment</h2><p>Change the project size, environment, development process and team capabilities. Compare the results, then share a reproducible configuration.</p></div>
+      <a href="./playground.html" class="primary home-cta">Open the playground →</a>
+    </section>
+  </main>
+</body>
+</html>

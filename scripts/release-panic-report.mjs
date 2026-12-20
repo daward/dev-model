@@ -7,7 +7,7 @@ const sizes=[100,200,400,800],people=10,seed=83000,limit=50;
 const scenarios=[presetScenario('Waterfall','Waterfall (25% progress)','Senior'),presetScenario('Agile','Agile (10-day cycle)','Senior'),presetScenario('CA','Agile','Continuously aligned')];
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const job=(size,ss=scenarios,n=16,cutoff=limit)=>({environment:defaultEnvironment(),scenarios:ss,size,people,runs:n,seed,checkpoint:100,branches:0,deadline:30,forecastInterval:1,expenditure_multiplier:cutoff});
-const link=j=>'../#'+encodeURIComponent(JSON.stringify(j));
+const link=j=>'../playground.html#'+encodeURIComponent(JSON.stringify(j));
 function experiment(size,ss=scenarios,n=16,cutoff=limit,trace=false){
  const j=job(size,ss,n,cutoff);
  return ss.map(s=>{

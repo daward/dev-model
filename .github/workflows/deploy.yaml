@@ -29,16 +29,26 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           for i in {1..20}; do curl -fs http://localhost:8080/ >/dev/null && break; sleep 1; done
-          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://localhost:8080/ > /tmp/playground-dom.html
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://localhost:8080/playground.html > /tmp/playground-dom.html
           grep -q 'aria-label="Scenario name"' /tmp/playground-dom.html
           grep -q '<option>TSP</option>' /tmp/playground-dom.html
           grep -q 'aria-label="Environment preset"' /tmp/playground-dom.html
           grep -q 'aria-label="Codebase preset"' /tmp/playground-dom.html
           grep -q 'aria-label="Capabilities preset"' /tmp/playground-dom.html
           grep -q 'Custom…' /tmp/playground-dom.html
+          # The report discovery cards belong only to the separate homepage.
+          if grep -Eq 'class="home-(reports|report-grid)"' /tmp/playground-dom.html; then
+            echo "Report cards must not appear in the playground"
+            exit 1
+          fi
+          curl -fs http://localhost:8080/ > /tmp/home-dom.html
+          grep -q 'href="./playground.html"' /tmp/home-dom.html
+          grep -q 'class="home-report-grid"' /tmp/home-dom.html
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom 'http://localhost:8080/#%7B%22scenarios%22%3A%5B%5D%7D' > /tmp/legacy-share-dom.html
+          grep -q 'aria-label="Scenario name"' /tmp/legacy-share-dom.html
           # Exercise the actual drawer interaction in a real browser, not just static startup markup.
           cat > dist/drawer-smoke.html <<'EOF'
-          <!doctype html><html><head><meta charset="utf-8"></head><body><iframe id="app" src="./index.html"></iframe><div id="result">PENDING</div><script>
+          <!doctype html><html><head><meta charset="utf-8"></head><body><iframe id="app" src="./playground.html"></iframe><div id="result">PENDING</div><script>
           const frame=document.getElementById('app'), result=document.getElementById('result');
           frame.onload=()=>{
             try {

@@ -10,7 +10,7 @@ function run(cost,existing,future,decay){
  for(let i=0;i<n;i++){let r,complete=false,reason=null;try{r=simulate(p,seed+i,{budget:limit*p.T0/p.kB,onPartial:x=>r=x});complete=true;}catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
  runs.push({seed:seed+i,complete,reason,effort:r?.effort??null,build:r?.build??null,examination:r? r.detect_I+r.detect_F:null,resolution:r?.resolution??null,review:r?.review_effort??null,repair:r?.qa_build_effort??null,panic:r?.release_panic_effort??null,rework:r?.rework??null,scope:r?.scope??null});}
  const ok=runs.filter(r=>r.complete),avg=k=>mean(ok.map(r=>r[k]).filter(Number.isFinite));
- return {cost,existing,future,decay,completed:ok.length,attempted:n,effort:avg('effort'),build:avg('build'),examination:avg('examination'),resolution:avg('resolution'),review:avg('review'),repair:avg('repair'),adjusted:mean(ok.filter(r=>Number.isFinite(r.repair)).map(r=>r.effort+r.repair)),panic:avg('panic'),runs,config:p,link:'../#'+encodeURIComponent(JSON.stringify(job))};
+ return {cost,existing,future,decay,completed:ok.length,attempted:n,effort:avg('effort'),build:avg('build'),examination:avg('examination'),resolution:avg('resolution'),review:avg('review'),repair:avg('repair'),adjusted:mean(ok.filter(r=>Number.isFinite(r.repair)).map(r=>r.effort+r.repair)),panic:avg('panic'),runs,config:p,link:'../playground.html#'+encodeURIComponent(JSON.stringify(job))};
 }
 const sweep=costs.map(cost=>priorities.map(p=>run(cost,p,p,.025)));
 const focus=decays.map(decay=>[4,.25].map(cost=>[[.25,2],[2,2],[2,.25]].map(([e,f])=>run(cost,e,f,decay))));
