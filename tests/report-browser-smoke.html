@@ -28,6 +28,16 @@
      const updated=d.querySelector('.report-slide');
      if(updated.scrollHeight>updated.clientHeight+2)throw Error('Trapped tab content '+file+' '+(i+1)+' '+width);
     }
+    if(file==='release-panic'&&i===9){
+     const terms=[...slide.querySelectorAll('[data-examination-term]')];
+     if(terms.length!==11)throw Error('Missing examination definitions');
+     for(const term of terms){
+      term.click();const dialog=slide.querySelector('#examination-definition');
+      if(!dialog.open||!dialog.querySelector('#examination-definition-body').textContent.trim())throw Error('Definition did not open '+term.textContent);
+      dialog.querySelector('[data-close-examination]').click();
+      if(dialog.open)throw Error('Definition did not close');
+     }
+    }
     count++;if(footer.getBoundingClientRect().bottom<=height+2)above++;
     logs.push(width+'x'+height+' '+file+' #'+(i+1)+' document '+d.documentElement.scrollHeight+'px');
    }
