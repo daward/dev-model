@@ -261,17 +261,41 @@ test('risk transfer disabled preserves seeded results, including with action-dep
 });
 
 
-test('v0.22 defaults to strict release, actual scope, action-dependent decay and build risk transfer',()=>{
- const p=config();assert.equal(p.release_rule,'strict');assert.equal(p.world_model,'actual_scope');assert.equal(p.action_dependent_decay,true);assert.equal(p.risk_transfer_on_build,true);
+test('defaults to strict release, fixed scope, action-dependent decay and build risk transfer',()=>{
+ const p=config();assert.equal(p.release_rule,'strict');assert.equal(p.world_model,'fixed_scope');assert.equal(p.action_dependent_decay,true);assert.equal(p.risk_transfer_on_build,true);
  const e=defaultEnvironment();
  for(const [name,trigger,interval] of [['Waterfall (25% progress)','progress',25],['Agile (10-day cycle)','time',10]]){
   const s=presetScenario('scheduled',name),j={environment:e,size:100,people:10};
   const c=scenarioConfig(j,s);assert.equal(c.examination_trigger,trigger);assert.equal(c.examination_interval,interval);
-  assert.equal(c.world_model,'actual_scope');assert.equal(c.action_dependent_decay,true);assert.equal(c.risk_transfer_on_build,true);
+  assert.equal(c.world_model,'fixed_scope');assert.equal(c.action_dependent_decay,true);assert.equal(c.risk_transfer_on_build,true);
   assert.deepEqual(scenarioConfig(j,migrateScenario(JSON.parse(JSON.stringify(s)))),c);
   const r=simulate(c,42,{trace:true,budget:5000});assert.ok(r.events.some(e=>e.action==='examination_period_start'));
  }
  const s=migrateScenario({name:'Historical',strategy:{world_model:'legacy',action_dependent_decay:false,risk_transfer_on_build:false}});
  const c=scenarioConfig({environment:e,size:100,people:10},s);
  assert.equal(c.world_model,'legacy');assert.equal(c.action_dependent_decay,false);assert.equal(c.risk_transfer_on_build,false);
+});
+
+test('fixed scope: perfect understanding builds exactly the target, without waste',()=>{
+ const p=config({T0:200,I0:0,CI0:1,CF0:1,confidence_decay:0,build_variability:0,kB:1});
+ const r=simulate(p,42,{trace:true});near(r.build,200);near(r.building_units,200);near(r.actual_scope,200);near(r.actual_useful_work,200);near(r.actual_remaining_work,0);near(r.total_building_waste_units,0);
+ assert.ok(r.events.every(e=>e.actual_scope===200));
+});
+test('fixed scope: discoveries only correct the understood estimate; initial existing confidence is complete',()=>{
+ const p=config({T0:200,kB:1,confidence_decay:.025,reviewRequired:true,story_size:2.7,thetaI:.25,thetaF:.25});
+ for(const seed of [1,2,42,65]){const r=simulate(p,seed,{trace:true,budget:10000,checkpoints:[10,50],branches:2});
+ assert.ok(r.initial_understood_scope<200);assert.ok(r.scope>=r.initial_understood_scope-1e-8&&r.scope<=200+1e-8);
+ const pre=r.events.slice(0,r.events.findIndex(e=>e.action==='build'));assert.ok(pre.every(e=>e.CI===1));
+ assert.ok(r.events.every(e=>e.actual_scope===200));assert.ok(r.checkpoints.every(e=>e.actual_scope===200));
+ near(r.actual_useful_work+r.actual_remaining_work,200);near(r.building_units,r.actual_useful_work+r.total_building_waste_units);
+ near(r.delivery_plus_remaining_build_effort,r.effort+r.actual_remaining_work/p.kB);
+ }
+});
+test('fixed scope: understating and overstating work are both visible in delivery accounting',()=>{
+ const p=config({T0:200,thetaI:100,thetaF:100,confidence_decay:0,build_variability:0,CI0:null,CF0:.1});
+ const under=simulate({...p,initial_understood_scope:150},42,{budget:10000});
+ assert.equal(under.actual_scope,200);assert.ok(under.actual_remaining_work>0);assert.ok(under.scope<200);
+ const over=simulate({...p,initial_understood_scope:250},42,{budget:10000});
+ assert.equal(over.actual_scope,200);assert.ok(over.actual_unnecessary_work>0);assert.ok(over.building_units>200);
+ for(const r of [under,over]){near(r.actual_useful_work+r.actual_remaining_work,200);near(r.building_units,r.actual_useful_work+r.total_building_waste_units);}
 });

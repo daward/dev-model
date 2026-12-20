@@ -142,3 +142,7 @@ reproduce permissive delivery, including when using an Agile strategy
 preset. This is a change of delivery policy, not engine mathematics.
 Results from different delivery rules should not be compared as if
 they deliver equivalent quality.
+
+### v0.23 fixed true scope
+
+The default world is `fixed_scope`. Project size is the actual required building work rather than the initial team estimate. Discoveries correct the understood scope, never the true scope. Optional `initial_understood_scope` overrides the initial estimate. Delivery completeness and waste are estimated by the release audit. See [model specification](../docs/FIXED-SCOPE.md).

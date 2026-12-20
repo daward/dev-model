@@ -1,6 +1,6 @@
 import { config, defaults, type Config } from '../model.js';
 export const channelNames=['Existing what','Future what','Existing how','Future how'] as const;
-export const environmentKeys = ['CG','story_size','build_variability','requirements_complexity','code_complexity','density','confidence_decay','CI0','CF0','I0','tG','scope_change_magnitude','release_rule'] as const;
+export const environmentKeys = ['CG','story_size','build_variability','requirements_complexity','code_complexity','density','confidence_decay','CI0','CF0','I0','initial_understood_scope','tG','scope_change_magnitude','release_rule'] as const;
 export const strategyKeys = ['thetaI','thetaF','thetaR','decision_policy','examination_trigger','examination_interval','world_model','action_dependent_decay','risk_transfer_on_build'] as const;
 export const capabilityKeys = ['fR','kR','kB','betaB','reviewRequired','tDB','fDB','kDB'] as const;
 export type Environment = Pick<Config,typeof environmentKeys[number]>;

@@ -1,0 +1,17 @@
+name: Report conclusions
+on:
+  pull_request:
+    paths: ['model.ts', 'ui/**', 'scripts/**', 'tests/report-claims.test.mjs', 'package.json', '.github/workflows/report-claims.yaml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report-claims:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run test:reports

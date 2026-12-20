@@ -175,10 +175,10 @@ test('scalar actual scope mode is exposed and the seeded world is removed',()=>{
  assert.equal(a.results[0].config.world_model,'actual_scope');assert.ok(a.playground_url);
  assert.ok(a.results[0].rows.every(r=>r.initial_actual_scope===100&&Number.isFinite(r.actual_scope)));
  assert.equal(a.results[1].rows[0].actual_scope,null);
- assert.equal(invoke('describe_model',{}).world_model.default,'actual_scope');
+ assert.equal(invoke('describe_model',{}).world_model.default,'fixed_scope');
  assert.throws(()=>invoke('run_experiment',{...base,runs:1,scenarios:[{...scenario,world_model:'latent_scope'}]}));
  const s=invoke('research_json',{request_json:JSON.stringify({operation:'schema',arguments:{}})}).operations.run_experiment.input_schema.properties.scenarios.items.properties;
- assert.deepEqual(s.world_model.enum,['legacy','actual_scope']);
+ assert.deepEqual(s.world_model.enum,['legacy','actual_scope','fixed_scope']);
 });
 
 test('action-dependent decay is enabled by default and mapped to the engine by the research API',()=>{
@@ -217,4 +217,10 @@ test('strict release is default for every research strategy; an explicit permiss
   assert.equal(job.environment.release_rule,release_rule);
   for(const s of job.scenarios)assert.equal(s.process.release_rule,release_rule);
  }
+});
+
+test('default research world fixes true scope and reports delivery completeness',()=>{
+ const a=invoke('run_experiment',{...base,size:200,runs:2,environment:{initial_understood_scope:170},scenarios:[scenario]});
+ assert.equal(a.results[0].config.world_model,'fixed_scope');
+ for(const r of a.results[0].rows){assert.equal(r.actual_scope,200);assert.ok(r.initial_understood_scope===170);assert.ok(Math.abs(r.actual_useful_work+r.actual_remaining_work-200)<1e-8);}
 });

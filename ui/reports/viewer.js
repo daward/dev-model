@@ -70,7 +70,7 @@ function render(preserveScroll=false){mobileWidth=root.clientWidth<=780?Math.max
  }
  if(page===1){
   const max=Math.ceil(Math.max(...example.filter(Boolean).map(r=>r.days))/30)*30;
-  body='<p>We call the work between first completing all known implementation and being ready to deliver release panic. Three projects can appear finished at similar times, yet have very different amounts of work left.</p>'+bars(example.flatMap((r,i)=>r?[{name:profile[i].name,value:fmt(r.days)+' days',segments:[[r.first,'#2563eb'],[r.days-r.first,'#dc2626']]}]:[]),max,'Elapsed project time (days)')+legend(['Before first completion','Release panic'],['#2563eb','#dc2626'])+details('One illustrative matched seed ('+data.seed+'), not an average. Strict release requires both confidence measures to reach 90% and all known uncertainties to be resolved. Release panic effort can also be measured in person-days.');
+  body='<p>We call the work between first completing all known implementation and being ready to deliver release panic. Projects can first finish their known implementation with very different amounts of work left before release.</p>'+bars(example.flatMap((r,i)=>r?[{name:profile[i].name,value:fmt(r.days)+' days',segments:[[r.first,'#2563eb'],[r.days-r.first,'#dc2626']]}]:[]),max,'Elapsed project time (days)')+legend(['Before first completion','Release panic'],['#2563eb','#dc2626'])+details('One illustrative matched seed ('+data.seed+'), not an average. Strict release requires both confidence measures to reach 90% and all known uncertainties to be resolved. Release panic effort can also be measured in person-days.');
  }
  if(page===2){
   const series=sc.map((_,j)=>data.scale.map(a=>a[j].panicDays));

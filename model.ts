@@ -1,4 +1,4 @@
-/** Continuous Alignment v0.22; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.23; pooled-resource engine, no runtime dependencies. */
 export type ExaminationTrigger = 'economic' | 'progress' | 'time';
 export interface ExaminationPolicyState { next: number; active: boolean; }
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
@@ -15,6 +15,8 @@ export interface Config {
     R: number;
     tG: number | null;
     I0: number;
+    /** Optional starting team estimate; T0 is the fixed true scope in fixed_scope mode. */
+    initial_understood_scope?: number;
     CI0: number | null;
     CF0: number | null;
     CG: number;
@@ -50,7 +52,7 @@ export interface Config {
     /** Percent of current known scope (progress) or elapsed days (time). */
     examination_interval?: number;
     /** Experimental scalar realized scope accounting; no pre-generated questions. */
-    world_model?: 'legacy' | 'actual_scope';
+    world_model?: 'legacy' | 'actual_scope' | 'fixed_scope';
     /** Experimental: extra existing-what confidence decay during building and resolution. */
     action_dependent_decay?: boolean;
     /** Experimental: transfer undiscovered-problem risk as remaining work is built. */
@@ -62,7 +64,7 @@ export interface Config {
     requirements_complexity: number;
     code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'actual_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'fixed_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
@@ -72,6 +74,10 @@ const ids=[0,1,3,4];
 const isExisting=(j:number)=>j===0||j===3||j===2;
 const channel=(p:Config,j:number)=>p.channels?.[ids.indexOf(j)];
 const uncertaintyShare=.5;
+/** A revelation can correct an estimate, never create or destroy true scope. */
+function boundedScopeCorrection(j:number,magnitude:number,gap:number):number{
+    return (j===0||j===1)?Math.sign(gap)*Math.min(Math.abs(gap),Math.abs(magnitude)):0;
+}
 const combined=(H:number[],j:number)=>H[j]+H[j+3];
 const confidence=(H:number[],j:number)=>Math.exp(-combined(H,j));
 const detectionCost = (p: Config, j: number) => channel(p,j)?.cost ?? (isExisting(j) ? p.fDI : p.fDF) ?? p.fD;
@@ -298,14 +304,14 @@ function best<T>(items: T[], rank: (x: T) => number[]) { let b: T | undefined; f
         b = x; return b; }
 export function deliveryQuality(p: Config, I: number, T: number, H: number[], known: Mark[], seed: number) { const q = Array.from({length:5},(_,j)=>prior(p,j)[0]), audit = new Streams(seedOf(seed, 104729, 987654321)), latent: Mark[] = []; for (const j of ids)
     for (let k = audit.poisson(H[j] / q[j]); k > 0; k--)
-        latent.push(draw(p, j, audit.q)); function evaluate(items: Mark[]) { let valid = I, scope = T, missing = 0, removed = 0, bugs = 0, changes = 0; for (const [j, , n, r] of items) {
+        latent.push(draw(p, j, audit.q)); function evaluate(items: Mark[]) { let valid = I, scope = p.world_model==='fixed_scope'?p.T0:T, missing = 0, removed = 0, bugs = 0, changes = 0; for (const [j, , n, r] of items) {
     const loss = invalidatedWork(p,j,valid,r);
     valid -= loss;
-    scope += Math.max(-scope, n);
+    if(p.world_model!=='fixed_scope'){scope += Math.max(-scope, n);
     missing += Math.max(0, n);
-    removed += Math.max(0, -n);
-    bugs += Number(n > 0 || loss > 0);
-    changes += Number(n !== 0 || loss > 0);
+    removed += Math.max(0, -n);}
+    bugs += Number((p.world_model!=='fixed_scope'&&n > 0) || loss > 0);
+    changes += Number((p.world_model!=='fixed_scope'&&n !== 0) || loss > 0);
 } return { bugs, changes, invalidated: I - valid, scope_added: missing, scope_removed: removed, repair: Math.max(0, scope - valid), surplus: Math.max(0, valid - scope) }; } const out: Record<string, number> = { open_questions: known.length, known_U: 1 - known.reduce((v, m) => v * (1 - prior(p,m[0])[0]), 1), latent_questions: latent.length }; for (const [name, items] of [['known', known], ['latent', latent], ['qa', [...known, ...latent]]] as [
     string,
     Mark[]
@@ -418,7 +424,7 @@ type Candidate = {
 };
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const trigger=p.examination_trigger??'economic', interval=p.examination_interval;
-    const scheduled=trigger!=='economic', trackActual=p.world_model==='actual_scope';
+    const scheduled=trigger!=='economic', fixedScope=p.world_model==='fixed_scope', trackActual=fixedScope||p.world_model==='actual_scope';
     check(p.world_model===undefined||p.world_model==='legacy'||trackActual,'invalid world model');
     check(['economic','progress','time'].includes(trigger) &&
         (scheduled ? Number.isFinite(interval)&&interval!>=.01&&(trigger!=='progress'||interval!<=100) : interval===undefined), 'invalid examination policy');
@@ -428,7 +434,19 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0;
     const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
     check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
-    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*T:-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
+    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
+    if(fixedScope&&!o.snapshot){
+        // The initial understood estimate uses the existing scope-change prior,
+        // not a second random world or pre-generated list of uncertainties.
+        const expectedCorrection=sum(scopeDistribution(p,1).map(([probability,change])=>probability*change));
+        T=p.initial_understood_scope??Math.max(I,p.T0-H[1]/q[1]*expectedCorrection);
+        check(Number.isFinite(T)&&T>=I,'invalid initial understood scope');
+        if(H[0]+H[1]<=1e-12)check(Math.abs(T-p.T0)<1e-8,'perfect understanding requires the true scope estimate');
+    }
+    if(fixedScope&&o.snapshot){
+        let gap=p.T0-T;
+        for(const [j,,n] of known){check(Math.abs(n-boundedScopeCorrection(j,n,gap))<1e-8,'snapshot scope correction exceeds fixed target');gap-=n;}
+    }
     const gated = p.reviewRequired ?? false, latency = p.tDB ?? 0, reviewerCost = p.fDB ?? .25, reviewRate = p.kDB ?? 5;
     check(!gated || (p.R >= 2 && Number.isFinite(latency) && latency >= 0 && Number.isFinite(reviewerCost) && reviewerCost > 0 && Number.isFinite(reviewRate) && reviewRate >= 0), 'invalid review configuration');
     let elapsed = o.snapshot?.elapsed ?? E/p.R, openPending = o.snapshot?.openPending ?? 0, openOpportunities = o.snapshot?.openOpportunities ?? 0;
@@ -438,7 +456,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     examinationSize(1,p.requirements_complexity); examinationSize(1,p.code_complexity);
     // Only already-realized discoveries are counted. Undiscovered consequences are
     // still drawn by the existing stochastic examination mechanism, not seeded.
-    let actualScope=T+sum(known.map(item=>item[2]));
+    let actualScope=fixedScope?p.T0:T+sum(known.map(item=>item[2]));
     const actualRemaining=()=>{
         // Existing unresolved consequences may require rebuilding. Reuse the
         // same invalidation formula as the audit, without generating any marks.
@@ -446,7 +464,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         for(const [j,,,r] of known)valid-=invalidatedWork(p,j,valid,r);
         return Math.max(0,Math.max(0,actualScope)-valid);
     };
-    const actualState=()=>({actual_scope:Math.max(0,actualScope),actual_remaining_work:actualRemaining()});
+    const actualState=()=>({actual_scope:Math.max(0,actualScope),actual_remaining_work:actualRemaining(),...(fixedScope?{actual_useful_work:Math.max(0,p.T0-actualRemaining()),actual_unnecessary_work:Math.max(0,exposed()-(p.T0-actualRemaining()))}:{})});
     const initialActual=trackActual?actualState():undefined;
     const detectionSize = (j:number) => examinationSize(isExisting(j) ? exposed() : T-exposed(),questionComplexity(p,j));
     const physicalSize = (j:number) => trackActual&&!isExisting(j)?examinationSize(actualRemaining(),questionComplexity(p,j)):detectionSize(j);
@@ -479,7 +497,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     }
     function spend(x: number, j = -1, built = 0, resolving = false) { if (E + x > budget + 1e-8)
         throw Error('resource limit'); const old = H.slice(); let removed = 0; for (const k of ids) {
-        const [h, v] = flow(H[k], d[k] / p.R, k === j && physicalSize(k) > 0 ? detectionRate(p,k) / physicalSize(k) : 0, x);
+        const [h, v] = flow(H[k], fixedScope&&isExisting(k)&&p.CI0===null&&exposed()<=1e-9&&built===0?0:d[k] / p.R, k === j && physicalSize(k) > 0 ? detectionRate(p,k) / physicalSize(k) : 0, x);
         H[k] = h;
         if (k === j)
             removed = v / q[k];
@@ -487,7 +505,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     // During building or resolution only, add existing-what hazard at the
     // ordinary channel decay rate times (1 - future-what confidence).
     // Integrate over the action since future-what confidence itself decays.
-    if(p.action_dependent_decay && (built>0 || resolving)){
+    if(p.action_dependent_decay && (built>0 || resolving) && (!fixedScope||p.CI0!==null||exposed()>1e-9||built>0)){
         const a=d[1]*x/p.R;
         H[0]+=Math.max(0,a+Math.exp(-old[1])*Math.expm1(-a));
     }
@@ -509,7 +527,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     function idleUntil(day:number) {
         const dt=Math.max(0,day-elapsed); check(dt>0,'nonpositive idle');
         pendingArea+=P()*dt;
-        const old=H.slice();for(const k of ids)H[k]+=d[k]*dt;for(const k of [0,1]){const c=(confidence(old,k)+confidence(H,k))/2;areas[k]+=dt*c;gaps[k]+=dt*T*(1-c);}
+        const old=H.slice();for(const k of ids)if(!fixedScope||!isExisting(k)||p.CI0!==null||exposed()>1e-9)H[k]+=d[k]*dt;for(const k of [0,1]){const c=(confidence(old,k)+confidence(H,k))/2;areas[k]+=dt*c;gaps[k]+=dt*T*(1-c);}
         elapsed+=dt; idleDays+=dt; log('wait_review',{duration:dt});
     }
     function completeReview() {
@@ -524,7 +542,12 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         {
             const item=s.mark(p,j);
             if(trackActual){
-                actualScope+=item[2]; // scope consequence is realized exactly once, on discovery
+                if(fixedScope){
+                    // Revealed scope corrects a scalar estimate of the fixed target.
+                    // Already discovered corrections are reserved until resolution.
+                    const gap=p.T0-T-sum(known.map(item=>item[2]));
+                    item[2]=boundedScopeCorrection(j,item[2],gap);
+                }else actualScope+=item[2]; // historical realization mode
                 known.push(item);
                 item[1]=resolutionWork(p,j,isExisting(j)?exposed():actualRemaining());
             }else{
@@ -543,7 +566,12 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const estimated=physical?x/scale:x;
     if(!physical)x*=scale;
     const removed=spend(x,j); examination[j]+=x; if(isExisting(j)) D+=x; else F+=x;
-    const n=discover(j,removed); log('review', { channel: j, found: n, cost: x + overhead, ...(trackActual?{estimated_cost:estimated+overhead}:{}) }); }
+    const n=discover(j,removed);
+        if(fixedScope&&(j===0||j===1)&&H[0]+H[1]<=1e-10){
+            const correction=p.T0-T-sum(known.map(item=>item[2]));
+            if(Math.abs(correction)>1e-9){T+=correction;N+=correction;queue.resize(Math.max(0,T-exposed()));}
+        }
+        log('review' , { channel: j, found: n, cost: x + overhead, ...(trackActual?{estimated_cost:estimated+overhead}:{}) }); }
     const value = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
     const reviewCandidates = () => { const actions: Candidate[] = []; if(scheduled&&!examinationActive)return actions; for (const j of ids) {
         if (T <= 1e-10 || H[j] <= 0)
@@ -568,7 +596,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         default: throw Error('unknown policy');
     } }); }
     function capture(nxt: number) { const fr = new Random(seedOf(seed, 7919, Math.trunc(nxt * 1000))), vals: number[] = [], dayVals:number[]=[]; for (let i = 0; i < branches; i++) {
-        const ss = fr.below48(), stream = new Streams(ss + 1), marks = known.map(([j, c]) => { const a = draw(p, j, stream.q); return [j, c, a[2], a[3]] as Mark; });
+        const ss = fr.below48(), stream = new Streams(ss + 1); let gap=p.T0-T; const marks = known.map(([j, c]) => { const a = draw(p, j, stream.q); const n=fixedScope?boundedScopeCorrection(j,a[2],gap):a[2]; gap-=n; return [j, c, n, a[3]] as Mark; });
         try {
             const result=simulate(p, ss, { snapshot: { I, T, H, E, known: marks, gross, trial, queue, pending, openPending, openOpportunities, elapsed, carried_rate: gross > trial - 1 + 1e-9 ? currentMultiplier() : null, ...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive}}:{}) }, budget }); vals.push(result.effort); dayVals.push(result.days);
         }
@@ -582,6 +610,19 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 const out: Result = { investment: I, scope: T, expenditure_limit: budget, examination_existing_what: examination[0], examination_future_what: examination[1], examination_existing_how: examination[3], examination_future_how: examination[4], discoveries_existing_what: counts[0], discoveries_future_what: counts[1], discoveries_existing_how: counts[3], discoveries_future_how: counts[4], effort: E, days: gated?elapsed:E/p.R, ...(gated?{review_effort:reviewEffort,idle_days:idleDays,reviewed_batches:reviewedBatches,peak_pending:peakPending,mean_pending:pendingArea/Math.max(1e-12,elapsed-startElapsed),pending_investment:P()}:{}), rework: L, newwork: N, build: B, detect_I: D, detect_F: F, resolution: Z, first_build: firstBuild ?? 0, first_CF: firstCF ?? confidence(H,1), questions_I: counts[0]+counts[2]+counts[3], questions_B: counts[2], questions_F: counts[1]+counts[4], CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean_CI: elapsed > startElapsed ? areas[0] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, mean_CF: elapsed > startElapsed ? areas[1] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, gap_I: gaps[0], gap_F: gaps[1], forecasts, ...(complete ? deliveryQuality(p, I, T, H, known, seed) : {open_questions:known.length}), stories_completed: queue.completed, stories_cancelled: queue.cancelled, stories_added: queue.added, building_units: builtUnits, ...(firstImplementationEffort===undefined?{}:{first_implementation_effort:firstImplementationEffort,first_implementation_day:firstImplementationDay,first_implementation_CI:firstImplementationCI,first_implementation_CF:firstImplementationCF,release_panic_effort:E-firstImplementationEffort,release_panic_pct:100*(E-firstImplementationEffort)/(p.T0/p.kB),release_panic_days:elapsed-firstImplementationDay!}) };
                 if(scheduled)out.examination_periods=examinationPeriods;
                 if(trackActual)Object.assign(out,actualState(),{initial_actual_scope:initialActual!.actual_scope,initial_actual_remaining_work:initialActual!.actual_remaining_work});
+                if(fixedScope){
+                    out.initial_understood_scope=startT;
+                    // Audit estimates latent incorrect work once; there is no latent scope to add.
+                    if(complete){
+                        const remaining=Number(out.qa_repair);
+                        out.actual_remaining_work=remaining;
+                        out.actual_useful_work=p.T0-remaining;
+                        out.actual_unnecessary_work=Math.max(0,I-Number(out.actual_useful_work));
+                        out.total_building_waste_units=L+Number(out.actual_unnecessary_work);
+                        out.actual_completion_fraction=p.T0>0?Number(out.actual_useful_work)/p.T0:1;
+                        out.delivery_plus_remaining_build_effort=E+Number(out.qa_build_effort);
+                    }
+                }
                 if (cp.length) out.checkpoints = checkpoints.slice();
                 if (o.trace) {
                     out.events = events;
@@ -640,11 +681,11 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 // Normally resolution transfers an already-realized change into T.
                 // If clipping prevents removing nonexistent scope, reconcile the
                 // excess with the scalar so it cannot create phantom work.
-                if(trackActual)actualScope+=actual-n;
+                if(trackActual&&!fixedScope)actualScope+=actual-n;
                 L += loss;
                 N += actual;
                 queue.resize(Math.max(0, T - exposed()));
-                if (actual > 0)
+                if (actual > 0 && !fixedScope)
                     for (const k of ids)
                         H[k] += uncertaintyShare*q[k] * p.density * actual;
                 log('resolve', { channel: j, n: actual, rework: loss, ...(trackActual?{cost}:{}) });

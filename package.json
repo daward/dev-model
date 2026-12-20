@@ -1,6 +1,6 @@
 {
   "name": "continuous-alignment-playground",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,8 @@
     "test:economics": "tsc && node --test tests/examination-economics.test.mjs",
     "mcp": "tsc && node research/server.mjs",
     "test:research": "tsc && node --test tests/research.test.mjs tests/remote.test.mjs",
-    "package:research": "tsc && node research/package.mjs"
+    "package:research": "tsc && node research/package.mjs",
+    "test:reports": "npm run build && node --test tests/report-claims.test.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"

@@ -19,7 +19,7 @@ The shared environment contains release confidence, initial conditions, uncertai
 
 ## Model
 
-- [Current mathematical specification (v0.22)](docs/MODEL-v22.md)
+- [Current mathematical specification (v0.23 fixed-scope amendment)](docs/FIXED-SCOPE.md) and [v0.22 mathematical core](docs/MODEL-v22.md)
 
 - [v0.17 requirements and code complexity](docs/MODEL-v17.md)
 - [v0.16 confidence acquisition scaling](docs/MODEL-v16.md)
@@ -107,3 +107,7 @@ a permissive control is retained in the release-panic mechanism data.
 Strict release is not proof of identical delivered quality: undiscovered
 problems may remain. In high-complexity or high-decay regimes, simulations
 can exhaust their expenditure limit under either policy.
+
+### Report-level model regression checks
+
+Run `npm run test:reports` to regenerate every report and check its central qualitative conclusions. Review changes in the magnitudes and any failed claims before deploying model changes, rather than silently changing assertions or preserving a desired result. See [report regression process and fixed-scope comparison](docs/REPORT-REGRESSIONS.md) and the [fixed-scope model semantics](docs/FIXED-SCOPE.md).
