@@ -23,6 +23,10 @@
     if(slide.scrollHeight>slide.clientHeight+2||getComputedStyle(slide).overflowY==='hidden')throw Error('Trapped slide content '+file+' '+(i+1)+' '+width+' '+slide.scrollHeight+'/'+slide.clientHeight);
     if(d.documentElement.scrollWidth>w.innerWidth+2)throw Error('Horizontal page overflow '+file+' '+(i+1)+' '+width);
     if(/NaN|Infinity|undefined/.test(slide.innerHTML))throw Error('Invalid output '+file+' '+(i+1));
+    if(file==='release-panic'&&i===0){
+     const chart=slide.querySelector('svg[aria-label="Team activity over elapsed time: Waterfall, Agile and Continuous Alignment"]');
+     if(!chart||!['Waterfall','Agile','Continuous Alignment (CA)'].every(name=>[...chart.querySelectorAll('text')].some(label=>label.textContent===name)))throw Error('Missing activity profile label');
+    }
     for(const tab of slide.querySelectorAll('[role="tab"]')){
      if(!tab.isConnected)continue;tab.click();
      const updated=d.querySelector('.report-slide');

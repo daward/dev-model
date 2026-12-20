@@ -26,12 +26,33 @@ let page=0,data,audit;
 function fromHash(){const n=Number(location.hash.slice(1));return Number.isInteger(n)&&n>=1&&n<=titles.length?n-1:0;}
 function go(n){n=Math.max(0,Math.min(titles.length-1,n));if(n===page)return;location.hash=String(n+1);}
 const details=(s,link)=>'<p class="hint">'+s+(link?' · <a href="'+esc(link)+'">Open experiment in playground ↗</a>':'')+'</p>';
-function activity(r){
- const ticks=Array.from({length:5},(_,i)=>data.maxDay*i/4),a=axes(ticks,100,'Elapsed project time (days)','Team capacity (%)',{suffix:'%'});let h=a.html;const bw=(a.r-a.l)/data.bins;
- const colors=['#2563eb','#d97706','#9ca3af'];
- r.activity.forEach((row,i)=>{let sum=0;const groups=[row[0],row[1]+row[2]+row[3]+row[5]+row[6],row[4]+row[7]+row[8]];groups.forEach((v,j)=>{h+=rect(a.l+i*bw,a.y(sum+v),bw+.05,v/100*(a.b-a.t),colors[j]).replace('/>','><title>'+esc(['Building','Examination and resolution','Review, waiting and other'][j]+': '+fmt(v)+'%; '+r.active[i]+' active runs')+'</title></rect>');sum+=v;});});
- if(r.days!=null)h+=line(a.x(r.days),a.t,a.x(r.days),a.b,'stroke="#172d2e" stroke-dasharray="5 4"');
- return (mobileWidth?compactChart(h,'Waterfall team activity',mobileWidth,a.b+30,'Elapsed project time (days)','Team capacity (%)'):svg(h,'Waterfall team activity'))+legend(['Building','Examination and resolution','Review, waiting and other'],colors);
+function activity(profiles){
+ // Small multiples share elapsed time and the same 0–100% capacity scale.
+ // Do not stretch each project to its own duration: the shorter CA profile is evidence.
+ const width=mobileWidth||820,l=mobileWidth?44:76,r=width-22,top=26,band=mobileWidth?97:83,gap=34;
+ const x=v=>l+v/data.maxDay*(r-l),bw=(r-l)/data.bins,colors=['#2563eb','#d97706','#9ca3af'];
+ const labels=['Building','Examination and resolution','Review, waiting and other'];
+ let h='';
+ profiles.forEach((p,k)=>{
+  const t=top+k*(band+gap),b=t+band,y=v=>b-v/100*band;
+  const name=p.name==='CA'?'Continuous Alignment (CA)':p.name;
+  h+=text(l,t-9,name,'font-weight="700" style="fill:#172d2e"');
+  h+=text(r,t-9,fmt(p.days,0)+' days','text-anchor="end"');
+  for(const v of [0,50,100])h+=line(l,y(v),r,y(v),'stroke="#e0e8e4"')+text(l-8,y(v)+4,v+'%','text-anchor="end"');
+  p.activity.forEach((row,i)=>{
+   if(!p.active[i])return;
+   let sum=0;
+   const groups=[row[0],row[1]+row[2]+row[3]+row[5]+row[6],row[4]+row[7]+row[8]];
+   groups.forEach((v,j)=>{h+=rect(l+i*bw,y(sum+v),bw+.04,v/100*band,colors[j]).replace('/>','><title>'+esc(name+' · '+labels[j]+': '+fmt(v)+'%; '+p.active[i]+' active runs')+'</title></rect>');sum+=v;});
+  });
+  if(p.days!=null)h+=line(x(p.days),t,x(p.days),b,'stroke="#172d2e" stroke-width="1.5" stroke-dasharray="4 3"');
+ });
+ const bottom=top+(profiles.length-1)*(band+gap)+band;
+ for(let i=0;i<=4;i++){const day=data.maxDay*i/4;h+=text(x(day),bottom+20,fmt(day,0),'text-anchor="middle"');}
+ const axis='Elapsed project time (days)',ylabel='Team capacity (%)';
+ if(!mobileWidth)h+=text((l+r)/2,bottom+40,axis,'text-anchor="middle"')+text(13,(top+bottom)/2,ylabel,'text-anchor="middle" transform="rotate(-90 13 '+(top+bottom)/2+')"');
+ const chartLabel='Team activity over elapsed time: Waterfall, Agile and Continuous Alignment';
+ return (mobileWidth?compactChart(h,chartLabel,width,bottom+27,axis,ylabel):svg(h,chartLabel,width,bottom+48))+legend(labels,colors);
 }
 // Full-width horizontal bars. Each number is shown directly; the axis describes the unit.
 function bars(rows,max,axis,{target=null}={}){
@@ -45,7 +66,7 @@ function bars(rows,max,axis,{target=null}={}){
 }
 function render(preserveScroll=false){mobileWidth=root.clientWidth<=780?Math.max(220,root.clientWidth-34):0;const scrollTop=preserveScroll?(root.querySelector('.report-slide')?.scrollTop??0):0;const profile=data.scale[2],example=profile.map(s=>s.runs.find(x=>x.seed===data.seed&&x.complete)),w=profile[0],rows=['Waterfall','Agile','CA'].map(name=>audit.results.find(r=>r.name===name)),[waterfall,agile,ca]=rows,economicAgile=audit.results.find(r=>r.name==='Economic Agile');let body='';
  if(page===0){
-  body='<p>As delivery approaches, teams can spend less time building and more time finding and resolving problems. In this simulated project, the team is still busy even as building tapers off.</p>'+activity(w)+details('400-unit Waterfall project · scheduled examination every 25% of progress · 16 matched seeds · 10 people. Activity averaged over active runs; late buckets may contain fewer runs. Dashed line: mean delivery time.',w.link);
+  body='<p>Compare how three teams spend their time on the same project. As delivery approaches, Waterfall shifts from building to finding and resolving problems. Agile and Continuous Alignment distribute that work differently.</p>'+activity(profile)+details('400-unit projects · 16 matched seeds · 10 people · strict release. Waterfall examines every 25% of progress; Agile every 10 days; CA economically. Activity averaged over active runs; late buckets may contain fewer runs. Dashed lines and durations: mean delivery time.',w.link);
  }
  if(page===1){
   const max=Math.ceil(Math.max(...example.filter(Boolean).map(r=>r.days))/30)*30;
