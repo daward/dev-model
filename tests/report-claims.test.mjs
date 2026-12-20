@@ -69,33 +69,40 @@ test('When Waterfall wins: a credible strict-release cost advantage exists; perm
  const w=q.results.find(r=>r.name==='Economic Waterfall'&&r.release==='permissive'),s=q.results.find(r=>r.name===w.name&&r.release==='strict');
  assert.ok(w.completed===d.n&&s.completed===d.n&&w.effort<s.effort&&w.open>0,'permissive economic Waterfall trade-off');
 });
-test('Economics of batching: smaller economically chosen batches emerge as examination overhead falls',()=>{
+test('Economics of batching: isolate schedule, cost, effectiveness and economically triggered examination',()=>{
  const d=read('economics-of-batching');
- const groups=[...d.sweep,...d.scale,...d.effectiveness];
- for(const g of groups){
-  for(const r of g){
-   assert.equal(r.completed,r.attempted,'all sweep configurations must deliver');
-   for(const run of r.runs){
-    assert.ok(Math.abs(run.gaps.reduce((a,b)=>a+b,0)-run.build)<1e-6,'gross batch accounting');
-    assert.ok(run.gaps.every(x=>x>0),'positive gaps only');
-   }
+ assert.deepEqual(d.stages.map(s=>[s.cost,s.rate]),[[4,50],[1,50],[.25,50],[.25,100],[.015625,100]]);
+ const [a,b,c,e,f]=d.stages, metric=r=>r.adjusted;
+ const configs=[];
+ for(const s of d.stages){
+  assert.equal(s.economic.completed,d.validationN);
+  assert.equal(s.economic.seed,d.validationSeed);
+  for(const [family,g] of Object.entries(s.byFamily)){
+   assert.deepEqual(g.validation.map(r=>r.interval),d.families[family]);
+   assert.deepEqual(g.train.map(r=>r.interval),d.families[family]);
+   all(g.train,d.trainingN);all(g.validation,d.validationN);
+   assert.ok(g.train.every(r=>r.seed===d.trainingSeed)&&g.validation.every(r=>r.seed===d.validationSeed));
+   assert.equal(g.selectedInterval,best(g.train,'adjusted').interval,'select on training only');
+   assert.deepEqual(g.selected,g.validation.find(r=>r.interval===g.selectedInterval));
+   configs.push(...g.validation.map(r=>r.config));
+  }
+  configs.push(s.economic.config);
+  for(const run of s.economic.runs){
+   assert.ok(Math.abs(run.gaps.reduce((a,b)=>a+b,0)-run.build)<1e-6,'gross batch accounting');
+   assert.ok(run.gaps.every(x=>x>0));
   }
  }
- for(const g of [...d.sweep,...d.scale]){
-  assert.ok(g.every((r,i)=>i===0||r.meanGap<g[i-1].meanGap),'batch size shrinks as overhead falls');
-  assert.ok(g.at(-1).meanGap<=1.5,'near one-unit batches in the zero-overhead limit');
+ // Verify the isolated intervention rather than silently altering model parameters.
+ const constant=p=>{const {channels,examination_trigger,examination_interval,...rest}=p;return rest;};
+ for(const p of configs)assert.deepEqual(constant(p),constant(configs[0]));
+ for(const family of Object.keys(d.families)){
+  const selected=s=>s.byFamily[family].selected;
+  const baseline=a.byFamily[family].validation;
+  assert.ok(spread(baseline,'adjusted')<.02*selected(a).adjusted,'baseline cadence has little effect');
+  assert.ok(selected(a).adjusted>selected(b).adjusted&&selected(b).adjusted>selected(c).adjusted,'cheaper acquisition reduces measured cost');
+  assert.ok(selected(c).adjusted>selected(e).adjusted&&selected(e).adjusted>selected(f).adjusted,'more effective and further cheaper acquisition reduce measured cost');
+  positive(a.economic.runs,selected(a).runs,metric,'expensive on-demand policy costs more');
+  for(const s of [b,c,e,f])positive(selected(s).runs,s.economic.runs,metric,'lower-cost on-demand wins against separately selected '+family);
  }
- for(const [i,g] of d.sweep.entries()){
-  for(const c of [0,.015625,.25]){
-   const a=g.find(r=>r.cost===c).meanGap,b=d.scale[i].find(r=>r.cost===c).meanGap;
-   assert.ok(Math.abs(a-b)/a<.25,'low-overhead batch size similar across tested project sizes');
-  }
- }
- assert.ok(d.sweep[1].every((r,i)=>r.meanGap<d.sweep[0][i].meanGap),'more volatile environment has smaller batches');
- for(const c of d.comparisons){
-  assert.ok(c.economic.completed===c.economic.attempted);
-  for(const s of c.scheduled)assert.ok(s&&s.completed===s.attempted&&s.seed!==c.train[0].seed,'scheduled candidates validated separately');
- }
- assert.ok(d.comparisons.some(c=>c.pairs.some(p=>p.lo<=0&&p.hi>=0)),'not an established universal economic victory');
- for(const g of d.effectiveness)assert.ok(g.every((r,i)=>i===0||(r.meanGap<g[i-1].meanGap&&r.adjusted<g[i-1].adjusted)),'higher effectiveness makes smaller batches and lowers mean adjusted cost in tested regimes');
+ assert.ok(d.stages.every((s,i)=>i===0||s.economic.meanGap<d.stages[i-1].economic.meanGap),'emergent batch sizes decrease');
 });

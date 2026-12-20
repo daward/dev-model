@@ -1,53 +1,65 @@
 # The economics of batching (v0.24)
 
-This report investigates whether the economically chosen amount of building
-between deliberate examinations shrinks without imposing an examination cadence.
+This revised report follows the experimental progression: establish the
+economic limits of scheduled progress gates and time cycles; make examination
+cheaper; make examination more effective; then remove the schedule. It asks
+whether the on-demand policy beats the best screened scheduled controls
+at identical capabilities, not merely whether batches get smaller. The
+earlier batch-size, project-size, and volatility study is preserved in
+the prior report revision (commit 8e6a617df88a3c9c0a6f3547b4ef2f044ddf7b0c).
 
-## Reproduce
+## Reproduction and controls
 
 Run `npm run build` (or `npx tsc && node scripts/economics-of-batching-report.mjs`
-for only this experiment). The generated JSON includes every configuration,
-seed, completion flag, gross building gap and expenditure. All calculations
-use the unchanged v0.24 engine, fixed true scope, strict release, neutral
-existing/future sensitivity and matched Agile/CA capability settings.
+for only this experiment). The generated JSON records every configuration,
+training and validation outcome, gross building gap, and expenditure.
 
-Batch size is the mean of a project's positive gross building gaps between
-deliberate examinations, including the final building segment. Adjacent
-examination actions without building are one interruption. Incidental learning
-and code review are excluded. Average these project means over delivered
-projects. The sum of gaps is checked against the gross building total.
-The experiment has zero build variability, so the build-event expenditure
-increment times build effectiveness is the gross building increment.
+- 200 true building units, 10 people, fixed scope, strict release,
+  normal environment (.025 confidence decay), medium complexity, neutral
+  existing/future sensitivity; same Agile story size, Senior building,
+  code review and resolution capabilities throughout. These comparisons isolate
+  examination policy; they are not comparisons of complete named process presets.
+- Progress gates: 100%, 50%, 25%, 10%, 5%, 2.5%, 1%.
+  Time cycles: 40, 20, 10, 5, 2, 1, .5, .25, .1 days.
+- Five capability stages: (fixed overhead in PD, rate) (4,50), (1,50),
+  (.25,50), (.25,100), (.015625,100). Same cost/rate in all examination channels.
+- Select each family's lowest complete mean on 24 training seeds (222000–222023);
+  plot every candidate on a separate 64-seed block (223000–223063).
+  Compare the selected candidates to economic timing on those same validation
+  seeds. Selection does not use the validation block. This is a finite screen,
+  not a global optimizer; selected intervals need not have the lowest validation
+  mean by chance. Scheduled policies retain their internal decision rule;
+  economic timing uses the v0.24 on-demand rule, so comparison is of policies,
+  not pure timing alone. Gates are examination opportunities, not compulsory reviews.
+- 7,360 attempted runs; all completed. All costs are person-days; hour/minute
+  labels assume an eight-hour workday and represent effort, not elapsed time.
 
-- 200-unit projects: 96 matched seeds (209000–209095), two confidence
-  decay rates (.025 and .05), six overhead levels (4, 1, .25, .0625, .015625, 0 PD).
-- 400-unit projects: 48 seeds (211000–211047), four overhead levels.
-- Scheduled comparison: each overhead independently screens nine time and
-  seven progress intervals on 12 training seeds (202000–202011). Each
-  family's lowest measured complete mean on training is tested against
-  economic timing on 48 independent matched seeds (203000–203047).
-  Scheduled rules retain their existing in-period decision rule; this
-  is a comparison of complete production policies, not timing alone.
-- Effectiveness: 48 matched seeds (214000–214047) at rates 50, 100 and
-  200 for each of two overhead levels.
+## Results
 
-3,840 simulations attempted. All headline and selected validation
-configurations delivered. There is no fitting to external team data.
+Mean delivery expenditure plus estimated remaining corrective building
+(person-days; not full lifecycle cost):
 
-## Results and limits
+| Overhead / rate | Selected progress | Selected time | Economic |
+|---|---:|---:|---:|
+| 4 / 50 | 386.4 (1%) | 386.3 (.25 d) | 395.6 |
+| 1 / 50 | 366.3 (2.5%) | 367.3 (.25 d) | 355.6 |
+| .25 / 50 | 355.8 (50%) | 355.8 (20 d) | 341.2 |
+| .25 / 100 | 351.8 (1%) | 351.2 (.5 d) | 336.0 |
+| .015625 / 100 | 344.5 (2.5%) | 343.3 (2 d) | 329.2 |
 
-For the normal 200-unit project, average batch size falls from 142.7
-to 71.0, 15.3, 8.4, 4.3 and 0.9 gross building units with decreasing
-overhead. In the volatile environment each corresponding batch is smaller.
-At the three lowest tested costs the 200- and 400-unit projects have
-similar batch sizes. Zero fixed overhead retains variable examination
-effort; the finite decision granularity matters at the lower limit.
+At expensive examination, the full held-out progress/time curves vary by
+less than 2 PD; on demand is worse than both selected controls. Lower
+overhead shifts both curves downward, increased effectiveness improves the
+selected schedules, and on demand beats both selected controls at each of
+the four subsequent settings (paired 95% bootstrap intervals exclude zero).
+This outcome is conditional on the tested workload and capabilities. The
+small training block limits optimization precision; all validation curves
+are displayed so the reader can assess the complete tested range. These
+intervals represent Monte Carlo uncertainty, not calibration to real teams.
 
-Adjusted cost is delivery expenditure plus estimated remaining corrective
-building effort, not a complete lifecycle cost. Paired intervals are
-bootstrap estimates of Monte Carlo variation; multiple comparisons are
-exploratory. We cannot establish that economic timing always outperforms
-optimized fixed schedules. The screening grid and training sample are
-finite. Rate changes at the two tested costs also reduce the observed
-mean batch size and expenditure; these findings do not identify a universal
-optimal examination rate, batch size or general scaling law.
+The mean gross building gap under on-demand examination drops from 70.6 to
+25.9, 11.3, 10.1 and 3.0 units. Batch size is the per-project mean positive
+gross building gap between deliberate examinations, including the final
+building segment. Adjacent examination actions without building are counted
+as one interruption. Incidental learning and code review are excluded.
+Every simulated gross gap sum is checked against total gross building units.
