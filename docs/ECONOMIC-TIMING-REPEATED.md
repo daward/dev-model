@@ -114,3 +114,11 @@ temporary copy, so it cannot alter the normal build or deployable artifacts.
 `--compile-only` runs the candidate invariants without full report generation.
 The candidate-default core and research suite passed all 86 tests, and the
 seven timing-invariant tests also passed.
+
+The complete candidate-default regeneration with both release rules passed
+all four revised report-claim tests. The 400/1600/3200-unit release comparison
+delivered all 16 seeds for each Agile and CA policy, under either release
+rule. Strict Economic Waterfall completed 15/16 at 1600 units and 16/16 at
+3200; strict Batched Waterfall completed only 1/16 at 3200. These are
+resource-limit failures, not zero-cost projects; report the noncompletion
+rather than averaging survivors. All permissive Waterfall controls completed.
