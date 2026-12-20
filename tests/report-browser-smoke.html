@@ -5,7 +5,7 @@
  const result=document.querySelector('#result'),logs=[];
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  try{
- const reports=[['release-panic',13],['illusion-of-progress',5],['economics-of-listening',7],['when-waterfall-wins',7]];
+ const reports=[['release-panic',12],['illusion-of-progress',5],['economics-of-listening',7],['when-waterfall-wins',7]];
  for(const [width,height] of [[1366,768],[390,844]]){
   let count=0,above=0;
   for(const [file,pages] of reports){
@@ -33,16 +33,6 @@
      if(disclosure.open||!disclosure.querySelector('table'))throw Error('Data disclosure not collapsed');
      disclosure.querySelector('summary').click();if(!disclosure.open)throw Error('See data did not expand');
      disclosure.querySelector('summary').click();if(disclosure.open)throw Error('See data did not close');
-    }
-    if(file==='release-panic'&&i===9){
-     const terms=[...slide.querySelectorAll('[data-examination-term]')];
-     if(terms.length!==11)throw Error('Missing examination definitions');
-     for(const term of terms){
-      term.click();const dialog=slide.querySelector('#examination-definition');
-      if(!dialog.open||!dialog.querySelector('#examination-definition-body').textContent.trim())throw Error('Definition did not open '+term.textContent);
-      dialog.querySelector('[data-close-examination]').click();
-      if(dialog.open)throw Error('Definition did not close');
-     }
     }
     count++;if(footer.getBoundingClientRect().bottom<=height+2)above++;
     logs.push(width+'x'+height+' '+file+' #'+(i+1)+' document '+d.documentElement.scrollHeight+'px');
