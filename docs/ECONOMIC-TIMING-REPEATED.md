@@ -11,8 +11,8 @@ mechanics. Neutral sensitivity is 1; other values bias discretionary examination
 cost, never mandatory release cost.
 
 Opt in with `simulate(p, seed, {timingAnalytic:'repeated'})`, currently for
-fixed-scope, strict-release, economic examination and the legacy resolution
-policy only. The deployed rule is unchanged.
+fixed-scope, economic examination and the legacy resolution
+policy only (both release rules). The deployed rule is unchanged.
 
 ## Approximations
 
@@ -57,8 +57,8 @@ Only Senior/.025 progress versus repeated has a 95% paired interval wholly
 above zero (7.63 PD, [2.00, 13.32]). All other batch comparisons are uncertain.
 The mean release panic increased versus the old economic rule in all four
 cases. It must not be claimed that the new timing rule eliminates release
-panic. Permissive release needs an appropriate terminal objective before
-making causal strict-versus-permissive comparisons with this candidate.
+panic. The initial candidate needed an appropriate permissive terminal objective before
+making causal strict-versus-permissive comparisons; see the extension below.
 
 ## Additional 400-unit validation
 
@@ -78,3 +78,32 @@ at 90% and 100%; the Economics of Examination sweep minima are now 1x for
 all three fixed examination costs. This scratch build uses the previous
 rule in permissive scenarios and is not valid as a controlled comparison
 of release rules.
+
+## Release-rule validation
+
+The same repeated policy now supports permissive release as well. Its
+expected response expense leaves ineligible questions unresolved and counts
+their estimated corrective building instead of charging resolution that
+would not occur. Mandatory confidence examination still applies. The strict
+calculation is unchanged. The approximation uses mean question consequences,
+not hidden scope or a sampled future.
+
+Fresh 400-unit, 96 matched seeds (181000–181095), identical process/capability
+and only the release rule changed:
+
+| Preset | Strict effort | Permissive effort | Permissive open questions | Strict panic days | Permissive panic days |
+|---|---:|---:|---:|---:|---:|
+| Economic Waterfall | 1137.89 | 866.89 | 14.27 | 23.04 | 14.67 |
+| Economic Agile | 870.96 | 870.96 | 0 | 9.56 | 9.56 |
+| CA | 627.95 | 627.95 | 0 | .61 | .61 |
+
+All delivered, met both confidence thresholds and retained 400 actual
+scope units. Both Agile presets already resolve all known uncertainties
+in these conditions, so the change in release rule has no effect. This
+is not a universal claim about permissive release.
+
+The first full report regression passed Illusion of Progress, Economics of
+Examination and Where Waterfall Wins. Release Panic failed the old absolute
+one-day bound; its revised claims are comparative, and distinguish the
+expenditure objective from minimizing the final panic period. No
+production defaults are changed by this experiment.

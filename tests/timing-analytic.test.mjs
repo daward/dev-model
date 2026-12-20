@@ -21,3 +21,21 @@ for(const timingAnalytic of [true,'resolution-aware','repeated']){
   assert.equal(r.effort,70);
  });
 }
+
+test('repeated timing honors both release rules, without changing scope or confidence targets',()=>{
+ const p=scenarioConfig({size:400,people:10,environment:defaultEnvironment()},presetScenario('Waterfall','Waterfall','Senior'));
+ const strict=[],permissive=[];
+ for(let i=0;i<96;i++){
+  const seed=181000+i;
+  for(const [release_rule,rows] of [['strict',strict],['permissive',permissive]]){
+   const r=simulate({...p,release_rule},seed,{timingAnalytic:'repeated',budget:20000});
+   assert.equal(r.actual_scope,400);
+   assert.ok(r.CI>=p.CG-1e-9&&r.CF>=p.CG-1e-9);
+   assert.ok(Number.isFinite(r.delivery_plus_remaining_build_effort));
+   if(release_rule==='strict')assert.equal(r.open_questions,0);
+   rows.push(r);
+  }
+ }
+ assert.ok(permissive.some(r=>r.open_questions>0));
+ assert.ok(permissive.reduce((a,b)=>a+b.effort,0)<strict.reduce((a,b)=>a+b.effort,0));
+});

@@ -456,6 +456,13 @@ function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
             if(isExisting(j)){const crossing=need<=1?need:c>0?Math.pow(need,1/c):Infinity;at=Math.min(total,Math.max(A,crossing));}
             else at=total;
         }
+        // In permissive delivery, a known question may remain unresolved
+        // if the same resolution eligibility rule never makes it worthwhile.
+        // Its estimated corrective building, not its unspent resolution
+        // expense, then contributes to the adjusted delivery objective.
+        if(p.release_rule==='permissive'&&at===total&&
+            (invalidatedWork(p,j,isExisting(j)?total:0,severity)+m[j][1])/p.kB<=p.thetaR*resolve)
+            return invalidatedWork(p,j,total,severity)/p.kB;
         return resolve+invalidatedWork(p,j,at,severity)/p.kB;
     };
     function interp(t:number,x:number,y:number):number{
@@ -467,7 +474,7 @@ function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
         const z=Math.max(0,Math.min(N,A/total*N)),i=Math.min(N-1,Math.floor(z)),f=z-i;
         return (1-f)*interp(i,x,y)+f*interp(i+1,x,y);
     }
-    // The terminal calculation uses mandatory, unweighted release expense and
+    // The terminal calculation uses mandatory, unweighted examination expense and
     // expected corrective building remaining below the confidence threshold.
     const terminal=(j:number,h:number)=>{
         const s=qsize(j,total),effort=accept(p,s,h,j,goal);
@@ -581,7 +588,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const examination = [0,0,0,0,0];
     let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
     let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, timingCommit=false;
-    if(o.timingAnalytic)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&p.release_rule==='strict'&&!o.timingLookahead,'unsupported analytic timing configuration');
+    if(o.timingAnalytic)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&(p.release_rule==='strict'||o.timingAnalytic==='repeated')&&!o.timingLookahead,'unsupported analytic timing configuration');
     if(o.timingLookahead)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&p.release_rule==='strict'&&Number.isInteger(o.timingLookahead.samples)&&o.timingLookahead.samples>0&&Number.isInteger(o.timingLookahead.maxStories)&&o.timingLookahead.maxStories>0,'unsupported lookahead configuration');
 
     let firstImplementationEffort:number|undefined, firstImplementationDay:number|undefined, firstImplementationCI:number|undefined, firstImplementationCF:number|undefined;
