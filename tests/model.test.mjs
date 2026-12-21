@@ -359,3 +359,10 @@ test('a real future-how discovery revises understood scope without revising true
  assert.ok(r.events.some(e=>e.action==='resolve'&&e.channel===4&&e.T>10));
  assert.ok(r.events.every(e=>e.actual_scope===20&&e.T<=20+1e-9));
 });
+
+test('repeated timing charges collateral drift in both pairs rather than repeatedly reviewing the last sliver of work',()=>{
+ const p=config({T0:208,R:10,CI0:null,CF0:.4987832383276938,kB:3.5453621509702558,kR:.1,fR:.5767698429664343,confidence_decay:.03630475407861611,thetaI:.025,thetaF:.0625,thetaR:.1,density:.08857555919650138,release_rule:'permissive',story_size:2.27,requirements_complexity:.3903111589374021,code_complexity:.17638790226256598,initial_understood_scope:208,fDB:.1518256913470566,tDB:0,reviewRequired:true,kDB:4.753734502770477,channels:[{rate:1.55157780652909,cost:.939453277968029},{rate:2.68694217933306,cost:3.0883416100258754},{rate:1.55157780652909,cost:.939453277968029},{rate:2.68694217933306,cost:3.0883416100258754}]});
+ const r=simulate(p,460000,{budget:10*p.T0/p.kB,trace:true});
+ assert.ok(r.events.filter(e=>e.action==='review').length<100,'examination should not dominate hundreds of iterations at the end of building');
+ assert.ok(r.CI>=p.CG-1e-9&&r.CF>=p.CG-1e-9);
+});

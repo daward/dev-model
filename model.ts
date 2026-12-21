@@ -467,7 +467,7 @@ type Candidate = {
 // Repeated-examination deterministic dynamic program. A numerical state grid
 // approximates expected remaining expense for each what/how confidence pair.
 // The live simulation never changes its discovery or cost mechanics.
-type RepeatedTimingPlan={value:(A:number,h0:number,h1:number)=>number;choice:(A:number,W:number,h0:number,h1:number,step:number)=>Candidate|undefined};
+type RepeatedTimingPlan={value:(A:number,h0:number,h1:number)=>number;actions:(A:number,W:number,step:number)=>{j:number,x:number}[]; evaluate:(A:number,W:number,h0:number,h1:number,step:number,action?:{j:number,x:number})=>number};
 const repeatedPlanCache=new Map<string,RepeatedTimingPlan>();
 function repeatedTimingPlan(p:Config,total:number,j0:number,goals:number[]):RepeatedTimingPlan{
     const key=JSON.stringify([p,total,j0,goals]);
@@ -555,18 +555,26 @@ function repeatedTimingPlan(p:Config,total:number,j0:number,goals:number[]):Repe
             V[t*cells+i*stride+k]=best;
         }
     }
-    const result:RepeatedTimingPlan={value:atProgress,choice:(A,W,h0,h1,b)=>{
-        // Re-evaluate the immediate decision at the live observed position,
-        // rather than only allowing examination at grid boundaries.
+    const live=(A:number,W:number,b:number)=>{
         A=Math.max(0,Math.min(total-1e-9,A));b=Math.min(W,b,total-A);
-        const tr=transitions(A,b),base=tr.advance(h0,h1,tr.choices[0]),wait=base[2]+atProgress(A+b,base[0],base[1]);
-        let result:Candidate|undefined;
-        for(const c of tr.choices.slice(1)){
-            const [x,y,cost]=tr.advance(h0,h1,c),val=cost+atProgress(A+b,x,y),net=wait-val;
-            if(net>1e-9&&(!result||net>result.net))result={kind:'review',j:c.j,x:c.x,net,benefit:wait,cost:val};
+        return {A,b,tr:transitions(A,b)};
+    };
+    const result:RepeatedTimingPlan={value:atProgress,
+        actions:(A,W,b)=>live(A,W,b).tr.choices.slice(1).map(c=>({j:c.j,x:c.x})),
+        evaluate:(A,W,h0,h1,b,action)=>{
+            const l=live(A,W,b),tr=l.tr;
+            const c=action&&tr.choices.find(c=>c.j===action.j&&Math.abs(c.x-action.x)<1e-9);
+            // A review in the other pair still consumes elapsed time and causes
+            // collateral drift before building. Charge its cost only in its own pair.
+            if(action&&!c){
+                const d=a*(detectionCost(p,action.j)+action.x);
+                if(A>0||p.CI0!==null)h0+=d;
+                h1+=d;
+            }
+            const [x,y,cost]=tr.advance(h0,h1,c||tr.choices[0]);
+            return cost+atProgress(l.A+l.b,x,y);
         }
-        return result;
-    }};
+    };
     if(repeatedPlanCache.size>=112)repeatedPlanCache.delete(repeatedPlanCache.keys().next().value!);
     repeatedPlanCache.set(key,result);return result;
 }
@@ -856,14 +864,16 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         // allocation grid. Every allocation satisfies each combined target.
         // This is a value approximation, not a globally optimal joint DP.
         const allocations=[[i,f],[.95*g,.95*g],[.05*g,.05*g],[.95*g,.05*g],[.05*g,.95*g]];
-        let selected:RepeatedTimingPlan[]|undefined,cost=Infinity;
-        for(const [x,y] of allocations){
-            const goals=[x,y,0,g-x,g-y];
-            const plans=[0,3].map(j=>repeatedTimingPlan(p,total,j,goals));
-            const v=plans[0].value(A,H[0],H[1])+plans[1].value(A,H[3],H[4]);
-            if(v<cost){cost=v;selected=plans;}
-        }
-        const choices=selected?.map((plan,k)=>{const j=k*3;return plan.choice(A,W,H[j],H[j+1],step);}).filter((x):x is Candidate=>!!x)??[];
+        const plans=allocations.map(([x,y])=>[0,3].map(j=>repeatedTimingPlan(p,total,j,[x,y,0,g-x,g-y])));
+        // Compare each immediate action against building using the same joint
+        // continuation objective, with a fresh feasible allocation for each
+        // resulting state. A review in either pair must pay for its drift in both.
+        const continuation=(action?:{j:number,x:number})=>Math.min(...plans.map(pair=>pair.reduce((cost,plan,k)=>cost+plan.evaluate(A,W,H[k*3],H[k*3+1],step,action),0)));
+        const wait=continuation();
+        const choices=plans[0].flatMap(plan=>plan.actions(A,W,step)).map(action=>{
+            const cost=continuation(action);
+            return {...action,kind:'review' as const,cost,benefit:wait,net:wait-cost};
+        }).filter(c=>c.net>1e-9);
         return best(choices,c=>[c.net]);
     }
     // Common-random-number counterfactuals, from observable project state.
