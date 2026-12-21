@@ -15,6 +15,7 @@ copyFileSync('ui/style.css',root+'/style.css');
 const modelVersion=JSON.parse(readFileSync('package.json','utf8')).version;
 const sourceCommit=process.env.GITHUB_SHA||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const provenance={modelVersion,sourceCommit,engineHash:createHash('sha256').update(readFileSync('dist/model.js')).digest('hex'),generatedAt:new Date().toISOString()};
+const stamp=s=>s.replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit).replaceAll('__GENERATED_DATE__',provenance.generatedAt.slice(0,10));
 const html=readFileSync('ui/index.html','utf8').replace(/\.\/ui\/main\.js(?:\?[^"]*)?/,'./assets/'+version+'/ui/main.js').replace('./style.css','./assets/'+version+'/style.css').replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit);
 // Run exactly the same experiment function as the browser worker.
 // JSON encodes non-finite values explicitly so failed forecast branches remain failures.
@@ -26,7 +27,7 @@ if(rows.length!==job.runs*job.scenarios.length)throw Error('Incomplete default e
 writeFileSync(root+'/default-experiment.json',JSON.stringify({job,rows},(_k,v)=>typeof v==='number'&&!Number.isFinite(v)?{$nonfinite:String(v)}:v));
 console.log('Default experiment: '+rows.filter(r=>r.complete).length+'/'+rows.length+' completed');
 writeFileSync('dist/playground.html',html);
-writeFileSync('dist/index.html',readFileSync('ui/home.html','utf8').replace('./style.css','./assets/'+version+'/style.css'));
+writeFileSync('dist/index.html',stamp(readFileSync('ui/home.html','utf8').replace('./style.css','./assets/'+version+'/style.css')));
 copyFileSync('ui/style.css','dist/style.css');
 
 await import('./release-panic-report.mjs');
@@ -42,6 +43,12 @@ await import('./economics-of-listening-report.mjs');
 
 await import('./when-waterfall-wins-report.mjs');
 await import('./economics-of-batching-report.mjs');
+writeFileSync('dist/reports/index.html',stamp(readFileSync('ui/reports/index.html','utf8')));
+// The in-slide reproduction links must address the exact code that was run.
+for(const name of ['viewer.js','progress-viewer.js','listening-viewer.js','waterfall-viewer.js','batching-viewer.js']){
+ const p='dist/reports/'+name;
+ writeFileSync(p,readFileSync(p,'utf8').replaceAll('https://github.com/daward/dev-model/blob/main/scripts/','https://github.com/daward/dev-model/blob/'+sourceCommit+'/scripts/'));
+}
 
 // Stamp the exact engine and generating revision on every built experiment.
 const reports=[['release-panic',d=>audit.provenance.simulations+(d.permissive??[]).reduce((s,r)=>s+r.attempted,0)+(d.mechanism??[]).reduce((s,r)=>s+r.attempted,0)+d.scale.flat().reduce((s,r)=>s+r.attempted,0)+d.qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+d.cheaper.flat().reduce((s,r)=>s+r.attempted,0)],['illusion-of-progress',d=>d.runs.length],['economics-of-listening',d=>(d.sweep.flat().length+d.focus.flat(2).length)*d.n],['when-waterfall-wins',d=>d.simulations],['economics-of-batching',d=>d.simulations]];

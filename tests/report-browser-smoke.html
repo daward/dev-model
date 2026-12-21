@@ -18,7 +18,7 @@
     const target=d.querySelector('[data-slide="'+i+'"]');if(!target)throw Error('Missing slide '+file+' '+(i+1));
     target.click();for(let j=0;j<50&&!d.querySelector('[data-slide="'+i+'"][aria-current]');j++)await pause(20);
     await pause(20);
-    const slide=d.querySelector('.report-slide'),footer=d.querySelector('.report-provenance');
+    let slide=d.querySelector('.report-slide');const footer=d.querySelector('.report-provenance');
     if(!slide||!footer||!d.querySelector('[data-slide="'+i+'"][aria-current]'))throw Error('Navigation failed '+file+' '+(i+1));
     if(slide.scrollHeight>slide.clientHeight+2||getComputedStyle(slide).overflowY==='hidden')throw Error('Trapped slide content '+file+' '+(i+1)+' '+width+' '+slide.scrollHeight+'/'+slide.clientHeight);
     if(d.documentElement.scrollWidth>w.innerWidth+2)throw Error('Horizontal page overflow '+file+' '+(i+1)+' '+width);
@@ -32,6 +32,13 @@
      if(!chart?.getAttribute('aria-label')?.includes('Total work (person-days)')||!chart.getAttribute('aria-label').includes(i===1?'percentage of understood work built':'Days between scheduled examinations'))throw Error('Missing explicit batching axes');
      const ys=[...chart.querySelectorAll('circle')].map(c=>Number(c.getAttribute('cy')));
      if(ys.length!==7||!(ys[2]>ys[0]&&ys[2]>ys.at(-1)))throw Error('Scheduled batching curve should have an interior minimum');
+    }
+    if(file==='economics-of-batching'&&(i===4||i===5)&&!slide.querySelector('.batching-chart .chart-axis-title')?.textContent.includes('axis starts at 300'))throw Error('Missing prominent truncated-axis label');
+    if(file==='economics-of-batching'&&i===3){
+     slide.querySelector('[data-family="time"]').click();
+     const explanation=d.querySelector('.report-slide').textContent;
+     if(!explanation.includes('Selection versus evaluation:')||!explanation.includes('lowest evaluation mean')||!explanation.includes('preselected interval'))throw Error('Missing independent schedule selection explanation');
+     d.querySelector('[data-family="progress"]').click();slide=d.querySelector('.report-slide');
     }
     const trigger=slide.querySelector('.report-term');
     if(!trigger)throw Error('Missing vocabulary help '+file+' '+(i+1));
