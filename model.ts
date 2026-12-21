@@ -290,6 +290,15 @@ export function acceptancePlan(p:Config,S:number[],H:number[],quick=false):numbe
  const clamp=(x:number)=>Math.max(0,Math.min(g,x));
  const candidates=(j:number)=>[...new Set([0,g,clamp(H[j]),clamp(g-H[j+3]),hazardSplit(p,S,j,g),...(noDrift?[]:[g*.2,g*.5,g*.8])])];
  let bestPlan:number[][]|null=null,bestCost=Infinity,bestSplit=[0,0],bestOrder=ids;
+ const rate=ids.reduce((v,j)=>(v[j]=detectionRate(p,j)/S[j],v),Array(5).fill(0) as number[]);
+ const fixed=ids.reduce((v,j)=>(v[j]=detectionCost(p,j),v),Array(5).fill(0) as number[]);
+ const eq=rate.map((r,j)=>r>0?a[j]/r:Infinity);
+ const overheadDrift=decay(p).map((d,j)=>d*fixed[j]/p.R);
+ const timeTo=(h:number,j:number,goal:number)=>{
+  if(h<=goal+1e-12)return 0;
+  if(S[j]<=0||!(rate[j]>0)||eq[j]>=goal)return Infinity;
+  return fixed[j]+Math.log((h+overheadDrift[j]-eq[j])/(goal-eq[j]))/rate[j]+1e-8;
+ };
  function tryPlan(order:number[],split:number[]){
   const goals=[split[0],split[1],0,g-split[0],g-split[1]];
   let times=order.map(()=>0),feasible=true;
@@ -298,7 +307,7 @@ export function acceptancePlan(p:Config,S:number[],H:number[],quick=false):numbe
    for(let i=0;i<order.length;i++){
     const j=order[i],after=sum(prev.slice(i+1)),target=goals[j]-a[j]*after;
     if(target< -1e-12){feasible=false;break;}
-    times[i]=accept(p,S[j],H[j]+a[j]*before,j,Math.max(0,target));if(!Number.isFinite(times[i])){feasible=false;break;}before+=times[i];
+    times[i]=timeTo(H[j]+a[j]*before,j,Math.max(0,target));if(!Number.isFinite(times[i])){feasible=false;break;}before+=times[i];
    }
    if(!feasible||Math.max(...times.map((t,i)=>Math.abs(t-prev[i])))<1e-9)break;
   }
@@ -308,7 +317,8 @@ export function acceptancePlan(p:Config,S:number[],H:number[],quick=false):numbe
  }
  // With zero decay the feasible allocation candidates include each no-review
  // boundary and the analytic interior optimum, so order is immaterial.
- for(const order of noDrift?[ids]:quick?[ids,[...ids].reverse(),[0,3,1,4],[3,0,4,1]]:acceptanceOrders)for(const x of candidates(0))for(const y of candidates(1))tryPlan(order,[x,y]);
+ const xs=candidates(0),ys=candidates(1);
+ for(const order of noDrift?[ids]:quick?[ids,[...ids].reverse(),[0,3,1,4],[3,0,4,1]]:acceptanceOrders)for(const x of xs)for(const y of ys)tryPlan(order,[x,y]);
  // With drift, refine the best feasible allocation and allow order changes.
  if(!quick&&!noDrift&&bestPlan!==null)for(const step of [g*.1,g*.025,g*.00625,g*.0015625]){
   const center=bestSplit.slice(),order=bestOrder;
@@ -555,9 +565,11 @@ function repeatedTimingPlan(p:Config,total:number,j0:number,goals:number[]):Repe
             V[t*cells+i*stride+k]=best;
         }
     }
+    let lastLive:ReturnType<typeof transitions>|undefined,lastA=NaN,lastB=NaN;
     const live=(A:number,W:number,b:number)=>{
         A=Math.max(0,Math.min(total-1e-9,A));b=Math.min(W,b,total-A);
-        return {A,b,tr:transitions(A,b)};
+        if(!lastLive||lastA!==A||lastB!==b){lastA=A;lastB=b;lastLive=transitions(A,b);}
+        return {A,b,tr:lastLive};
     };
     const result:RepeatedTimingPlan={value:atProgress,
         actions:(A,W,b)=>live(A,W,b).tr.choices.slice(1).map(c=>({j:c.j,x:c.x})),
