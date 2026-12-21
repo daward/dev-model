@@ -317,3 +317,45 @@ test('regular Agile and Waterfall are scheduled; explicitly economic presets rem
  const s=presetScenario(name,name);assert.equal(s.strategy.examination_trigger??'economic',trigger);
  }
 });
+
+test('combined acceptance leaves the hard already-feasible channel alone',async()=>{
+ const {acceptancePlan}=await import('../dist/model.js');
+ const p=config({CG:.9,confidence_decay:0,channels:[{cost:1,rate:.01},{cost:1,rate:1},{cost:1,rate:10},{cost:1,rate:1}]});
+ const H=[.08,0,0,.10,0],g=-Math.log(.9);
+ const plan=acceptancePlan(p,[1,1,1,1,1],H);
+ assert.deepEqual(plan.map(([j])=>j),[3]);
+ near(plan[0][1],1+Math.log(.1/(g-.08))/10,1e-6);
+ assert.deepEqual(acceptancePlan(p,[1,1,1,1,1],[.08,0,0,.01,0]),[]);
+});
+test('technical discoveries may correct but never enlarge fixed true scope',async()=>{
+ const {boundedScopeCorrection}=await import('../dist/model.js');
+ for(const j of [0,1,2,3,4]){
+  assert.equal(boundedScopeCorrection(j,10,4),4);
+  assert.equal(boundedScopeCorrection(j,10,-4),-4);
+  assert.equal(boundedScopeCorrection(j,-2,5),2);
+  assert.equal(boundedScopeCorrection(j,10,0),0);
+ }
+});
+test('team size scales calendar-day decay, while equal pooled effort has equal ordinary decay',async()=>{
+ const {effectiveConfidenceDecay}=await import('../dist/model.js');
+ for(const R of [2,10,20]){
+  const p=config({R,confidence_decay:.02});
+  near(effectiveConfidenceDecay(p),.02*R/10);
+  near(effectiveConfidenceDecay(p)*20/R,.04);
+ }
+});
+test('named economic timing methods match explicit research controls',()=>{
+ const p=config({T0:20,kB:2,confidence_decay:0,betaB:0,reviewRequired:false});
+ for(const [economic_timing,timingAnalytic] of [['myopic',false],['repeated','repeated']]){
+  const q={...p,economic_timing};assert.deepEqual(simulate(q,55,{budget:1000}),simulate(q,55,{budget:1000,timingAnalytic}));
+ }
+ assert.throws(()=>simulate({...p,economic_timing:'unknown'},55),/invalid economic timing/);
+ assert.throws(()=>simulate({...p,betaB:2},55),/invalid building confidence probability/);
+});
+
+test('a real future-how discovery revises understood scope without revising true scope',()=>{
+ const p=config({T0:20,initial_understood_scope:10,CI0:1,CF0:.2,confidence_decay:0,density:0,scope_change_magnitude:1,kB:2,thetaR:.01,thetaF:.01,economic_timing:'myopic',channels:[{cost:1,rate:.01},{cost:1,rate:.01},{cost:1,rate:100},{cost:1,rate:100}]});
+ const r=simulate(p,1,{trace:true,budget:1000,timingFirstAction:{review:{j:4,x:1}}});
+ assert.ok(r.events.some(e=>e.action==='resolve'&&e.channel===4&&e.T>10));
+ assert.ok(r.events.every(e=>e.actual_scope===20&&e.T<=20+1e-9));
+});

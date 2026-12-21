@@ -1,4 +1,5 @@
-/** Continuous Alignment v0.25; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.26; pooled-resource engine, no runtime dependencies. */
+export type EconomicTiming = 'repeated' | 'myopic';
 export type ExaminationTrigger = 'economic' | 'progress' | 'time';
 export interface ExaminationPolicyState { next: number; active: boolean; reviewed?: boolean; }
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
@@ -49,6 +50,8 @@ export interface Config {
     decision_policy: Policy;
     /** Experimental scheduling of deliberate examination only. */
     examination_trigger?: ExaminationTrigger;
+    /** Named timing method for fixed-scope economic legacy decisions. */
+    economic_timing?: EconomicTiming;
     /** Percent of current known scope (progress) or elapsed days (time). */
     examination_interval?: number;
     /** Experimental scalar realized scope accounting; no pre-generated questions. */
@@ -64,7 +67,7 @@ export interface Config {
     requirements_complexity: number;
     code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'fixed_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', economic_timing:'repeated', world_model: 'fixed_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
 export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
@@ -75,8 +78,8 @@ const isExisting=(j:number)=>j===0||j===3||j===2;
 const channel=(p:Config,j:number)=>p.channels?.[ids.indexOf(j)];
 const uncertaintyShare=.5;
 /** A revelation can correct an estimate, never create or destroy true scope. */
-function boundedScopeCorrection(j:number,magnitude:number,gap:number):number{
-    return (j===0||j===1)?Math.sign(gap)*Math.min(Math.abs(gap),Math.abs(magnitude)):0;
+export function boundedScopeCorrection(j:number,magnitude:number,gap:number):number{
+    return (j===2||ids.includes(j))?Math.sign(gap)*Math.min(Math.abs(gap),Math.abs(magnitude)):0;
 }
 const combined=(H:number[],j:number)=>H[j]+H[j+3];
 const confidence=(H:number[],j:number)=>Math.exp(-combined(H,j));
@@ -271,30 +274,63 @@ function accept(p: Config, S: number, H: number, j: number, goal = -Math.log(p.C
     return 0; if (S <= 0 || detectionRate(p,j) <= 0)
     return Infinity; const b = detectionRate(p,j) / S, eq = decay(p)[j] / p.R / b; if (eq >= goal)
     return Infinity; return detectionCost(p,j) + Math.log((H + decay(p)[j] * detectionCost(p,j) / p.R - eq) / (goal - eq)) / b + 1e-8; }
-// Release planner: search one-pass orders, solving for each channel's final target
-// with decay during subsequent examinations. Falls back to incremental review.
-function acceptancePlan(p:Config,S:number[],H:number[]):number[][]|null {
- const g=-Math.log(p.CG), a=decay(p).map(d=>d/p.R);
- const perms=(xs:number[]):number[][]=>xs.length?xs.flatMap(j=>perms(xs.filter(k=>k!==j)).map(t=>[j,...t])):[[]];
- let bestPlan:number[][]|null=null,bestCost=Infinity;
- for(const order of perms(ids)){
-  let times=order.map(()=>0), feasible=true;
-  for(let iter=0;iter<20;iter++){
+// Cost-aware hazard allocation: the release target is a sum of what/how
+// hazards, not two independent half-targets. At zero decay the interior
+// optimum for two exponential acquisitions has inverse-rate-weighted hazards.
+function hazardSplit(p:Config,S:number[],j:number,g:number):number {
+ const b0=detectionRate(p,j)/S[j],b1=detectionRate(p,j+3)/S[j+3];
+ const e0=decay(p)[j]/p.R/b0,e1=decay(p)[j+3]/p.R/b1;
+ return Math.max(0,Math.min(g,e0+Math.max(0,g-e0-e1)*b1/(b0+b1)));
+}
+const orders=(xs:number[]):number[][]=>xs.length?xs.flatMap(j=>orders(xs.filter(k=>k!==j)).map(t=>[j,...t])):[[]];
+const acceptanceOrders=orders(ids);
+export function acceptancePlan(p:Config,S:number[],H:number[],quick=false):number[][]|null {
+ const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R),noDrift=a.every(x=>x===0);
+ if(Math.max(combined(H,0),combined(H,1))<=g+1e-12)return [];
+ const clamp=(x:number)=>Math.max(0,Math.min(g,x));
+ const candidates=(j:number)=>[...new Set([0,g,clamp(H[j]),clamp(g-H[j+3]),hazardSplit(p,S,j,g),...(noDrift?[]:[g*.2,g*.5,g*.8])])];
+ let bestPlan:number[][]|null=null,bestCost=Infinity,bestSplit=[0,0],bestOrder=ids;
+ function tryPlan(order:number[],split:number[]){
+  const goals=[split[0],split[1],0,g-split[0],g-split[1]];
+  let times=order.map(()=>0),feasible=true;
+  for(let iter=0;iter<(noDrift?1:30);iter++){
    const prev=times.slice();let before=0;
    for(let i=0;i<order.length;i++){
-    const j=order[i],after=sum(prev.slice(i+1)),target=g*uncertaintyShare-a[j]*after;
-    if(target<=0){feasible=false;break;}
-    times[i]=accept(p,S[j],H[j]+a[j]*before,j,target);if(!Number.isFinite(times[i])){feasible=false;break;}before+=times[i];
+    const j=order[i],after=sum(prev.slice(i+1)),target=goals[j]-a[j]*after;
+    if(target< -1e-12){feasible=false;break;}
+    times[i]=accept(p,S[j],H[j]+a[j]*before,j,Math.max(0,target));if(!Number.isFinite(times[i])){feasible=false;break;}before+=times[i];
    }
-   if(!feasible||Math.max(...times.map((t,i)=>Math.abs(t-prev[i])))<1e-8)break;
+   if(!feasible||Math.max(...times.map((t,i)=>Math.abs(t-prev[i])))<1e-9)break;
   }
-  if(!feasible||sum(times)>=bestCost)continue;
+  if(!feasible||sum(times)>=bestCost)return;
   const hs=H.slice();for(let i=0;i<order.length;i++){const j=order[i],t=times[i];if(t===0)continue;const f=detectionCost(p,j);for(const k of ids)hs[k]=k===j?flow(hs[k]+a[k]*f,a[k],detectionRate(p,k)/S[k],t-f)[0]:hs[k]+a[k]*t;}
-  if(Math.max(combined(hs,0),combined(hs,1))<=g+1e-9){bestCost=sum(times);bestPlan=order.map((j,i)=>[j,times[i]]).filter(x=>x[1]>0);}
+  if(Math.max(combined(hs,0),combined(hs,1))<=g+1e-9){bestCost=sum(times);bestPlan=order.map((j,i)=>[j,times[i]]).filter(x=>x[1]>0);bestSplit=split.slice();bestOrder=order;}
+ }
+ // With zero decay the feasible allocation candidates include each no-review
+ // boundary and the analytic interior optimum, so order is immaterial.
+ for(const order of noDrift?[ids]:quick?[ids,[...ids].reverse(),[0,3,1,4],[3,0,4,1]]:acceptanceOrders)for(const x of candidates(0))for(const y of candidates(1))tryPlan(order,[x,y]);
+ // With drift, refine the best feasible allocation and allow order changes.
+ if(!quick&&!noDrift&&bestPlan!==null)for(const step of [g*.1,g*.025,g*.00625,g*.0015625]){
+  const center=bestSplit.slice(),order=bestOrder;
+  for(const dx of [-step,0,step])for(const dy of [-step,0,step])tryPlan(order,[clamp(center[0]+dx),clamp(center[1]+dy)]);
  }
  return bestPlan;
 }
-function acceptanceIncrement(p:Config,S:number[],H:number[]){const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R);const j=ids.reduce((b,k)=>H[k]-g*uncertaintyShare>H[b]-g*uncertaintyShare?k:b);const b=detectionRate(p,j)/S[j];const target=accept(p,S[j],H[j],j,g*uncertaintyShare*.75);return [j,Number.isFinite(target)&&target>detectionCost(p,j)?target-detectionCost(p,j):1/b];}
+function acceptanceIncrement(p:Config,S:number[],H:number[]){
+ const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R);
+ const deficit=(h:number[])=>Math.max(0,combined(h,0)-g)+Math.max(0,combined(h,1)-g);
+ const current=deficit(H);
+ let chosen:[number,number]=[0,1/detectionRate(p,0)],score=-Infinity;
+ // Only target pairs that are currently violating release. Include overhead and
+ // collateral drift when picking the best feasible incremental acquisition.
+ for(const j of ids){const pair=isExisting(j)?0:1;if(combined(H,pair)<=g+1e-12)continue;
+  const b=detectionRate(p,j)/S[j],f=detectionCost(p,j),other=j<3?j+3:j-3;
+  const remaining=Math.max(0,g-H[other]);const target=accept(p,S[j],H[j],j,remaining);
+  const amounts=[.125/b,.5/b,1/b,2/b,4/b,...(Number.isFinite(target)&&target>f?[target-f]:[])];
+  for(const x of amounts){const t=f+x,hs=H.map((h,k)=>k===j?flow(h+a[k]*f,a[k],b,x)[0]:h+a[k]*t);const net=(current-deficit(hs))/t;if(net>score){score=net;chosen=[j,x];}}
+ }
+ return chosen;
+}
 function compare(a: number[], b: number[]) { for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i])
         return a[i] - b[i];
@@ -431,10 +467,10 @@ type Candidate = {
 // Repeated-examination deterministic dynamic program. A numerical state grid
 // approximates expected remaining expense for each what/how confidence pair.
 // The live simulation never changes its discovery or cost mechanics.
-type RepeatedTimingPlan={choice:(A:number,W:number,h0:number,h1:number,step:number)=>Candidate|undefined};
+type RepeatedTimingPlan={value:(A:number,h0:number,h1:number)=>number;choice:(A:number,W:number,h0:number,h1:number,step:number)=>Candidate|undefined};
 const repeatedPlanCache=new Map<string,RepeatedTimingPlan>();
-function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
-    const key=JSON.stringify([p,total,j0]);
+function repeatedTimingPlan(p:Config,total:number,j0:number,goals:number[]):RepeatedTimingPlan{
+    const key=JSON.stringify([p,total,j0,goals]);
     const cached=repeatedPlanCache.get(key);if(cached)return cached;
     const j1=j0+1, N=64, M=32, stride=M+1, cells=stride*stride;
     const a=decay(p)[j0]/p.R, goal=-Math.log(p.CG)*uncertaintyShare;
@@ -477,7 +513,7 @@ function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
     // The terminal calculation uses mandatory, unweighted examination expense and
     // expected corrective building remaining below the confidence threshold.
     const terminal=(j:number,h:number)=>{
-        const s=qsize(j,total),effort=accept(p,s,h,j,goal);
+        const s=qsize(j,total),effort=accept(p,s,h,j,goals[j]);
         if(!Number.isFinite(effort))return 50*total/p.kB;
         const f=detectionCost(p,j),b=detectionRate(p,j)/s;
         const [left,removed]=effort>0?flow(h+a*f,a,b,Math.max(0,effort-f)):[h,0];
@@ -519,7 +555,7 @@ function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
             V[t*cells+i*stride+k]=best;
         }
     }
-    const result:RepeatedTimingPlan={choice:(A,W,h0,h1,b)=>{
+    const result:RepeatedTimingPlan={value:atProgress,choice:(A,W,h0,h1,b)=>{
         // Re-evaluate the immediate decision at the live observed position,
         // rather than only allowing examination at grid boundaries.
         A=Math.max(0,Math.min(total-1e-9,A));b=Math.min(W,b,total-A);
@@ -531,15 +567,16 @@ function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
         }
         return result;
     }};
-    if(repeatedPlanCache.size>=32)repeatedPlanCache.delete(repeatedPlanCache.keys().next().value!);
+    if(repeatedPlanCache.size>=112)repeatedPlanCache.delete(repeatedPlanCache.keys().next().value!);
     repeatedPlanCache.set(key,result);return result;
 }
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
     // v0.24: economic timing minimizes expected expenditure across repeated
     // examination opportunities. Scheduled timing is a separate mandatory cadence.
     if(o.timingAnalytic===undefined&&!o.timingLookahead&&!o.timingFirstAction&&p.world_model==='fixed_scope'&&
-        (p.examination_trigger??'economic')==='economic'&&p.decision_policy==='legacy')
+        (p.examination_trigger??'economic')==='economic'&&p.decision_policy==='legacy'&&(p.economic_timing??defaults.economic_timing)==='repeated')
         o={...o,timingAnalytic:'repeated'};
+    check(p.economic_timing===undefined||p.economic_timing==='repeated'||p.economic_timing==='myopic','invalid economic timing policy');
     const trigger=p.examination_trigger??'economic', interval=p.examination_interval;
     const scheduled=trigger!=='economic', fixedScope=p.world_model==='fixed_scope', trackActual=fixedScope||p.world_model==='actual_scope';
     check(p.world_model===undefined||p.world_model==='legacy'||trackActual,'invalid world model');
@@ -550,6 +587,8 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     check(!restored||(scheduled&&Number.isSafeInteger(restored.next)&&restored.next>=0&&typeof restored.active==='boolean'&&(!restored.active||restored.next>0)),'invalid examination policy state');
     let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0, periodReviewed=restored?.reviewed??false;
     const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
+    check(Number.isFinite(p.T0)&&p.T0>=0&&Number.isFinite(p.density)&&p.density>=0,'invalid size or density');
+    check(Number.isFinite(p.betaB)&&p.betaB>=0&&p.betaB<=1,'invalid building confidence probability');
     check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
     let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
     if(fixedScope&&!o.snapshot){
@@ -722,7 +761,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     // remaining implementation/release with that examination later or omitted.
     function analyticReview(W:number):Candidate|undefined{
         if(W<=1e-9)return undefined;
-        const A=exposed(), rate=d.map(v=>v/p.R), target=-Math.log(p.CG)*uncertaintyShare;
+        const A=exposed(), rate=d.map(v=>v/p.R);
         const theta=(j:number)=>isExisting(j)?p.thetaI:p.thetaF;
         const relevant=(j:number,a:number)=>isExisting(j)?a:Math.max(0,T-a);
         const size=(j:number,a:number)=>examinationSize(relevant(j,a),questionComplexity(p,j));
@@ -770,20 +809,17 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             return {h:next,cost:theta(j)*(f+x)+removed/q[j]*questionCost(j,a)};
         }
         function releaseCost(h:number[],a:number):number{
-            let result=0;
-            // Independent-channel approximation to the release planner.
-            // Match the half-target for each channel; include latent building
-            // repair below the confidence threshold, as the release audit does.
-            for(const j of ids){
-                const effort=accept(p,size(j,a),h[j],j,target);
-                if(!Number.isFinite(effort))return Infinity;
-                const f=detectionCost(p,j),b=detectionRate(p,j)/size(j,a);
-                const [remaining,removed]=effort>0?flow(h[j]+rate[j]*f,rate[j],b,Math.max(0,effort-f)):[h[j],0];
-                // Mandatory release is not a discretionary examination decision.
-                // Its expenditure is real and does not change with sensitivity.
-                result+=effort+removed/q[j]*questionCost(j,a)+remaining/q[j]*invalidatedWork(p,j,a,m[j][2])/p.kB;
+            const sizes=Array.from({length:5},(_,j)=>size(j,a));
+            const plan=acceptancePlan(p,sizes,h,true);
+            if(!plan)return Infinity;
+            const next=h.slice();let result=0;
+            for(const [j,effort] of plan){
+                const f=detectionCost(p,j),b=detectionRate(p,j)/sizes[j];
+                const [after,removed]=flow(next[j]+rate[j]*f,rate[j],b,Math.max(0,effort-f));
+                for(const k of ids)next[k]=k===j?after:next[k]+rate[k]*effort;
+                result+=effort+removed/q[j]*questionCost(j,a);
             }
-            return result;
+            return result+sum(ids.map(j=>next[j]/q[j]*invalidatedWork(p,j,a,m[j][2])/p.kB));
         }
         const done=projectedBuild(H,A,W);
         const omit=done.cost+releaseCost(done.h,T);
@@ -814,7 +850,20 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         // Scope is the observed estimate; round to a story for reusable numerical
         // tables, without changing the live understood or actual scope.
         const total=Math.max(p.story_size,Math.ceil(T/p.story_size)*p.story_size),A=exposed(),step=Math.min(W,trial-gross,gated?p.story_size-openPending:Infinity);
-        const choices=[0,3].map(j=>repeatedTimingPlan(p,total,j).choice(A,W,H[j],H[j+1],step)).filter((x):x is Candidate=>!!x);
+        const g=-Math.log(p.CG),S=ids.reduce((out,j)=>(out[j]=examinationSize(isExisting(j)?total:0,questionComplexity(p,j)),out),Array(5).fill(0) as number[]);
+        const i=hazardSplit(p,S,0,g),f=hazardSplit(p,S,1,g);
+        // Coordinate the two what/how dynamic programs through a small shared
+        // allocation grid. Every allocation satisfies each combined target.
+        // This is a value approximation, not a globally optimal joint DP.
+        const allocations=[[i,f],[.95*g,.95*g],[.05*g,.05*g],[.95*g,.05*g],[.05*g,.95*g]];
+        let selected:RepeatedTimingPlan[]|undefined,cost=Infinity;
+        for(const [x,y] of allocations){
+            const goals=[x,y,0,g-x,g-y];
+            const plans=[0,3].map(j=>repeatedTimingPlan(p,total,j,goals));
+            const v=plans[0].value(A,H[0],H[1])+plans[1].value(A,H[3],H[4]);
+            if(v<cost){cost=v;selected=plans;}
+        }
+        const choices=selected?.map((plan,k)=>{const j=k*3;return plan.choice(A,W,H[j],H[j+1],step);}).filter((x):x is Candidate=>!!x)??[];
         return best(choices,c=>[c.net]);
     }
     // Common-random-number counterfactuals, from observable project state.

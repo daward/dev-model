@@ -39,7 +39,10 @@ function examinationPolicyFields(strategy:Scenario['strategy']):HTMLElement[]{
  const refresh=()=>{const mode=trigger.value;intervalLabel.hidden=mode==='economic';interval.disabled=mode==='economic';interval.required=mode!=='economic';interval.max=mode==='progress'?'100':'50000';intervalText.textContent=mode==='progress'?'Examination interval (% progress)':'Examination interval (days)';interval.setAttribute('aria-label',intervalText.textContent!);interval.value=String(strategy.examination_interval??'');};
  trigger.onchange=()=>{strategy.examination_trigger=trigger.value as Config['examination_trigger'];if(trigger.value==='economic')delete strategy.examination_interval;else strategy.examination_interval=trigger.value==='progress'?25:10;refresh();};
  interval.oninput=()=>{strategy.examination_interval=interval.valueAsNumber;};
- refresh();return [triggerLabel,intervalLabel];
+ const timingLabel=selectField(strategy,'economic_timing','Economic timing method',['repeated','myopic']);
+ const updateTiming=()=>{timingLabel.hidden=trigger.value!=='economic';const select=timingLabel.querySelector('select')!;select.disabled=timingLabel.hidden;};
+ trigger.addEventListener('change',updateTiming);updateTiming();
+ refresh();return [triggerLabel,intervalLabel,timingLabel];
 }
 const selectedNames=new WeakMap<Scenario,Partial<Record<Category,string>>>();
 function selectedPreset(category:Category,s:Scenario,lib:PresetLibrary){
@@ -100,7 +103,7 @@ function renderScenarios(){
    const custom=document.createElement('option');custom.value='\\u0000custom';custom.textContent='Custom…';select.append(custom);
    select.value=current;label.append(select);group.append(label);
    select.onchange=()=>{if(select.value===custom.value){select.value=selectedPreset(category,s,library());openPresetDrawer(category,s,select);}else{apply(category,s,library()[category][select.value]);rememberPreset(s,category,select.value);if(category==='Process')renderScenarios();}};
-   if(category==='Process'){const mode=s.strategy.examination_trigger??'economic';const interval=s.strategy.examination_interval;group.append(el('small','hint',mode==='economic'?'Examination: economic':mode==='progress'?'Required examination: every '+interval+'% progress':'Required examination: every '+interval+' days'));}
+   if(category==='Process'){const mode=s.strategy.examination_trigger??'economic';const interval=s.strategy.examination_interval;group.append(el('small','hint',mode==='economic'?'Examination: economic · '+((s.strategy.decision_policy==='legacy'&&(s.strategy.world_model??'fixed_scope')==='fixed_scope')?(s.strategy.economic_timing??'repeated'):'myopic'):mode==='progress'?'Required examination: every '+interval+'% progress':'Required examination: every '+interval+' days'));}
    card.append(group);
   }
   host.append(card);

@@ -19,6 +19,10 @@ The shared environment contains release confidence, initial conditions, uncertai
 
 ## Model
 
+**Current canonical specification:** [Model v0.26](docs/MODEL-v26.md). The combined confidence release planner, explicit economic timing methods, fixed-scope corrections, and scheduled examination are described together.
+
+### Historical specifications
+
 - [v0.24 economic timing amendment](docs/ECONOMIC-TIMING-REPEATED.md), [v0.23 fixed-scope amendment](docs/FIXED-SCOPE.md) and [v0.22 mathematical core](docs/MODEL-v22.md)
 
 - [v0.17 requirements and code complexity](docs/MODEL-v17.md)

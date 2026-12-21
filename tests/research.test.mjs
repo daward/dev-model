@@ -224,3 +224,10 @@ test('default research world fixes true scope and reports delivery completeness'
  assert.equal(a.results[0].config.world_model,'fixed_scope');
  for(const r of a.results[0].rows){assert.equal(r.actual_scope,200);assert.ok(r.initial_understood_scope===170);assert.ok(Math.abs(r.actual_useful_work+r.actual_remaining_work-200)<1e-8);}
 });
+
+test('explicit economic timing is carried into research config and share link',()=>{
+ const a=invoke('create_playground_link',{...base,scenarios:[{...scenario,economic_timing:'myopic'}]});
+ assert.equal(a.job.scenarios[0].strategy.economic_timing,'myopic');
+ const b=invoke('run_experiment',{...base,scenarios:[{...scenario,economic_timing:'myopic'}]});
+ assert.equal(b.results[0].config.economic_timing,'myopic');
+});
