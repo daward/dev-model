@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {pairedDifference} from '../scripts/paired-statistics.mjs';
 import {simulate} from '../dist/model.js';
 
@@ -10,7 +11,9 @@ import {simulate} from '../dist/model.js';
 // A failure requires investigating the model or revising the claim and test
 // explicitly; don't retune parameters or thresholds just to keep a report green.
 const engineHash=createHash('sha256').update(readFileSync(new URL('../dist/model.js',import.meta.url))).digest('hex');
-const read=name=>{const d=JSON.parse(readFileSync(new URL('../dist/reports/'+name+'.json',import.meta.url),'utf8'));assert.equal(d.provenance?.engineHash,engineHash,'regenerate '+name+' against current engine');assert.equal(d.provenance?.worldModel,'fixed_scope','report must use current default world');return d;};
+const modelVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
+const sourceCommit=process.env.GITHUB_SHA||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+const read=name=>{const d=JSON.parse(readFileSync(new URL('../dist/reports/'+name+'.json',import.meta.url),'utf8'));assert.equal(d.provenance?.engineHash,engineHash,'regenerate '+name+' against current engine');assert.equal(d.provenance?.worldModel,'fixed_scope','report must use current default world');assert.equal(d.provenance?.modelVersion,modelVersion,'report version mismatch');assert.equal(d.provenance?.sourceCommit,sourceCommit,'report revision mismatch');return d;};
 const all=(rows,n)=>{for(const r of rows)assert.equal(r.completed,n,r.name??JSON.stringify([r.cost,r.existing,r.future,r.decay]));};
 const spread=(rows,key='effort')=>Math.max(...rows.map(r=>r[key]))-Math.min(...rows.map(r=>r[key]));
 const best=(rows,key)=>rows.reduce((a,b)=>b[key]<a[key]?b:a);

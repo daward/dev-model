@@ -70,7 +70,7 @@ function scheduledChart(f,indices,{min=0,max,showValues=false}={}){
  return chart(labels,series,{xTitle:xTitle(f),min,max,showValues})+
  table([f==='progress'?'Batch interval':'Cycle length',...indices.map(i=>stageName(data.stages[i])+' (person-days)'),...(indices.length===1?['Mean actual examinations','Examination effort (person-days)']:[])],rows);
 }
-const effortNote='Total work = delivery effort plus estimated building needed to correct remaining problems at release. It is not full lifecycle cost.';
+const effortNote='Total work = delivery effort plus estimated building needed to correct remaining problems at release. This is a lower-bound corrective building estimate, excluding diagnosis, coordination and customer impact.';
 function comparisonDetails(){
  const keys=['progress','time'];
  return table(['Examination capability','Waterfall interval / work','Agile interval / work','On demand work','Waterfall − on demand (95% range)','Agile − on demand (95% range)'],data.stages.map(s=>[stageName(s),interval(s,'progress')+' / '+fmt(selected(s,'progress').adjusted,1),interval(s,'time')+' / '+fmt(selected(s,'time').adjusted,1),fmt(s.economic.adjusted,1),...keys.map(f=>fmt(s.pairs[f].mean,1)+' ['+fmt(s.pairs[f].lo,1)+', '+fmt(s.pairs[f].hi,1)+']')]));
