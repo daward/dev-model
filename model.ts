@@ -448,7 +448,9 @@ type Candidate = {
 type RepeatedTimingPlan={value:(A:number,h0:number,h1:number)=>number;actions:(A:number,W:number,step:number)=>{j:number,x:number}[]; evaluate:(A:number,W:number,h0:number,h1:number,step:number,action?:{j:number,x:number})=>number};
 const repeatedPlanCache=new Map<string,RepeatedTimingPlan>();
 function repeatedTimingPlan(p:Config,total:number,j0:number,goals:number[]):RepeatedTimingPlan{
-    const key=JSON.stringify([p,total,j0,goals]);
+    // Each pair depends only on its own two terminal goals. Reuse identical
+    // pair tables across joint allocations; the objective and action set are unchanged.
+    const key=JSON.stringify([p,total,j0,goals[j0],goals[j0+1]]);
     const cached=repeatedPlanCache.get(key);if(cached)return cached;
     const j1=j0+1, N=64, M=32, stride=M+1, cells=stride*stride;
     const a=decay(p)[j0]/p.R, goal=-Math.log(p.CG)*uncertaintyShare;
