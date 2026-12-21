@@ -74,6 +74,7 @@ const check = (condition: boolean, msg = 'invariant failed') => { if (!condition
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
 const ids=[0,1,3,4];
+const examinationFactors=[.125,.25,.5,1,2,4];
 const isExisting=(j:number)=>j===0||j===3||j===2;
 const channel=(p:Config,j:number)=>p.channels?.[ids.indexOf(j)];
 const uncertaintyShare=.5;
@@ -282,62 +283,29 @@ function hazardSplit(p:Config,S:number[],j:number,g:number):number {
  const e0=decay(p)[j]/p.R/b0,e1=decay(p)[j+3]/p.R/b1;
  return Math.max(0,Math.min(g,e0+Math.max(0,g-e0-e1)*b1/(b0+b1)));
 }
-const orders=(xs:number[]):number[][]=>xs.length?xs.flatMap(j=>orders(xs.filter(k=>k!==j)).map(t=>[j,...t])):[[]];
-const acceptanceOrders=orders(ids);
-export function acceptancePlan(p:Config,S:number[],H:number[],quick=false):number[][]|null {
- const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R),noDrift=a.every(x=>x===0);
- if(Math.max(combined(H,0),combined(H,1))<=g+1e-12)return [];
- const clamp=(x:number)=>Math.max(0,Math.min(g,x));
- const candidates=(j:number)=>[...new Set([0,g,clamp(H[j]),clamp(g-H[j+3]),hazardSplit(p,S,j,g),...(noDrift?[]:[g*.2,g*.5,g*.8])])];
- let bestPlan:number[][]|null=null,bestCost=Infinity,bestSplit=[0,0],bestOrder=ids;
- const rate=ids.reduce((v,j)=>(v[j]=detectionRate(p,j)/S[j],v),Array(5).fill(0) as number[]);
- const fixed=ids.reduce((v,j)=>(v[j]=detectionCost(p,j),v),Array(5).fill(0) as number[]);
- const eq=rate.map((r,j)=>r>0?a[j]/r:Infinity);
- const overheadDrift=decay(p).map((d,j)=>d*fixed[j]/p.R);
- const timeTo=(h:number,j:number,goal:number)=>{
-  if(h<=goal+1e-12)return 0;
-  if(S[j]<=0||!(rate[j]>0)||eq[j]>=goal)return Infinity;
-  return fixed[j]+Math.log((h+overheadDrift[j]-eq[j])/(goal-eq[j]))/rate[j]+1e-8;
- };
- function tryPlan(order:number[],split:number[]){
-  const goals=[split[0],split[1],0,g-split[0],g-split[1]];
-  let times=order.map(()=>0),feasible=true;
-  for(let iter=0;iter<(noDrift?1:30);iter++){
-   const prev=times.slice();let before=0;
-   for(let i=0;i<order.length;i++){
-    const j=order[i],after=sum(prev.slice(i+1)),target=goals[j]-a[j]*after;
-    if(target< -1e-12){feasible=false;break;}
-    times[i]=timeTo(H[j]+a[j]*before,j,Math.max(0,target));if(!Number.isFinite(times[i])){feasible=false;break;}before+=times[i];
-   }
-   if(!feasible||Math.max(...times.map((t,i)=>Math.abs(t-prev[i])))<1e-9)break;
-  }
-  if(!feasible||sum(times)>=bestCost)return;
-  const hs=H.slice();for(let i=0;i<order.length;i++){const j=order[i],t=times[i];if(t===0)continue;const f=detectionCost(p,j);for(const k of ids)hs[k]=k===j?flow(hs[k]+a[k]*f,a[k],detectionRate(p,k)/S[k],t-f)[0]:hs[k]+a[k]*t;}
-  if(Math.max(combined(hs,0),combined(hs,1))<=g+1e-9){bestCost=sum(times);bestPlan=order.map((j,i)=>[j,times[i]]).filter(x=>x[1]>0);bestSplit=split.slice();bestOrder=order;}
- }
- // With zero decay the feasible allocation candidates include each no-review
- // boundary and the analytic interior optimum, so order is immaterial.
- const xs=candidates(0),ys=candidates(1);
- for(const order of noDrift?[ids]:quick?[ids,[...ids].reverse(),[0,3,1,4],[3,0,4,1]]:acceptanceOrders)for(const x of xs)for(const y of ys)tryPlan(order,[x,y]);
- // With drift, refine the best feasible allocation and allow order changes.
- if(!quick&&!noDrift&&bestPlan!==null)for(const step of [g*.1,g*.025,g*.00625,g*.0015625]){
-  const center=bestSplit.slice(),order=bestOrder;
-  for(const dx of [-step,0,step])for(const dy of [-step,0,step])tryPlan(order,[clamp(center[0]+dx),clamp(center[1]+dy)]);
- }
- return bestPlan;
-}
-function acceptanceIncrement(p:Config,S:number[],H:number[]){
- const g=-Math.log(p.CG),a=decay(p).map(d=>d/p.R);
- const deficit=(h:number[])=>Math.max(0,combined(h,0)-g)+Math.max(0,combined(h,1)-g);
- const current=deficit(H);
- let chosen:[number,number]=[0,1/detectionRate(p,0)],score=-Infinity;
- // Only target pairs that are currently violating release. Include overhead and
- // collateral drift when picking the best feasible incremental acquisition.
- for(const j of ids){const pair=isExisting(j)?0:1;if(combined(H,pair)<=g+1e-12)continue;
+/** One examination, not a planned sequence. Includes all collateral confidence decay. */
+export function nextReleaseExamination(p:Config,S:number[],H:number[]):{j:number,x:number}|undefined{
+ const g=-Math.log(p.CG);
+ if(Math.max(combined(H,0),combined(H,1))<=g+1e-10)return undefined;
+ const a=decay(p).map(d=>d/p.R),totalDrift=sum(ids.map(j=>a[j]));
+ let chosen:{j:number,x:number}|undefined,score=-Infinity,finishCost=Infinity;
+ for(const j of ids){
   const b=detectionRate(p,j)/S[j],f=detectionCost(p,j),other=j<3?j+3:j-3;
-  const remaining=Math.max(0,g-H[other]);const target=accept(p,S[j],H[j],j,remaining);
-  const amounts=[.125/b,.5/b,1/b,2/b,4/b,...(Number.isFinite(target)&&target>f?[target-f]:[])];
-  for(const x of amounts){const t=f+x,hs=H.map((h,k)=>k===j?flow(h+a[k]*f,a[k],b,x)[0]:h+a[k]*t);const net=(current-deficit(hs))/t;if(net>score){score=net;chosen=[j,x];}}
+  if(!(b>0)||!Number.isFinite(b))continue;
+  const goal=Math.max(0,g-H[other]),target=accept(p,S[j],H[j],j,goal);
+  const amounts=[...examinationFactors.map(k=>k/b),...(Number.isFinite(target)&&target>f?[target-f]:[])];
+  for(const x of amounts){
+   const t=f+x,[after,removed]=flow(H[j]+a[j]*f,a[j],b,x);
+   const pair=isExisting(j)?0:1,opposite=1-pair;
+   const complete=after+H[other]+a[other]*t<=g+1e-10 &&
+       combined(H,opposite)+(a[opposite]+a[opposite+3])*t<=g+1e-10;
+   if(complete){if(t<finishCost){finishCost=t;chosen={j,x};}continue;}
+   if(finishCost<Infinity)continue;
+   // Do not truncate gain at the release threshold: additional confidence
+   // in either pair can absorb decay during the next examination.
+   const gain=removed/t-totalDrift;
+   if(gain>score){score=gain;chosen={j,x};}
+  }
  }
  return chosen;
 }
@@ -489,7 +457,7 @@ function repeatedTimingPlan(p:Config,total:number,j0:number,goals:number[]):Repe
     const H=Array.from({length:stride},(_,i)=>floor*Math.expm1(i*logStep));
     const V=new Float64Array((N+1)*cells);
     const m=Array.from({length:5},(_,j)=>prior(p,j));
-    const factors=[.125,.25,.5,1,2,4];
+    const factors=examinationFactors;
     const sensitivity=(j:number)=>isExisting(j)?p.thetaI:p.thetaF;
     const relevant=(j:number,A:number)=>isExisting(j)?A:Math.max(0,total-A);
     const qsize=(j:number,A:number)=>examinationSize(relevant(j,A),questionComplexity(p,j));
@@ -757,7 +725,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         if (T <= 1e-10 || (mandatory ? (isExisting(j)?exposed():T-exposed())<=1e-9 : H[j]<=0))
             continue;
         const v = value(j, Math.max(0, T - exposed())), theta = mandatory ? 1 : isExisting(j) ? p.thetaI : p.thetaF, b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
-        for (const factor of [.125, .25, .5, 1, 2, 4]) {
+        for (const factor of examinationFactors) {
             const x = factor / b, cost = detectionCost(p,j) + x, after = flow(H[j] + a * detectionCost(p,j), a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
             if (net > 0 || mandatory)
                 actions.push({ kind: 'review', j, x, net, benefit, cost });
@@ -830,15 +798,19 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         }
         function releaseCost(h:number[],a:number):number{
             const sizes=Array.from({length:5},(_,j)=>size(j,a));
-            const plan=acceptancePlan(p,sizes,h,true);
-            if(!plan)return Infinity;
             const next=h.slice();let result=0;
-            for(const [j,effort] of plan){
-                const f=detectionCost(p,j),b=detectionRate(p,j)/sizes[j];
-                const [after,removed]=flow(next[j]+rate[j]*f,rate[j],b,Math.max(0,effort-f));
+            // Historical analytic timing estimate: extrapolate the same local
+            // examination rule for at most 32 actions. This is a bounded cost
+            // estimate, not an executable release sequence or guarantee.
+            for(let n=0;n<32;n++){
+                const action=nextReleaseExamination(p,sizes,next);
+                if(!action)break;
+                const {j,x}=action,f=detectionCost(p,j),b=detectionRate(p,j)/sizes[j],effort=f+x;
+                const [after,removed]=flow(next[j]+rate[j]*f,rate[j],b,x);
                 for(const k of ids)next[k]=k===j?after:next[k]+rate[k]*effort;
                 result+=effort+removed/q[j]*questionCost(j,a);
             }
+            if(Math.max(combined(next,0),combined(next,1))>-Math.log(p.CG)+1e-10)return Infinity;
             return result+sum(ids.map(j=>next[j]/q[j]*invalidatedWork(p,j,a,m[j][2])/p.kB));
         }
         const done=projectedBuild(H,A,W);
@@ -853,7 +825,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             for(const st of states){
                 const a=A+st.delay, b=detectionRate(p,j)/size(j,a);
                 if(st.h[j]<=1e-12)continue;
-                for(const factor of [.125,.25,.5,1,2,4]){
+                for(const factor of examinationFactors){
                     const x=factor/b,exam=projectedExam(st.h,a,j,x),finish=projectedBuild(exam.h,a,W-st.delay);
                     const cost=st.cost+exam.cost+finish.cost+releaseCost(finish.h,T);
                     if(st.delay===0){if(cost<now){now=cost;nowX=x;}}
@@ -1026,9 +998,9 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 return result(true);
             }
             const sizes=Array.from({length:5},(_,j)=>physicalSize(j));
-            const opt=acceptancePlan(p,sizes,H);
-            if(opt?.length){const count=known.length;for(const [j,t] of opt){examine(j,t-detectionCost(p,j),false,true);if(known.length!==count)break;}continue;}
-            const [j,x]=acceptanceIncrement(p,sizes,H);examine(j,x,false,true);
+            const action=nextReleaseExamination(p,sizes,H);
+            check(!!action,'release examination unavailable');
+            examine(action!.j,action!.x,false,true);
             continue;
         }
         if(forcedReview){const r=forcedReview;forcedReview=undefined;examine(r.j,r.x);if(scheduled)periodReviewed=true;continue;}

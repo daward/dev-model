@@ -318,14 +318,26 @@ test('regular Agile and Waterfall are scheduled; explicitly economic presets rem
  }
 });
 
-test('combined acceptance leaves the hard already-feasible channel alone',async()=>{
- const {acceptancePlan}=await import('../dist/model.js');
+test('combined confidence chooses one cheap examination without requiring each channel to reach a half target',async()=>{
+ const {nextReleaseExamination}=await import('../dist/model.js');
  const p=config({CG:.9,confidence_decay:0,channels:[{cost:1,rate:.01},{cost:1,rate:1},{cost:1,rate:10},{cost:1,rate:1}]});
  const H=[.08,0,0,.10,0],g=-Math.log(.9);
- const plan=acceptancePlan(p,[1,1,1,1,1],H);
- assert.deepEqual(plan.map(([j])=>j),[3]);
- near(plan[0][1],1+Math.log(.1/(g-.08))/10,1e-6);
- assert.deepEqual(acceptancePlan(p,[1,1,1,1,1],[.08,0,0,.01,0]),[]);
+ const action=nextReleaseExamination(p,[1,1,1,1,1],H);
+ assert.equal(action.j,3);
+ near(action.x,Math.log(.1/(g-.08))/10,1e-6);
+ assert.equal(nextReleaseExamination(p,[1,1,1,1,1],[.08,0,0,.01,0]),undefined);
+});
+test('local release examination can absorb collateral decay without a sequence search',async()=>{
+ const {nextReleaseExamination,flow}=await import('../dist/model.js');
+ const p=config({R:10,CG:.9,confidence_decay:.025,channels:Array.from({length:4},()=>({cost:4,rate:2}))});
+ const g=-Math.log(p.CG),d=p.confidence_decay/20,S=[1,1,1,1,1];
+ let H=[.3,.3,0,.3,.3],effort=0,steps=0;
+ for(;steps<20;steps++){
+  const a=nextReleaseExamination(p,S,H);if(!a)break;
+  const t=4+a.x;H=H.map((h,j)=>j===2?0:j===a.j?flow(h+d*4,d,2,a.x)[0]:h+d*t);effort+=t;
+ }
+ assert.ok(H[0]+H[3]<=g+1e-10&&H[1]+H[4]<=g+1e-10);
+ assert.ok(steps<=6&&effort<30);
 });
 test('technical discoveries may correct but never enlarge fixed true scope',async()=>{
  const {boundedScopeCorrection}=await import('../dist/model.js');

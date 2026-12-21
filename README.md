@@ -19,7 +19,7 @@ The shared environment contains release confidence, initial conditions, uncertai
 
 ## Model
 
-**Current canonical specification:** [Model v0.26](docs/MODEL-v26.md). The combined confidence release planner, explicit economic timing methods, fixed-scope corrections, and scheduled examination are described together.
+**Current canonical specification:** [Model v0.26](docs/MODEL-v26.md). The combined confidence release gate and local examination rule, explicit economic timing methods, fixed-scope corrections, and scheduled examination are described together.
 
 ### Historical specifications
 
@@ -35,6 +35,8 @@ The shared environment contains release confidence, initial conditions, uncertai
 - [v0.13 experimental evidence](docs/ca_report_v13.md)
 
 TypeScript is the sole canonical implementation. The UI does not change the engine.
+
+Draft PRs run core and research checks without regenerating reports or running the full economics sweep; marking ready for review or dispatching the dedicated workflows runs the full experiments. The report-claims workflow is the sole PR report builder; the deployment workflows still run full validation before publishing.
 
 ## Hosting
 
