@@ -60,8 +60,10 @@ Highlight the relevant mark directly on the chart without obscuring the data.
 Conclude each intermediate slide with a natural question when it helps the
 argument. Use expandable methodology for lengthy qualifications, but keep
 material assumptions and release criteria visible. Avoid repeated glossary
-underlines and do not decorate headlines. The batching report is the first
-implementation of this shared style.
+underlines and do not decorate headlines. All five reports use the same editorial frame (`reportFrame`), focal result,
+and takeaway components from `ui/reports/comparison-layout.js`, with the shared
+stylesheet `ui/reports/viewer.css`. Use the golden progress-bar token, not a
+report-specific color or another copy of the header CSS.
 
 Use an edge-to-edge dark headline band directly below the slide progress bar,
 with no surrounding white gutter or rounded inset-card corners. Keep the headline

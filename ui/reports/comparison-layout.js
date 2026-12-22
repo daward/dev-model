@@ -1,5 +1,5 @@
 // Update the selected comparison without rebuilding the slide frame or its controls.
-export function updateComparison(root,body){
+export function updateComparison(root,body,hero=''){
  const slide=root.querySelector('.report-slide');if(!slide)return false;
  const next=document.createElement('template');next.innerHTML=body;
  const oldTabs=slide.querySelector('.report-tabs'),newTabs=next.content.querySelector('.report-tabs');
@@ -14,6 +14,8 @@ export function updateComparison(root,body){
   if(el.classList.contains('report-controls')){const metric=el.querySelector('.metric');if(metric)metric.textContent=replacement.querySelector('.metric').textContent;const input=el.querySelector('input');if(input)input.checked=replacement.querySelector('input').checked;return;}
   el.replaceWith(replacement);
  });
+ const header=slide.querySelector('.story-hero');
+ if(header){while(header.children.length>1)header.lastElementChild.remove();header.insertAdjacentHTML('beforeend',hero);}
  slide.scrollTop=top;window.scrollTo(outerX,outerY);return true;
 }
 export function comparisonImpact(paragraphs,selected){
@@ -148,3 +150,21 @@ export function installReportSwipe(root, navigate){
  },options);
 }
 
+
+// One editorial frame, heading and result component for every report.
+export const storyFocal=(number,label,context)=>'<div class="story-focal"><strong class="story-number">'+esc(number)+'</strong><div><strong>'+esc(label)+'</strong><p>'+esc(context)+'</p></div></div>';
+export const storyTakeaway=text=>'<p class="story-takeaway">'+esc(text)+'</p>';
+export const storyQuestion=text=>'<div class="story-question"><strong>'+esc(text)+'</strong></div>';
+export function reportFrame({name,titles,page,body,hero=''}){
+ return '<article class="report-frame story-frame"><div class="report-top"><span class="story-report-name">'+esc(name)+'</span><span><button id="fullscreen" class="secondary" aria-label="Toggle fullscreen">Full screen</button> <span class="hint">'+(page+1)+' / '+titles.length+'</span></span></div><div class="report-progress"><i style="width:'+((page+1)/titles.length*100)+'%"></i></div><section class="report-slide"><header class="story-hero"><h1>'+esc(titles[page])+'</h1>'+hero+'</header>'+body+'</section><div class="report-bottom"><nav class="report-dots" aria-label="Report slides">'+titles.map((t,i)=>'<button data-slide="'+i+'" title="'+esc(t)+'" aria-label="'+esc(t)+'" '+(i===page?'aria-current="step"':'')+'>'+(i+1)+'</button>').join('')+'</nav></div><button id="prev" class="report-arrow report-prev" aria-label="Previous slide" '+(page===0?'disabled':'')+'>‹</button><button id="next" class="report-arrow report-next" aria-label="Next slide" '+(page===titles.length-1?'disabled':'')+'>›</button></article>';
+}
+
+// Keep interpretation ahead of optional data while retaining material methodology.
+export function storyEvidence(body,takeaway,question){
+ if(!takeaway&&!question)return body;
+ const disclosures=[];
+ body=body.replace(/<details class="report-data">[\s\S]*?<\/details>/g,m=>{disclosures.push(m);return '';});
+ const suffix=body.match(/<p class="hint">(?:(?!<\/p>)[\s\S])*<\/p>\s*$/)?.[0]??'';
+ if(suffix)body=body.slice(0,-suffix.length);
+ return body+(takeaway?storyTakeaway(takeaway):'')+(question?storyQuestion(question):'')+(disclosures.length?'<div class="story-disclosures">'+disclosures.join('')+'</div>':'')+suffix;
+}

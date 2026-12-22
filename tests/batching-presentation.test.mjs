@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {vocabulary} from '../ui/reports/comparison-layout.js';
+import {vocabulary,reportFrame,storyFocal,storyQuestion} from '../ui/reports/comparison-layout.js';
 
 // Use existing report data; no simulations run. The browser smoke test
 // additionally checks actual label geometry and vocabulary interactions.
@@ -10,7 +10,7 @@ const fixture=JSON.parse(readFileSync(process.env.CA_BATCHING_DATA??new URL('../
 const source=readFileSync(new URL('../ui/reports/batching-viewer.js',import.meta.url),'utf8').replace(/^import .*;\n/,'');
 async function renderer(width){
  const root={clientWidth:width,innerHTML:'',addEventListener(){},querySelector(){return null;}};
- const ctx=vm.createContext({document:{querySelector:()=>root},location:{hash:''},window:{addEventListener(){}},ResizeObserver:class{observe(){}},fetch:async()=>({ok:true,json:async()=>fixture}),installReportSwipe(){},decorateVocabulary(){},evidenceLayout:s=>s});
+ const ctx=vm.createContext({document:{querySelector:()=>root},location:{hash:''},window:{addEventListener(){}},ResizeObserver:class{observe(){}},fetch:async()=>({ok:true,json:async()=>fixture}),installReportSwipe(){},decorateVocabulary(){},evidenceLayout:s=>s,reportFrame,storyFocal,storyQuestion});
  await vm.runInContext('(async()=>{'+source+'\nglobalThis.draw=(p,f)=>{page=p;family=f;render();};})()',ctx);
  return (p,f='progress')=>{ctx.draw(p,f);return root.innerHTML;};
 }

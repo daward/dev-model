@@ -1,4 +1,4 @@
-import {installReportSwipe,decorateVocabulary,evidenceLayout} from './comparison-layout.js';
+import {reportFrame,storyFocal,storyQuestion,installReportSwipe,decorateVocabulary,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
 const titles=['Batching is rational when detection is expensive.','Smaller batches help — until they don’t.','More frequent detection isn’t always better.','Cheaper detection changes the optimal batch.','Better detection makes smaller batches viable.','On demand wins when detection is cheap.','Continuous detection emerges on its own.','What did we learn?'];
 const stageColors=['#677d91','#ba7843','#397eb2','#247d70','#7855a2'];
@@ -11,9 +11,9 @@ const stageLabel=s=>costLabel(s.cost)+(s.rate===100?' · 2× effectiveness':'');
 const shortStage=s=>({4:'4 days',1:'1 day',.25:'2 hours',.015625:'7.5 min'})[s.cost]+' / '+(s.rate===100?'2×':'1×');
 const familyNames={progress:'Waterfall',time:'Agile'};
 const note=s=>'<details class="story-method"><summary>Experiment methodology</summary><p>'+s+'</p></details>';
-const focal=(number,label,context)=>'<div class="story-focal"><strong class="story-number">'+esc(number)+'</strong><div><strong>'+esc(label)+'</strong><p>'+esc(context)+'</p></div></div>';
+const focal=storyFocal;
 const comparisonFocal=(actual,baseline)=>'<div class="story-comparison"><div class="story-comparison-unit">Total work (person-days)</div><div class="story-comparison-values"><div><strong class="story-number">'+fmt(actual)+'</strong><span>On demand</span></div><div class="story-comparison-baseline"><strong>'+fmt(baseline)+'</strong><span>Best selected schedule</span></div></div><p><strong>'+fmt(baseline-actual)+' person-days less work</strong> at the lowest tested detection cost.</p></div>';
-const nextQuestion=q=>'<div class="story-question"><strong>'+esc(q)+'</strong></div>';
+const nextQuestion=storyQuestion;
 const table=(headers,rows)=>'<div class="tablewrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 const legend=(series,title)=>'<div class="batching-legend" role="group" aria-label="'+esc(title)+'"><div class="chart-legend-title">'+esc(title)+'</div><div class="legend" style="justify-content:flex-start">'+series.map(s=>'<span><i style="background:'+s.color+'"></i>'+esc(s.name)+'</span>').join('')+'</div></div>';
 let data,page=0,family='progress';
@@ -149,7 +149,7 @@ function render(){
   if(i>=0)body=body.slice(0,i)+body.slice(i).replace('<p>','<p class="story-takeaway">');
  }
  if(disclosures.length)body+='<div class="story-disclosures">'+disclosures.join('')+'</div>';
- root.innerHTML='<article class="report-frame story-frame"><div class="report-top"><span class="story-report-name">The economics of batching</span><span><button id="fullscreen" class="secondary" aria-label="Toggle fullscreen">Full screen</button> <span class="hint">'+(page+1)+' / '+titles.length+'</span></span></div><div class="report-progress"><i style="width:'+((page+1)/titles.length*100)+'%"></i></div><section class="report-slide"><header class="story-hero"><h1>'+titles[page]+'</h1>'+hero+'</header>'+body+'</section><div class="report-bottom"><nav class="report-dots" aria-label="Report slides">'+titles.map((t,i)=>'<button data-slide="'+i+'" title="'+esc(t)+'" aria-label="'+esc(t)+'" '+(i===page?'aria-current="step"':'')+'>'+(i+1)+'</button>').join('')+'</nav></div><button id="prev" class="report-arrow report-prev" aria-label="Previous slide" '+(page===0?'disabled':'')+'>‹</button><button id="next" class="report-arrow report-next" aria-label="Next slide" '+(page===titles.length-1?'disabled':'')+'>›</button></article>';
+ root.innerHTML=reportFrame({name:"The economics of batching",titles,page,body,hero});
  decorateVocabulary(root);
 }
 installReportSwipe(root,direction=>go(page+direction));
