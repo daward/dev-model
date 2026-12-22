@@ -90,3 +90,9 @@ differ. Say “the project requires 440 person-days of total work when
 detection is scheduled every 40 days,” not “detecting every 40 days costs
 440 person-days.” Spell out what a detection interval measures, instead of
 using an undefined cycle.
+
+Keep the glossary for model-specific concepts. Do not define routine units or
+ordinary language, or add dotted underlines to standard statistical terms.
+Explain experimental selection, matched seeds, incomplete runs and statistical
+ranges alongside the evidence, in plain language. Use a single confidence
+entry describing its four dimensions.

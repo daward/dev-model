@@ -95,7 +95,8 @@
      d.querySelector('[data-family="progress"]').click();slide=d.querySelector('.report-slide');
     }
     const trigger=slide.querySelector('.report-term');
-    if(!trigger)throw Error('Missing vocabulary help '+file+' '+(i+1));
+    const removedTerms=new Set(['person-days','person-day','existing work','future work','team capacity','median','matched seeds','matched seed','single-seed','paired interval','paired intervals','paired 95% bootstrap interval','paired 95% percentile bootstrap interval','95% bootstrap interval','p10–p90','10th to 90th percentiles','10th and 90th percentiles','middle 80%','conditional on delivery','among completed simulations','completed simulations']);
+    if([...slide.querySelectorAll('.report-term')].some(el=>removedTerms.has(el.dataset.term)))throw Error('Unnecessary glossary term '+file+' '+(i+1));
     const checkTerm=async (term,keyboard=false)=>{
      term.dispatchEvent(keyboard?new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}):new w.MouseEvent('click',{bubbles:true,cancelable:true}));
      const pop=d.querySelector('dialog.report-vocabulary[open]');
@@ -103,7 +104,7 @@
      pop.querySelector('button').click();if(pop.open)throw Error('Vocabulary popup did not close');
      await pause(20);
     };
-    await checkTerm(trigger);
+    if(trigger)await checkTerm(trigger);
     if(file==='economics-of-listening'&&i===2){
      const cost=slide.querySelector('[data-term="fixed setup cost per detection session"]');
      if(!cost)throw Error('Missing detection cost definition');

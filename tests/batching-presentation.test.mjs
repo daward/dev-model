@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {vocabulary} from '../ui/reports/comparison-layout.js';
 
 // Use existing report data; no simulations run. The browser smoke test
 // additionally checks actual label geometry and vocabulary interactions.
@@ -55,3 +56,12 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
  assert.match(draw(7),/Batching is rational when detection is expensive/);
 });
 
+
+test('glossary includes only domain terminology and a consolidated confidence entry',()=>{
+ const titles=vocabulary.map(row=>row[0]);
+ assert.equal(titles.length,22);
+ assert.deepEqual(titles.filter(t=>/confidence/i.test(t)),['Confidence decay','Confidence']);
+ for(const t of ['Person-days','Existing work','Future work','Team capacity','Median','Matched seeds','Paired interval','Percentile range','Conditional on delivery'])assert.ok(!titles.includes(t));
+ const confidence=vocabulary.find(row=>row[0]==='Confidence');
+ for(const term of ['existing what','existing how','future what','future how'])assert.ok(confidence[1].includes(term)&&confidence[2].includes(term));
+});

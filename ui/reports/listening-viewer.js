@@ -27,7 +27,7 @@ let page=0,cost=0,data;
 const palette=['#db8c56','#6986a0','#347e77'],parts=['#347e77','#db8c56','#6986a0','#9ca3af'],names=['Emphasize future work','Equal priority','Emphasize built work'];
 function fromHash(){const n=Number(location.hash.slice(1));return Number.isInteger(n)&&n>=1&&n<=titles.length?n-1:0;}
 function go(n){n=Math.max(0,Math.min(titles.length-1,n));if(n!==page)location.hash=String(n+1);}
-const note=s=>'<p class="hint">'+s+' · '+data.size+'-unit project · '+data.people+' people · '+data.n+' matched seeds per configuration. Means conditional on delivery.</p>';
+const note=s=>'<p class="hint">'+s+' · '+data.size+'-unit project · '+data.people+' people · '+data.n+' simulations per configuration using the same random seeds. Means include only completed simulations.</p>';
 const tabs=(label,key,labels,selected)=>'<div class="eyebrow milestone-label">'+label+'</div><div class="report-tabs" role="tablist" aria-label="'+label+'">'+labels.map((l,i)=>'<button role="tab" aria-selected="'+(i===selected)+'" data-'+key+'="'+i+'">'+esc(l)+'</button>').join('')+'</div>';
 const best=(a,key='effort')=>a.filter(r=>r[key]!=null).reduce((b,r)=>!b||r[key]<b[key]?r:b,null);
 const effortMax=()=>Math.max(400,Math.ceil(Math.max(0,...data.sweep.flat().map(r=>r.effort??0),...data.focus.flat(2).map(r=>r.adjusted??0))/100)*100);
