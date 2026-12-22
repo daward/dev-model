@@ -17,8 +17,24 @@ model change:
    move the test's goalposts, or silently rewrite the conclusion. Record why
    a mechanism is broken or why the evidence no longer supports a claim.
    Retain a useful prior result as a historical observation if needed.
-5. Regenerate and review the reports before deploying. CI checks report
-   conclusions on model-related PRs and before site or MCP deployment.
+5. Commit the model/experiment input changes, run `npm run refresh:reports`,
+   review the new results, and commit `report-results/` before deploying.
+   CI checks conclusions on model-related PRs and changes.
+
+## Saved evidence and inexpensive presentation builds
+
+The seven JSON files under `report-results/` are the reviewed experiment
+outputs, including the playground preview. The manifest records their exact
+hashes, model version, compiled engine hash and generating commit. A normal
+`npm run build` copies these files without running simulations or changing
+report provenance. It rejects stale results if the model or experiment inputs
+changed since generation. Use a Git checkout with the generating commit available
+(CI fetches full history). `npm run test:reports` explicitly recomputes experiments
+in `dist/` and checks conclusions without altering the committed evidence.
+`npm run refresh:reports` explicitly recomputes and saves the evidence; commit
+changed simulation inputs first. UI-only deployments run presentation and browser
+smoke checks, not model suites or holdout simulations. Superseded deployment runs
+are cancelled automatically.
 
 The four high-level checks test the claims represented in the reports, not
 immutable numerical snapshots. Matched seeds and fixed experimental settings

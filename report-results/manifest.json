@@ -1,0 +1,14 @@
+{
+  "modelVersion": "0.25.0",
+  "sourceCommit": "b4c3e23b04ddf5763fe1d84825cda30777d0ee3d",
+  "engineHash": "3ceeab3d7525a5b17616d7e8f772f37f673dc698273473095eede72d632b800e",
+  "files": {
+    "default-experiment.json": "420c5a3afc100591cd1d1ae4a00c179bbe8ad3ae8d737bb9fc85fddcf9bfd62e",
+    "economics-of-batching.json": "8168d0760bf4993c159a6ea9c324373c30a3d9509562aa611ee4865a41859ce4",
+    "economics-of-listening.json": "ed6cf6c3c1a2d1f3b57b47997c2de2cfcb2d9791c557ace8d1138b2937688368",
+    "illusion-of-progress.json": "03af7e5018305ec8e92ff33b2f259b9d7ffa3a32d225b728801112fec11fa54a",
+    "release-panic-audit.json": "d513c48bc7883e0d5286293a4383cb3dffa8bfac909beb23ee733f0afa2e1b10",
+    "release-panic.json": "eaae26c352c1525cb76c9ee2d7f42963c8af400f0bbeeb7d22252e711ffe4e9c",
+    "when-waterfall-wins.json": "e828ed1e151b6dbf1543a6edb5f422ff1843fc3959cedf515adab8a608f258d1"
+  }
+}

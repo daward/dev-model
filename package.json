@@ -10,8 +10,9 @@
     "mcp": "tsc && node research/server.mjs",
     "test:research": "tsc && node --test tests/research.test.mjs tests/remote.test.mjs",
     "package:research": "tsc && node research/package.mjs",
-    "test:reports": "npm run build && node --test tests/report-claims.test.mjs",
-    "test:decision-rule": "tsc && node --test tests/economic-neutrality.test.mjs tests/economic-timing.test.mjs tests/timing-analytic.test.mjs"
+    "test:reports": "tsc && node scripts/build.mjs --regenerate && node --test tests/report-claims.test.mjs",
+    "test:decision-rule": "tsc && node --test tests/economic-neutrality.test.mjs tests/economic-timing.test.mjs tests/timing-analytic.test.mjs",
+    "refresh:reports": "tsc && node scripts/build.mjs --save-results"
   },
   "devDependencies": {
     "typescript": "5.8.3"

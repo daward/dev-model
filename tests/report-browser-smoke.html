@@ -57,7 +57,7 @@
      const takeaway=slide.querySelector('.story-takeaway');
      const disclosures=slide.querySelector('.story-disclosures');
      if(!hero?.querySelector('.story-number')||!takeaway||!disclosures||!(takeaway.compareDocumentPosition(disclosures)&w.Node.DOCUMENT_POSITION_FOLLOWING))throw Error('Missing integrated finding or interpretation before disclosures');
-     if(width===390&&chart.getBoundingClientRect().top-slide.getBoundingClientRect().top>460)throw Error('Evidence starts too far down mobile slide '+i);
+     if(width===390&&chart.getBoundingClientRect().top-slide.getBoundingClientRect().top>460)throw Error('Evidence starts too far down mobile slide '+i+': '+Math.round(chart.getBoundingClientRect().top-slide.getBoundingClientRect().top)+'px');
      if(i===5){
       const cmp=hero.querySelector('.story-comparison-values');
       const [a,b]=cmp?.children||[];

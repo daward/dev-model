@@ -251,3 +251,12 @@ svg text.report-term:hover{fill:#155c51}
  .story-frame .batching-chart .chart-title{font-size:15px}
  .story-frame .story-takeaway{font-size:14px}
 }
+
+@media(max-width:650px){
+ .story-frame .story-hero .story-focal{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+ .story-frame .story-hero .story-focal>div{min-width:0}
+ .story-frame .story-hero .story-focal .story-number{font-size:clamp(28px,8vw,38px);max-width:9ch;overflow-wrap:normal}
+ .story-frame .story-hero .story-focal p{font-size:12px;line-height:1.25}
+ .story-frame .story-hero .story-focal>div>strong{font-size:13px;line-height:1.2}
+ .story-frame .story-hero{padding:13px}
+}

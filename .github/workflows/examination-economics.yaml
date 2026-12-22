@@ -2,8 +2,10 @@ name: Examination economics
 on:
   push:
     branches: [main, integration/research-mcp]
+    paths: ['model.ts', 'tsconfig.json', 'package-lock.json', 'ui/configuration.ts', 'ui/presets.ts', 'tests/examination-economics.test.mjs', '.github/workflows/examination-economics.yaml']
   pull_request:
     branches: [main, integration/research-mcp]
+    paths: ['model.ts', 'tsconfig.json', 'package-lock.json', 'ui/configuration.ts', 'ui/presets.ts', 'tests/examination-economics.test.mjs', '.github/workflows/examination-economics.yaml']
   workflow_dispatch:
 permissions:
   contents: read
