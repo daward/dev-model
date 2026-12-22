@@ -5,8 +5,12 @@
 The public interface follows the essay terminology: **detect drift → record an
 alignment need → assign an actor → create a resolution → re-align.** Detection
 is deliberate effort to discover unknown unknowns; an alignment need is an
-identified question, contradiction or misunderstanding requiring resolution.
-Resolution answers known unknowns and determines what must change. Confidence
+identified need to reconcile two pieces of knowledge or to create something
+that does not yet exist. It includes questions, contradictory requirements,
+design changes, new implementation and bug fixes.
+In the model, resolution answers known unknowns and determines what must change;
+implementation of known requirements is also resolution of an alignment need,
+but is counted as building. Confidence
 is the estimated probability of no further undiscovered problems in the
 relevant work. Building effort required by a resolution is accounted for
 separately.
@@ -14,9 +18,8 @@ separately.
 Existing model identifiers and JSON keys such as `examination_trigger`,
 `examination_interval`, `examinations` and `questions` retain their established
 spelling for reproducibility and API compatibility. In prior specifications,
-“examination” means **detection** and “known uncertainty” means **alignment
-need**. Uncertainty about future outcomes and the density of latent risk
-remain distinct from known alignment needs.
+“examination” means **detection** and “known uncertainty” means a **known question**, one type of alignment need. Uncertainty about future outcomes and the density of latent risk
+remain distinct from known questions and implementation work.
 
 
 A stochastic what-if model of software development and knowledge acquisition. The model is a mechanism demonstrator, not an empirically calibrated prediction of organizational savings.
@@ -118,7 +121,7 @@ this check.
 
 ### Model v0.22: strict release by default
 
-Delivery requires all alignment needs to be resolved, all known
+Delivery requires all known questions to be resolved, all known
 scope built and both confidence thresholds met. This changes the stopping
 policy, not the discovery, uncertainty, confidence, or effort equations.
 Explicit `release_rule: "permissive"` remains supported for studies of

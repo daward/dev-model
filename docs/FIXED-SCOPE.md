@@ -2,7 +2,8 @@
 
 > **Terminology:** The public reports follow the Continuous Alignment essays.
 > “Examination” in this technical specification means **detection**; a known,
-> unresolved uncertainty or question is an **alignment need**. Parameter
+> unresolved uncertainty or question is one type of **alignment need**; known
+> implementation work is another, accounted for separately as building. Parameter
 > names and mathematical definitions remain unchanged. See the
 > [current vocabulary](../README.md#continuous-alignment-vocabulary).
 

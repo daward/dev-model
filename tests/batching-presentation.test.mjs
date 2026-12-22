@@ -65,3 +65,14 @@ test('glossary includes only domain terminology and a consolidated confidence en
  const confidence=vocabulary.find(row=>row[0]==='Confidence');
  for(const term of ['existing what','existing how','future what','future how'])assert.ok(confidence[1].includes(term)&&confidence[2].includes(term));
 });
+
+
+test('alignment needs include implementation and are not synonymous with known questions',()=>{
+ const need=vocabulary.find(row=>row[0]==='Alignment need');
+ assert.match(need[2],/writing code/);
+ assert.match(need[2],/fixing a bug/);
+ assert.match(need[2],/known implementation work separately from known questions/);
+ assert.ok(!need[1].includes('open questions'));
+ const resolution=vocabulary.find(row=>row[0]==='Resolution');
+ assert.match(resolution[2],/accounted for as building/);
+});
