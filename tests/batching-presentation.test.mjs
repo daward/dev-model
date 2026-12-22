@@ -42,6 +42,8 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
   }
   if(p===4||p===5)assert.match(html,/Y-axis starts at 300/);
   assert.doesNotMatch(html,/NaN|Infinity|undefined/);
+  assert.doesNotMatch(html,/\bPD\b/);
+  if(p===4||p===5)assert.match(html,/class="story-number">[\d.]+<\/strong><div><strong>[^<]+\(person-days\)/);
  }
  assert.match(draw(0),/<details class="story-method"><summary>Experiment methodology<\/summary>/);
  assert.match(draw(7),/<h1>What did we learn\?<\/h1>/);

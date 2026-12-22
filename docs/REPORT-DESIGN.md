@@ -31,6 +31,11 @@ collection of plots.
    series, including units where relevant. A legend of unexplained numbers is
    not sufficient. Distinguish elapsed time from person-time when both appear.
 
+8. **Plain-language units:** spell out person-days, person-hours and other
+   units in reader-facing text, chart labels and legends. Do not assume that
+   readers recognize abbreviations such as PD. Put the unit immediately next
+   to the number or in its directly associated label.
+
 Keep data tables in the same order as their charts. Start quantitative axes
 at zero where meaningful; if truncated, state the starting value prominently
 beside the chart. Label simulation quantities, units, cohorts and selection
