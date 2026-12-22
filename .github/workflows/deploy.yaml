@@ -1,13 +1,13 @@
 name: Build and deploy playground
 on:
   push:
-    branches: [main, integration/v16, integration/activity-ui]
+    branches: [main, integration/v16, integration/activity-ui, 'review/**']
   workflow_dispatch:
 permissions:
   contents: read
   id-token: write
 concurrency:
-  group: dev-model-deploy
+  group: ${{ github.ref == 'refs/heads/main' && 'dev-model-deploy' || github.ref }}
   cancel-in-progress: true
 jobs:
   deploy:

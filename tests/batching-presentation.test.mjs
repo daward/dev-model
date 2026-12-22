@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {vocabulary,reportFrame,storyFocal,storyQuestion} from '../ui/reports/comparison-layout.js';
+import {vocabulary,reportFrame,storyFocal,storyQuestion,storyMethod,reportTabs} from '../ui/reports/comparison-layout.js';
 
 // Use existing report data; no simulations run. The browser smoke test
 // additionally checks actual label geometry and vocabulary interactions.
@@ -10,7 +10,7 @@ const fixture=JSON.parse(readFileSync(process.env.CA_BATCHING_DATA??new URL('../
 const source=readFileSync(new URL('../ui/reports/batching-viewer.js',import.meta.url),'utf8').replace(/^import .*;\n/,'');
 async function renderer(width){
  const root={clientWidth:width,innerHTML:'',addEventListener(){},querySelector(){return null;}};
- const ctx=vm.createContext({document:{querySelector:()=>root},location:{hash:''},window:{addEventListener(){}},ResizeObserver:class{observe(){}},fetch:async()=>({ok:true,json:async()=>fixture}),installReportSwipe(){},decorateVocabulary(){},evidenceLayout:s=>s,reportFrame,storyFocal,storyQuestion});
+ const ctx=vm.createContext({document:{querySelector:()=>root},location:{hash:''},window:{addEventListener(){}},ResizeObserver:class{observe(){}},fetch:async()=>({ok:true,json:async()=>fixture}),installReportSwipe(){},decorateVocabulary(){},evidenceLayout:s=>s,reportFrame,storyFocal,storyQuestion,storyMethod,reportTabs});
  await vm.runInContext('(async()=>{'+source+'\nglobalThis.draw=(p,f)=>{page=p;family=f;render();};})()',ctx);
  return (p,f='progress')=>{ctx.draw(p,f);return root.innerHTML;};
 }
@@ -22,7 +22,7 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
   const resolved=p===1?'progress':p===2?'time':f,html=draw(p,f);
   assert.match(html,/<header class="story-hero"><h1>/);
   assert.match(html,/<header class="story-hero">[\s\S]*?<strong class="story-number">[^<]+<\/strong>[\s\S]*?<\/header>/);
-  assert.match(html,/class="story-takeaway"/);
+  if(p===4)assert.doesNotMatch(html,/class="story-takeaway"/);else assert.match(html,/class="story-takeaway"/);
   assert.match(html,/class="story-disclosures"/);
   assert.match(html,/<div class="story-question">/);
   assert.match(html,/<figcaption class="chart-title">[^<]+<\/figcaption>/);

@@ -1,4 +1,4 @@
-import {reportFrame,storyFocal,storyQuestion,installReportSwipe,decorateVocabulary,evidenceLayout} from './comparison-layout.js';
+import {reportTabs,storyMethod,reportFrame,storyFocal,storyQuestion,installReportSwipe,decorateVocabulary,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
 const titles=['Batching is rational when detection is expensive.','Smaller batches help — until they don’t.','More frequent detection isn’t always better.','Cheaper detection changes the optimal batch.','Better detection makes smaller batches viable.','On demand wins when detection is cheap.','Continuous detection emerges on its own.','What did we learn?'];
 const stageColors=['#677d91','#ba7843','#397eb2','#247d70','#7855a2'];
@@ -10,7 +10,7 @@ const costLabel=c=>({4:'4 person-days',1:'1 person-day',.25:'2 person-hours',.01
 const stageLabel=s=>costLabel(s.cost)+(s.rate===100?' · 2× effectiveness':'');
 const shortStage=s=>({4:'4 days',1:'1 day',.25:'2 hours',.015625:'7.5 min'})[s.cost]+' / '+(s.rate===100?'2×':'1×');
 const familyNames={progress:'Waterfall',time:'Agile'};
-const note=s=>'<details class="story-method"><summary>Experiment methodology</summary><p>'+s+'</p></details>';
+const note=s=>storyMethod('<p>'+s+'</p>');
 const focal=storyFocal;
 const comparisonFocal=(actual,baseline)=>'<div class="story-comparison"><div class="story-comparison-unit">Total work (person-days)</div><div class="story-comparison-values"><div><strong class="story-number">'+fmt(actual)+'</strong><span>On demand</span></div><div class="story-comparison-baseline"><strong>'+fmt(baseline)+'</strong><span>Best selected schedule</span></div></div><p><strong>'+fmt(baseline-actual)+' person-days less work</strong> at the lowest tested detection cost.</p></div>';
 const nextQuestion=storyQuestion;
@@ -77,7 +77,7 @@ function chart(labels,series,{title,xTitle,legendTitle,yTitle='Total work (perso
  }
  return '<figure class="compact-chart batching-chart"><figcaption class="chart-title">'+esc(title)+'</figcaption>'+(min>0?'<div class="chart-scale-note">Y-axis starts at '+fmt(min)+' person-days (truncated scale)</div>':'')+'<svg viewBox="0 0 '+width+' '+h+'" role="img" aria-label="'+esc(title+'; '+yTitle+' by '+xTitle)+'">'+svg+'</svg><div class="chart-axis-title chart-x-title">'+esc(xTitle)+'</div></figure>'+legend(series,legendTitle);
 }
-const tabs=()=>'<div class="report-tabs" role="tablist" aria-label="Batching policy">'+Object.entries(familyNames).map(([f,n])=>'<button role="tab" data-family="'+f+'" aria-selected="'+(family===f)+'">'+n+'</button>').join('')+'</div>';
+const tabs=()=>reportTabs('Detection schedule','family',Object.entries(familyNames),family);
 const xTitle=f=>f==='progress'?'Scheduled implementation progress between detection sessions (%)':'Scheduled interval between detection sessions (elapsed days)';
 const sortedIntervals=f=>[...data.families[f]].sort((a,b)=>a-b);
 const orderedStages=()=>[...data.stages].sort((a,b)=>a.cost-b.cost||a.rate-b.rate);
@@ -89,7 +89,7 @@ function scheduledChart(f,indices,{min=0,max,showValues=false}={}){
  const rows=intervals.map((v,j)=>[f==='time'?scheduleLabel(v,f):labels[j],...indices.map(i=>{const r=get(i,v);return complete(r)?fmt(r.adjusted,1):r.completed+'/'+r.attempted;}),...(indices.length===1?[fmt(get(indices[0],v).examinations,1),fmt(get(indices[0],v).examinationEffort,1)]:[])]);
  const title=f==='progress'?'Total project work by implementation batch size':'Total project work by detection interval';
  return chart(labels,series,{title,xTitle:xTitle(f)+' · logarithmic scale',legendTitle:indices.includes(3)||indices.includes(4)?'Fixed setup effort per detection session / relative effectiveness':'Fixed setup effort per detection session (labor, not elapsed time)',xValues:intervals,min,max,showValues,highlightIndex:indices.length===1?intervals.indexOf(bestObserved(data.stages[indices[0]],f).interval):-1})+
- table([f==='progress'?'Batch interval':'Detection interval',...indices.map(i=>stageName(data.stages[i])+' (person-days)'),...(indices.length===1?['Mean detection sessions','Detection effort (person-days)']:[])],rows);
+ (indices.length===1?table([f==='progress'?'Batch interval':'Detection interval',...indices.map(i=>stageName(data.stages[i])+' (person-days)'),'Mean detection sessions','Detection effort (person-days)'],rows):'');
 }
 const effortNote='Total work means project effort through delivery plus estimated corrective building remaining at release. It is not full lifecycle cost or detection effort alone.';
 function comparisonDetails(){
@@ -144,7 +144,7 @@ function render(){
  body=evidenceLayout(body);
  const disclosures=[];
  body=body.replace(/<details class="(?:story-method|report-data)">[\s\S]*?<\/details>/g,m=>{disclosures.push(m);return '';});
- if(page>=1&&page<=6){
+ if([1,2,3,5,6].includes(page)){
   const i=page===3?body.indexOf('<p>The selected '):body.lastIndexOf('<p>',body.indexOf('<div class="story-question">'));
   if(i>=0)body=body.slice(0,i)+body.slice(i).replace('<p>','<p class="story-takeaway">');
  }

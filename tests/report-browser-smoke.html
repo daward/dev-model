@@ -55,7 +55,12 @@
      const frame=slide.closest('.story-frame'),hero=slide.querySelector('.story-hero');
      if(!frame||!hero)throw Error('Missing shared editorial frame '+file+' '+i+' '+width);
      if(w.getComputedStyle(frame.querySelector('.report-progress i')).backgroundColor!=='rgb(245, 158, 11)')throw Error('Progress bar is not the shared golden accent');
-     if(i>0&&i<pages-1&&!slide.querySelector('.story-takeaway'))throw Error('Missing shared evidence treatment '+file+' '+i);
+     for(const button of [frame.querySelector('#prev'),frame.querySelector('#next')]){
+      if(!button?.closest('.report-top')||button.getBoundingClientRect().bottom>hero.getBoundingClientRect().top)throw Error('Navigation overlaps slide evidence '+file+' '+i);
+     }
+     for(const control of slide.querySelectorAll('.report-tabs'))if(!control.closest('.experiment-controls'))throw Error('Ungrouped experiment controls '+file+' '+i);
+     if(slide.querySelectorAll('details.story-method').length!==1)throw Error('Expected one methodology drawer '+file+' '+i);
+     if([...slide.querySelectorAll(':scope > p.hint')].length)throw Error('Cluttered loose methodology '+file+' '+i);
      const band=hero.getBoundingClientRect(),area=slide.getBoundingClientRect(),progress=frame.querySelector('.report-progress').getBoundingClientRect();
      if(Math.abs(band.left-area.left)>1||Math.abs(band.right-area.right)>1||Math.abs(band.top-progress.bottom)>1)throw Error('Headline is not flush with slide edges and progress bar '+i+' '+width);
      if(w.getComputedStyle(hero).borderRadius!=='0px')throw Error('Full-bleed headline must not look like an inset card');
@@ -67,19 +72,23 @@
      if(!fig)throw Error('Chart is missing the shared axis layout '+file+' '+(i+1));
      const title=fig.querySelector('.chart-title'),x=fig.querySelector('.chart-x-title'),y=fig.querySelector('.chart-y-title');
      if(!title?.textContent.trim()||!x?.textContent.trim()||!y?.textContent.trim())throw Error('Missing chart title or axis label '+file+' '+(i+1));
+     if(w.getComputedStyle(title).textAlign!=='center')throw Error('Chart title is not centered '+file+' '+(i+1));
      const plot=graphic.getBoundingClientRect(),xr=x.getBoundingClientRect(),yr=y.getBoundingClientRect();
      if(xr.top<plot.bottom-1)throw Error('X-axis label is not below the plot '+file+' '+(i+1));
      if(fig.classList.contains('axis-chart')&&(w.getComputedStyle(y).writingMode!=='vertical-rl'||yr.right>plot.left+1))throw Error('Y-axis label is not rotated on the left '+file+' '+(i+1));
      if(xr.right>w.innerWidth+1||yr.left<0||xr.left<0)throw Error('Axis label clipped '+file+' '+(i+1));
     }
-    if(file==='illusion-of-progress'&&i===1&&slide.querySelector('.story-number'))throw Error('Redundant headline number on progress comparison');
+    if(file==='illusion-of-progress'&&i===1){
+     if(slide.querySelector('.story-number')||slide.querySelector('details.report-data'))throw Error('Redundant number or completion table on progress comparison');
+     if(!slide.querySelector('.story-takeaway')?.textContent.includes('Measuring progress by work completed can reward teams for building ahead of their understanding.'))throw Error('Missing approved progress takeaway');
+    }
     if(file==='economics-of-batching'&&i>=1&&i<=6){
      const fig=slide.querySelector('.batching-chart'),chart=fig?.querySelector('svg'),title=fig?.querySelector('.chart-title'),y=chart?.querySelector('.chart-y-title'),x=fig?.querySelector('.chart-x-title');
      if(!title?.textContent.trim()||!y?.textContent.trim()||!x?.textContent.trim()||!y.getAttribute('transform')?.startsWith('rotate(-90'))throw Error('Missing chart title or explicit rotated y / adjacent x axis title');
      const hero=slide.querySelector('.story-hero');
      const takeaway=slide.querySelector('.story-takeaway');
      const disclosures=slide.querySelector('.story-disclosures');
-     if(!hero?.querySelector('.story-number')||!takeaway||!disclosures||!(takeaway.compareDocumentPosition(disclosures)&w.Node.DOCUMENT_POSITION_FOLLOWING))throw Error('Missing integrated finding or interpretation before disclosures');
+     if(!hero?.querySelector('.story-number')||!disclosures||(takeaway&&!(takeaway.compareDocumentPosition(disclosures)&w.Node.DOCUMENT_POSITION_FOLLOWING)))throw Error('Missing integrated finding or interpretation before disclosures');
      if(width===390&&chart.getBoundingClientRect().top-slide.getBoundingClientRect().top>460)throw Error('Evidence starts too far down mobile slide '+i+': '+Math.round(chart.getBoundingClientRect().top-slide.getBoundingClientRect().top)+'px');
      if(i===5){
       const cmp=hero.querySelector('.story-comparison-values');
@@ -139,6 +148,10 @@
      if(updated.scrollHeight>updated.clientHeight+2)throw Error('Trapped tab content '+file+' '+(i+1)+' '+width);
     }
     if(slide.querySelector('.evidence-pair'))throw Error('Side-by-side chart and table');
+    const method=slide.querySelector('details.story-method');
+    if(!method||method.open)throw Error('Methodology not collapsed');
+    method.querySelector('summary').click();if(!method.open)throw Error('Methodology did not open');
+    method.querySelector('summary').click();if(method.open)throw Error('Methodology did not close');
     for(const disclosure of slide.querySelectorAll('details.report-data')){
      if(disclosure.open||!disclosure.querySelector('table'))throw Error('Data disclosure not collapsed');
      disclosure.querySelector('summary').click();if(!disclosure.open)throw Error('See data did not expand');

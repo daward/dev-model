@@ -10,7 +10,7 @@ export function updateComparison(root,body,hero=''){
  current.forEach((el,i)=>{
   const replacement=incoming[i];
   if(el.isEqualNode(replacement))return;
-  if(el===oldTabs){[...el.querySelectorAll('button')].forEach((b,j)=>b.setAttribute('aria-selected',newTabs.querySelectorAll('button')[j].getAttribute('aria-selected')));return;}
+  if(el===oldTabs||el.classList.contains('experiment-controls')&&el.contains(oldTabs)){[...oldTabs.querySelectorAll('button')].forEach((b,j)=>b.setAttribute('aria-selected',newTabs.querySelectorAll('button')[j].getAttribute('aria-selected')));return;}
   if(el.classList.contains('report-controls')){const metric=el.querySelector('.metric');if(metric)metric.textContent=replacement.querySelector('.metric').textContent;const input=el.querySelector('input');if(input)input.checked=replacement.querySelector('input').checked;return;}
   el.replaceWith(replacement);
  });
@@ -166,18 +166,25 @@ export function installReportSwipe(root, navigate){
 
 // One editorial frame, heading and result component for every report.
 export const storyFocal=(number,label,context)=>'<div class="story-focal"><strong class="story-number">'+esc(number)+'</strong><div><strong>'+esc(label)+'</strong><p>'+esc(context)+'</p></div></div>';
+export function reportTabs(label,key,options,selected){
+ return '<div class="experiment-controls"><div class="milestone-label">'+esc(label)+'</div><div class="report-tabs" role="tablist" aria-label="'+esc(label)+'">'+options.map(([value,text])=>'<button role="tab" data-'+esc(key)+'="'+esc(value)+'" aria-selected="'+(value===selected)+'">'+esc(text)+'</button>').join('')+'</div></div>';
+}
+export const storyMethod=html=>'<details class="story-method"><summary>Experiment methodology</summary>'+html+'</details>';
 export const storyTakeaway=text=>'<p class="story-takeaway">'+esc(text)+'</p>';
 export const storyQuestion=text=>'<div class="story-question"><strong>'+esc(text)+'</strong></div>';
 export function reportFrame({name,titles,page,body,hero=''}){
- return '<article class="report-frame story-frame"><div class="report-top"><span class="story-report-name">'+esc(name)+'</span><span><button id="fullscreen" class="secondary" aria-label="Toggle fullscreen">Full screen</button> <span class="hint">'+(page+1)+' / '+titles.length+'</span></span></div><div class="report-progress"><i style="width:'+((page+1)/titles.length*100)+'%"></i></div><section class="report-slide"><header class="story-hero"><h1>'+esc(titles[page])+'</h1>'+hero+'</header>'+body+'</section><div class="report-bottom"><nav class="report-dots" aria-label="Report slides">'+titles.map((t,i)=>'<button data-slide="'+i+'" title="'+esc(t)+'" aria-label="'+esc(t)+'" '+(i===page?'aria-current="step"':'')+'>'+(i+1)+'</button>').join('')+'</nav></div><button id="prev" class="report-arrow report-prev" aria-label="Previous slide" '+(page===0?'disabled':'')+'>‹</button><button id="next" class="report-arrow report-next" aria-label="Next slide" '+(page===titles.length-1?'disabled':'')+'>›</button></article>';
+ return '<article class="report-frame story-frame"><div class="report-top"><span class="story-report-name">'+esc(name)+'</span><div class="report-toolbar"><nav class="report-step-nav" aria-label="Slide navigation"><button id="prev" class="report-arrow" aria-label="Previous slide" '+(page===0?'disabled':'')+'>‹</button><span class="report-step" aria-live="polite">'+(page+1)+' / '+titles.length+'</span><button id="next" class="report-arrow" aria-label="Next slide" '+(page===titles.length-1?'disabled':'')+'>›</button></nav><button id="fullscreen" class="secondary" aria-label="Toggle fullscreen">Full screen</button></div></div><div class="report-progress"><i style="width:'+((page+1)/titles.length*100)+'%"></i></div><section class="report-slide"><header class="story-hero"><h1>'+esc(titles[page])+'</h1>'+hero+'</header>'+body+'</section><div class="report-bottom"><nav class="report-dots" aria-label="Report slides">'+titles.map((t,i)=>'<button data-slide="'+i+'" title="'+esc(t)+'" aria-label="'+esc(t)+'" '+(i===page?'aria-current="step"':'')+'>'+(i+1)+'</button>').join('')+'</nav></div></article>';
 }
 
 // Keep interpretation ahead of optional data while retaining material methodology.
-export function storyEvidence(body,takeaway,question){
- if(!takeaway&&!question)return body;
- const disclosures=[];
+export function storyEvidence(body,takeaway,question,qualification=''){
+ const disclosures=[],methods=[];
  body=body.replace(/<details class="report-data">[\s\S]*?<\/details>/g,m=>{disclosures.push(m);return '';});
- const suffix=body.match(/<p class="hint">(?:(?!<\/p>)[\s\S])*<\/p>\s*$/)?.[0]??'';
- if(suffix)body=body.slice(0,-suffix.length);
- return body+(takeaway?storyTakeaway(takeaway):'')+(question?storyQuestion(question):'')+(disclosures.length?'<div class="story-disclosures">'+disclosures.join('')+'</div>':'')+suffix;
+ body=body.replace(/<details class="story-method"><summary>Experiment methodology<\/summary>([\s\S]*?)<\/details>/g,(_,html)=>{methods.push(html);return '';});
+ // Only trailing hint paragraphs contain supporting methodology. Important
+ // limitations are kept in the main prose or in a chart caption.
+ const suffix=body.match(/(?:<p class="hint">(?:(?!<\/p>)[\s\S])*<\/p>\s*)+$/)?.[0]??'';
+ if(suffix){methods.push(suffix.replaceAll('class="hint"',''));body=body.slice(0,-suffix.length);}
+ if(methods.length)disclosures.push(storyMethod(methods.join('')));
+ return body+(qualification?'<p class="chart-qualification">'+esc(qualification)+'</p>':'')+(takeaway?storyTakeaway(takeaway):'')+(question?storyQuestion(question):'')+(disclosures.length?'<div class="story-disclosures">'+disclosures.join('')+'</div>':'');
 }

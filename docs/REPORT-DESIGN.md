@@ -126,3 +126,22 @@ Use the shared `axisChart` / `compactChart` / `mobileBars` components for
 standard charts; the batching SVG layout retains the same visual contract.
 Browser smoke tests enforce the contract for every visible report chart at
 phone and desktop widths, not only the batching report.
+
+
+## Layout and disclosure
+
+Use the shared report toolbar for previous/next navigation, leaving the entire
+chart area unobstructed. Retain swipe navigation and the slide-number controls.
+Group experiment controls in the shared `reportTabs` component, with concise
+labels and clear spacing between controls and chart titles. Center chart titles
+over their graphs. Align prose, headings, controls, evidence and takeaway
+panels on common content margins; the homepage introduction follows the same
+width as its report list.
+
+Do not add a green takeaway just to fill a template. It should make an
+interpretive point beyond the visible result. A See data disclosure is only
+appropriate when it adds information the graph does not provide; identical
+completion counts belong in methodology, while incomplete outcomes remain
+visible. Consolidate supporting notes, configuration, sample sizes and
+reproduction links into one collapsed Experiment methodology disclosure per
+slide. Important experimental qualifications remain visible next to the result.
