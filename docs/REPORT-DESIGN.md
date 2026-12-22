@@ -42,3 +42,18 @@ learning slides. New chart implementations should extend it with equivalent
 checks. Do not rerun the model merely to test presentation changes: use
 existing report data for rapid layout checks, and regenerate the full reports
 when preparing a release per [report regressions](REPORT-REGRESSIONS.md).
+
+## Discovery-led editorial style
+
+New or refreshed reports should use a consistent, high-contrast headline that
+states the slide's finding, one focal data-backed result when appropriate,
+and a full-width chart. Set body prose consistently at 16px, line height 1.5,
+left-align paragraphs and reserve 14px text for compact notes. Use dark teal
+for the headline, a brighter accent for the principal result, and quiet
+neutral grid lines. Distinguish selected schedules from observed minima.
+Highlight the relevant mark directly on the chart without obscuring the data.
+Conclude each intermediate slide with a natural question when it helps the
+argument. Use expandable methodology for lengthy qualifications, but keep
+material assumptions and release criteria visible. Avoid repeated glossary
+underlines and do not decorate headlines. The batching report is the first
+implementation of this shared style.

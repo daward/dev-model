@@ -110,12 +110,14 @@ export function decorateVocabulary(root){
   root.addEventListener('click',e=>{const trigger=e.target.closest?.('.report-term');if(trigger){e.preventDefault();openVocabulary(root,trigger);}});
   root.addEventListener('keydown',e=>{const trigger=e.target.closest?.('.report-term');if(trigger&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();openVocabulary(root,trigger);}});
  }
+ const editorial=!!root.querySelector('.story-frame'),seen=new Set();
  const walker=document.createTreeWalker(slide,NodeFilter.SHOW_TEXT);
  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
  for(const node of nodes){
   const parent=node.parentElement;
   if(!parent||parent.closest('.report-term,button,a,summary,svg,[aria-hidden="true"],script,style'))continue;
-  const raw=node.nodeValue, matches=[...raw.matchAll(termPattern())];if(!matches.length)continue;
+  if(editorial&&parent.closest('h1,h2,h3,figcaption,.story-number,.story-method:not([open]),.story-question'))continue;
+  const raw=node.nodeValue, matches=[...raw.matchAll(termPattern())].filter(match=>{if(!editorial)return true;const key=aliases.get(match[0].toLowerCase())?.title;if(seen.has(key))return false;seen.add(key);return true;});if(!matches.length)continue;
   const fragment=document.createDocumentFragment();let pos=0;
   for(const match of matches){fragment.append(raw.slice(pos,match.index));const el=document.createElement('span');el.textContent=match[0];markTerm(el,match[0]);fragment.append(el);pos=match.index+match[0].length;}
   fragment.append(raw.slice(pos));node.replaceWith(fragment);

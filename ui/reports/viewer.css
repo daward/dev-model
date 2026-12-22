@@ -174,3 +174,33 @@ svg text.report-term:hover{fill:#155c51}
 .report-slide .batching-legend{border-top:1px solid #dce6e2;padding-top:9px;margin:10px 0 12px}
 .report-slide .batching-legend .chart-legend-title{font-size:13px;font-weight:700;line-height:1.35;color:#29433e;margin-bottom:5px}
 .report-slide .batching-legend .legend{margin:0;gap:5px 12px}
+
+/* Opt-in editorial report layout. Charts retain the normal axis contract. */
+.story-frame .story-report-name{font-size:13px;font-weight:600;color:#36564e;line-height:1.3}
+.story-frame .report-top{gap:10px}
+.story-frame .report-top button{font-size:13px;padding:6px 10px}
+.story-frame .report-slide{font-size:16px;line-height:1.5}
+.story-frame .report-slide p{font-size:16px;line-height:1.5;margin:0 0 16px}
+.story-frame .story-hero{background:#123e39;color:#fff;border-radius:12px;padding:clamp(18px,3vw,32px);margin:0 0 20px}
+.story-frame .story-hero h1{color:#fff;font-size:clamp(27px,4vw,41px);line-height:1.12;letter-spacing:-.035em;margin:0;max-width:26ch}
+.story-frame .story-focal{display:flex;align-items:center;gap:16px;border-bottom:1px solid #dce6e2;padding:4px 0 16px;margin:0 0 16px}
+.story-frame .story-number{font-size:clamp(29px,5vw,50px);font-weight:750;letter-spacing:-.04em;line-height:1.05;color:#087c62;flex:0 1 auto}
+.story-frame .story-focal>div{flex:1;min-width:0}
+.story-frame .story-focal>div>strong{font-size:16px;color:#123e39;line-height:1.3}
+.story-frame .story-focal p{font-size:14px;color:#526c65;line-height:1.4;margin:4px 0 0}
+.story-frame .story-experiment{border-top:1px solid #dce6e2;padding-top:14px;margin:20px 0}
+.story-frame .story-experiment h2{font-size:20px;text-align:left;line-height:1.3;margin:0 0 10px;color:#123e39}
+.story-frame .story-question{border-left:3px solid #087c62;background:#e9f5ef;border-radius:5px;padding:15px 16px;color:#145747;margin:16px 0;font-size:16px;line-height:1.4}
+.story-frame .story-method{border:1px solid #dce6e2;border-radius:8px;padding:10px 12px;margin:14px 0;color:#36564e}
+.story-frame .story-method summary{font-weight:650;font-size:14px;cursor:pointer}
+.story-frame .story-method p{margin:10px 0 0;font-size:14px;line-height:1.45;color:#526c65}
+.story-frame .chart-title{font-size:19px;line-height:1.3}
+@media(max-width:650px){
+ .story-frame .story-hero{padding:18px;margin-bottom:18px}
+ .story-frame .story-focal{gap:12px;flex-wrap:wrap}
+ .story-frame .story-focal>div{min-width:140px}
+ .story-frame .story-number{font-size:clamp(26px,7vw,36px)}
+ .story-frame .story-focal>div>strong{font-size:15px}
+ .story-frame .story-report-name{font-size:12px}
+ .story-frame .report-top button{font-size:12px;padding:5px 8px}
+}

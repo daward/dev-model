@@ -19,6 +19,9 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
  const stages=[...fixture.stages].sort((a,b)=>a.cost-b.cost||a.rate-b.rate);
  for(const f of ['progress','time'])for(const p of [1,2,3,4,5,6]){
   const resolved=p===1?'progress':p===2?'time':f,html=draw(p,f);
+  assert.match(html,/<header class="story-hero"><h1>/);
+  assert.match(html,/<strong class="story-number">[^<]+<\/strong>/);
+  assert.match(html,/<div class="story-question">/);
   assert.match(html,/<figcaption class="chart-title">[^<]+<\/figcaption>/);
   assert.match(html,/<text class="chart-y-title"[^>]*transform="rotate\(-90 [^"]+"[^>]*>[^<]+<\/text>/);
   assert.match(html,/<\/svg><div class="chart-axis-title chart-x-title">[^<]+<\/div>/);
@@ -40,6 +43,7 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
   if(p===4||p===5)assert.match(html,/Y-axis starts at 300/);
   assert.doesNotMatch(html,/NaN|Infinity|undefined/);
  }
+ assert.match(draw(0),/<details class="story-method"><summary>Experiment methodology<\/summary>/);
  assert.match(draw(7),/<h1>What did we learn\?<\/h1>/);
  assert.match(draw(7),/Batching is rational when examination is expensive/);
 });
