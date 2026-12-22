@@ -1,4 +1,4 @@
-import {decorateVocabulary,updateComparison,comparisonImpact,compactChart,mobileBars,evidenceLayout} from './comparison-layout.js';
+import {installReportSwipe,decorateVocabulary,updateComparison,comparisonImpact,compactChart,mobileBars,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
 const titles=['The illusion of progress','Equally far along?','Confidence at the same milestone','Two projects at the same milestone','What we learned'];
 const sc=['#2563eb','#ea580c','#059669'],ac=['#2563eb','#f59e0b','#9333ea','#c4b5fd','#ea580c','#047857','#5eead4','#9ca3af','#475569'];
@@ -41,6 +41,7 @@ if(page===4){const rows=data.summaries[data.levels.indexOf(90)],a=rows.find(s=>s
  decorateVocabulary(root);
  root.querySelector('.report-slide').scrollTop=scrollTop;
 }
+installReportSwipe(root,direction=>go(page+direction));
 root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='prev')go(page-1);else if(b.id==='next')go(page+1);else if(b.id==='fullscreen'){if(document.fullscreenElement)document.exitFullscreen?.();else root.requestFullscreen?.();}else if(b.dataset.slide!=null)go(Number(b.dataset.slide));else if(b.dataset.level!=null){level=Number(b.dataset.level);render(true);}});
 root.addEventListener('change',e=>{});
 let previousWidth=root.clientWidth;

@@ -23,6 +23,10 @@ collection of plots.
    that explains the measured findings, why they matter, and the limits of
    the evidence. A prior chart or generic conclusion is not a substitute.
 
+6. **Mobile navigation:** swipe left for the next slide and right for the previous
+   slide. Keep previous/next buttons and slide dots accessible; do not intercept
+   vertical scrolling, pinch zoom, tables or interactive controls.
+
 Keep data tables in the same order as their charts. Start quantitative axes
 at zero where meaningful; if truncated, state the starting value prominently
 beside the chart. Label simulation quantities, units, cohorts and selection

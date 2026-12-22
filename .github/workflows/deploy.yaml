@@ -28,7 +28,7 @@ jobs:
       - name: Build
         run: npm run build
       - name: Check report conclusions
-        run: node --test tests/report-claims.test.mjs tests/batching-presentation.test.mjs
+        run: node --test tests/report-claims.test.mjs tests/batching-presentation.test.mjs tests/report-swipe.test.mjs
       - name: Browser startup smoke test
         run: |
           python3 -m http.server 8080 --directory dist >/tmp/playground-http.log 2>&1 &

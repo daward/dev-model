@@ -14,6 +14,29 @@
    for(let i=0;i<150&&!f.contentDocument?.querySelector('.report-slide');i++)await pause(50);
    const d=f.contentDocument,w=f.contentWindow;
    if(!d.querySelector('.report-slide'))throw Error('Load failed '+file);
+   if(width===390){
+    // Exercise the same touch event path on every viewer without requiring a
+    // physical touchscreen in Chrome CI.
+    const swipe=(dx,dy,selector='.report-slide')=>{
+     const el=d.querySelector(selector);
+     const t=(x,y)=>({identifier:1,clientX:x,clientY:y});
+     for(const [name,touches,changedTouches] of [['touchstart',[t(195,120)],[]],['touchend',[],[t(195+dx,120+dy)]]]){
+      const e=new w.Event(name,{bubbles:true,cancelable:true});
+      Object.defineProperties(e,{touches:{value:touches},changedTouches:{value:changedTouches}});
+      el.dispatchEvent(e);
+     }
+    };
+    const active=()=>Number(d.querySelector('[data-slide][aria-current]')?.dataset.slide);
+    const expectSlide=async expected=>{for(let j=0;j<50&&active()!==expected;j++)await pause(20);if(active()!==expected)throw Error('Swipe navigation failed '+file+' expected '+expected);};
+    swipe(-100,5);await expectSlide(1);
+    swipe(100,5);await expectSlide(0);
+    swipe(5,100);await pause(50);await expectSlide(0);
+    swipe(100,0);await pause(50);await expectSlide(0); // no wrap at beginning
+    d.querySelector('[data-slide="'+(pages-1)+'"]').click();await expectSlide(pages-1);
+    swipe(-100,0);await pause(50);await expectSlide(pages-1); // no wrap at end
+    swipe(100,0);await expectSlide(pages-2);
+    d.querySelector('[data-slide="0"]').click();await expectSlide(0);
+   }
    for(let i=0;i<pages;i++){
     const target=d.querySelector('[data-slide="'+i+'"]');if(!target)throw Error('Missing slide '+file+' '+(i+1));
     target.click();for(let j=0;j<50&&!d.querySelector('[data-slide="'+i+'"][aria-current]');j++)await pause(20);

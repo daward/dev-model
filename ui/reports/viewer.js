@@ -1,4 +1,4 @@
-import {decorateVocabulary,updateComparison,comparisonImpact,compactChart,mobileBars,evidenceLayout} from './comparison-layout.js';
+import {installReportSwipe,decorateVocabulary,updateComparison,comparisonImpact,compactChart,mobileBars,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
 const titles=['When building stops but the project does not','Measuring release panic','Release panic grows with project size','Why does it happen?','What if we didn’t wait for the next review?','What we learned'];
 const sc=['#2563eb','#ea580c','#059669'],ac=['#2563eb','#f59e0b','#9333ea','#c4b5fd','#ea580c','#047857','#5eead4','#9ca3af','#475569'];
@@ -92,6 +92,7 @@ function render(preserveScroll=false){mobileWidth=root.clientWidth<=780?Math.max
  decorateVocabulary(root);
  root.querySelector('.report-slide').scrollTop=scrollTop;
 }
+installReportSwipe(root,direction=>go(page+direction));
 root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='prev')go(page-1);else if(b.id==='next')go(page+1);else if(b.id==='fullscreen'){if(document.fullscreenElement)document.exitFullscreen?.();else root.requestFullscreen?.();}else if(b.dataset.slide!=null)go(Number(b.dataset.slide));});
 let previousWidth=root.clientWidth;
 new ResizeObserver(()=>{const width=root.clientWidth;if(width!==previousWidth){previousWidth=width;if(data&&audit)render(true);}}).observe(root);

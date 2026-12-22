@@ -1,4 +1,4 @@
-import {decorateVocabulary,updateComparison,comparisonImpact,compactChart,mobileBars,evidenceLayout} from './comparison-layout.js';
+import {installReportSwipe,decorateVocabulary,updateComparison,comparisonImpact,compactChart,mobileBars,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
 const titles=['When does Waterfall win?','The cost of acquiring knowledge','Where each approach wins','Does project size matter?','Does complexity matter?','What if release is permissive?','What we learned'];
 const sc=['#2563eb','#ea580c','#059669'],ac=['#2563eb','#f59e0b','#9333ea','#c4b5fd','#ea580c','#047857','#5eead4','#9ca3af','#475569'];
@@ -91,6 +91,7 @@ if(page===6)body='<div class="intro"><p>When software was distributed on CDs, so
  decorateVocabulary(root);
  root.querySelector('.report-slide').scrollTop=scrollTop;
 }
+installReportSwipe(root,direction=>go(page+direction));
 root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='prev')go(page-1);else if(b.id==='next')go(page+1);else if(b.id==='fullscreen'){if(document.fullscreenElement)document.exitFullscreen?.();else root.requestFullscreen?.();}else if(b.dataset.slide!=null)go(Number(b.dataset.slide));else if(b.dataset.cost!=null){cost=Number(b.dataset.cost);render(true);}else if(b.dataset.env!=null){env=Number(b.dataset.env);render(true);}else if(b.dataset.metric!=null){metric=Number(b.dataset.metric);render(true);}else if(b.dataset.releaseSize!=null){releaseSize=Number(b.dataset.releaseSize);render(true);}else if(b.dataset.releaseMetric!=null){releaseMetric=Number(b.dataset.releaseMetric);render(true);}});
 root.addEventListener('change',e=>{});
 let previousWidth=root.clientWidth;

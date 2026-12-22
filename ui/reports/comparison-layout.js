@@ -126,3 +126,35 @@ export function decorateVocabulary(root){
   const match=label.textContent.match(termPattern());if(match?.length)markTerm(label,match[0]);
  }
 }
+
+// Single-touch horizontal gestures use the same bounded, hash-based navigation
+// as the buttons. Leave scrolling, zooming and interactive elements native.
+export function installReportSwipe(root, navigate){
+ let start=null;
+ const interactive='a,button,input,select,textarea,label,summary,details,dialog,[role="button"],[role="tab"],[contenteditable],.tablewrap';
+ const options={passive:true};
+ const clear=()=>{start=null;};
+ root.addEventListener('touchstart',e=>{
+  clear();
+  if(e.touches.length!==1||root.querySelector('dialog[open]')||!e.target.closest?.('.report-slide')||e.target.closest?.(interactive))return;
+  const t=e.touches[0];
+  start={id:t.identifier,x:t.clientX,y:t.clientY};
+ },options);
+ root.addEventListener('touchmove',e=>{
+  if(!start)return;
+  if(e.touches.length!==1||e.touches[0].identifier!==start.id){clear();return;}
+  const t=e.touches[0],dx=Math.abs(t.clientX-start.x),dy=Math.abs(t.clientY-start.y);
+  // Once the reader starts scrolling vertically, don't turn that scroll into
+  // a page change if their finger drifts sideways at the end.
+  if(dy>18&&dy>=dx)clear();
+ },options);
+ root.addEventListener('touchcancel',clear,options);
+ root.addEventListener('touchend',e=>{
+  const s=start;clear();
+  if(!s||e.touches.length!==0||root.querySelector('dialog[open]'))return;
+  const t=Array.from(e.changedTouches).find(t=>t.identifier===s.id);
+  if(!t)return;
+  const dx=t.clientX-s.x,dy=t.clientY-s.y;
+  if(Math.abs(dx)>=64&&Math.abs(dx)>=1.7*Math.abs(dy))navigate(dx<0?1:-1);
+ },options);
+}

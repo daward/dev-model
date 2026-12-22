@@ -1,4 +1,4 @@
-import {decorateVocabulary,evidenceLayout} from './comparison-layout.js';
+import {installReportSwipe,decorateVocabulary,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
 const titles=['Why do we batch examination?','Waterfall: where does batching stop helping?','Agile: where do shorter cycles stop helping?','Cheaper examination changes the trade-off','Better examination helps smaller batches','When does examining on demand win?','Continuous examination is an economic outcome','What did we learn?'];
 const stageColors=['#677d91','#ba7843','#397eb2','#247d70','#7855a2'];
@@ -130,6 +130,7 @@ function render(){
  root.innerHTML='<article class="report-frame"><div class="report-top"><span class="eyebrow">REPORT 05 / THE ECONOMICS OF BATCHING</span><span><button id="fullscreen" class="secondary" aria-label="Toggle fullscreen">Full screen</button> <span class="hint">'+(page+1)+' / '+titles.length+'</span></span></div><div class="report-progress"><i style="width:'+((page+1)/titles.length*100)+'%"></i></div><section class="report-slide"><h1>'+titles[page]+'</h1>'+body+'</section><div class="report-bottom"><nav class="report-dots" aria-label="Report slides">'+titles.map((t,i)=>'<button data-slide="'+i+'" title="'+esc(t)+'" aria-label="'+esc(t)+'" '+(i===page?'aria-current="step"':'')+'>'+(i+1)+'</button>').join('')+'</nav></div><button id="prev" class="report-arrow report-prev" aria-label="Previous slide" '+(page===0?'disabled':'')+'>‹</button><button id="next" class="report-arrow report-next" aria-label="Next slide" '+(page===titles.length-1?'disabled':'')+'>›</button></article>';
  decorateVocabulary(root);
 }
+installReportSwipe(root,direction=>go(page+direction));
 root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='prev')go(page-1);else if(b.id==='next')go(page+1);else if(b.id==='fullscreen'){if(document.fullscreenElement)document.exitFullscreen?.();else root.requestFullscreen?.();}else if(b.dataset.slide!=null)go(Number(b.dataset.slide));else if(b.dataset.family){family=b.dataset.family;render();}});
 let previousWidth=root.clientWidth;
 new ResizeObserver(()=>{if(previousWidth!==root.clientWidth){previousWidth=root.clientWidth;if(data)render();}}).observe(root);
