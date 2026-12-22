@@ -7,6 +7,13 @@
  try{
  const reports=[['release-panic',6],['illusion-of-progress',5],['economics-of-listening',7],['when-waterfall-wins',7],['economics-of-batching',8]];
  for(const [width,height] of [[1366,768],[390,844]]){
+  const home=document.createElement('iframe');home.width=width;home.height=height;home.src='./index.html';document.body.append(home);
+  for(let i=0;i<150&&!home.contentDocument?.querySelector('.home-intro');i++)await pause(50);
+  const intro=home.contentDocument?.querySelector('.home-intro'),catalog=home.contentDocument?.querySelector('.home-reports');
+  if(!intro||!catalog)throw Error('Homepage load failed');
+  const ir=intro.getBoundingClientRect(),cr=catalog.getBoundingClientRect(),pr=intro.querySelector('p').getBoundingClientRect();
+  if(Math.abs(ir.left-cr.left)>1||Math.abs(ir.right-cr.right)>1||Math.abs(pr.right-cr.right)>1)throw Error('Homepage introduction does not use report-list margins');
+  home.remove();
   let count=0,above=0;
   for(const [file,pages] of reports){
    const f=document.createElement('iframe');f.width=width;f.height=height;
