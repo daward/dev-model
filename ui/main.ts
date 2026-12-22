@@ -29,14 +29,14 @@ try{customPresets=JSON.parse(localStorage.getItem(storageKey)??'{}');for(const [
 function library():PresetLibrary{return Object.fromEntries(categories.map(k=>[k,{...builtInPresets[k],...customPresets[k]}])) as PresetLibrary;}
 function selectField(target:object,key:string,label:string,options:string[]){const l=el('label','',label),input=document.createElement('select'),data=target as Record<string,unknown>;for(const v of options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');input.append(o)}input.value=String(data[key]);input.onchange=()=>data[key]=input.value;l.append(input);return l}
 function examinationPolicyFields(strategy:Scenario['strategy']):HTMLElement[]{
- const triggerLabel=el('label','','Examination policy'),trigger=document.createElement('select');
- trigger.setAttribute('aria-label','Examination policy');
- for(const [value,label] of [['economic','Economic'],['progress','Progress-based (required)'],['time','Time-based (required)']]){
+ const triggerLabel=el('label','','Detection policy'),trigger=document.createElement('select');
+ trigger.setAttribute('aria-label','Detection policy');
+ for(const [value,label] of [['economic','On demand (economic)'],['progress','Progress-based (required)'],['time','Time-based (required)']]){
   const option=document.createElement('option');option.value=value;option.textContent=label;trigger.append(option);
  }
  trigger.value=strategy.examination_trigger??'economic';triggerLabel.append(trigger);
  const intervalLabel=el('label'),intervalText=el('span'),interval=document.createElement('input');interval.type='number';interval.step='any';interval.min='.01';intervalLabel.append(intervalText,interval);
- const refresh=()=>{const mode=trigger.value;intervalLabel.hidden=mode==='economic';interval.disabled=mode==='economic';interval.required=mode!=='economic';interval.max=mode==='progress'?'100':'50000';intervalText.textContent=mode==='progress'?'Examination interval (% progress)':'Examination interval (days)';interval.setAttribute('aria-label',intervalText.textContent!);interval.value=String(strategy.examination_interval??'');};
+ const refresh=()=>{const mode=trigger.value;intervalLabel.hidden=mode==='economic';interval.disabled=mode==='economic';interval.required=mode!=='economic';interval.max=mode==='progress'?'100':'50000';intervalText.textContent=mode==='progress'?'Detection interval (% progress)':'Detection interval (days)';interval.setAttribute('aria-label',intervalText.textContent!);interval.value=String(strategy.examination_interval??'');};
  trigger.onchange=()=>{strategy.examination_trigger=trigger.value as Config['examination_trigger'];if(trigger.value==='economic')delete strategy.examination_interval;else strategy.examination_interval=trigger.value==='progress'?25:10;refresh();};
  interval.oninput=()=>{strategy.examination_interval=interval.valueAsNumber;};
  refresh();return [triggerLabel,intervalLabel];
@@ -70,7 +70,7 @@ function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement
      policyFields[0].querySelector('select')!.addEventListener('change',refreshPriorities);refreshPriorities();
      controls.push(...policyFields,...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
     }else{
-     const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' cost',0,100]),numberField(c.team.channels[k],['rate',n+' effectiveness',.01,1000])])];
+     const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' detection setup cost',0,100]),numberField(c.team.channels[k],['rate',n+' detection effectiveness',.01,1000])])];
     }
 
  fields.append(...controls);body.append(fields);
@@ -100,7 +100,7 @@ function renderScenarios(){
    const custom=document.createElement('option');custom.value='\\u0000custom';custom.textContent='Custom…';select.append(custom);
    select.value=current;label.append(select);group.append(label);
    select.onchange=()=>{if(select.value===custom.value){select.value=selectedPreset(category,s,library());openPresetDrawer(category,s,select);}else{apply(category,s,library()[category][select.value]);rememberPreset(s,category,select.value);if(category==='Process')renderScenarios();}};
-   if(category==='Process'){const mode=s.strategy.examination_trigger??'economic';const interval=s.strategy.examination_interval;group.append(el('small','hint',mode==='economic'?'Examination: economic':mode==='progress'?'Required examination: every '+interval+'% progress':'Required examination: every '+interval+' days'));}
+   if(category==='Process'){const mode=s.strategy.examination_trigger??'economic';const interval=s.strategy.examination_interval;group.append(el('small','hint',mode==='economic'?'Detection: on demand':mode==='progress'?'Scheduled detection: every '+interval+'% progress':'Scheduled detection: every '+interval+' days'));}
    card.append(group);
   }
   host.append(card);
@@ -245,6 +245,7 @@ function renderEvolution(){
  $('evolving-finish').innerHTML=svg(a)+legend;$('evolving-deadline').innerHTML=svg(b)+legend;
  $('evolution-note').textContent='Matched seed '+j.seed+' · '+j.branches+' continuations per forecast · deadline day '+deadline+' · requested active-work interval '+(j.forecastInterval??1)+' day(s). Forecasts use effort checkpoints and actual elapsed observation times, including review waits, with an adaptive minimum interval for long projects (at most 121 scheduled samples per scenario, plus the explicit checkpoint). Curves end at actual delivery or the last observed forecast.';
 }
+const activityLabel=(name:string)=>({'Existing what':'Detection: existing requirements','Existing how':'Detection: existing implementation','Future what':'Detection: future requirements','Future how':'Detection: future design'} as Record<string,string>)[name]??name;
 function renderActivity(){
  if(!lastJob)return;
  const j=lastJob,average=$<HTMLSelectElement>('activity-mode').value==='average';
@@ -257,7 +258,7 @@ function renderActivity(){
   const vals=bucketActivity(set.runs,maxDay,count,average),width=436/count;
   const active=activeActivityRuns(set.runs,maxDay,count);
   let a=axes(maxDay,100,'Elapsed time (days)','Team capacity (%)');
-  vals.forEach((v,i)=>{let base=0;v.forEach((n,k)=>{if(n>1e-9){const h=n*2.04;a+='<rect x="'+(58+i*width)+'" y="'+(242-(base+n)*2.04)+'" width="'+width+'" height="'+h+'" fill="'+activityColors[k]+'"><title>'+escape(activities[k])+': '+fmt(n)+'%'+(average?' · '+active[i]+'/'+set.runs.length+' observed runs active':'')+' · days '+fmt(i*maxDay/count)+'–'+fmt((i+1)*maxDay/count)+'</title></rect>';base+=n;}});});
+  vals.forEach((v,i)=>{let base=0;v.forEach((n,k)=>{if(n>1e-9){const h=n*2.04;a+='<rect x="'+(58+i*width)+'" y="'+(242-(base+n)*2.04)+'" width="'+width+'" height="'+h+'" fill="'+activityColors[k]+'"><title>'+escape(activityLabel(activities[k]))+': '+fmt(n)+'%'+(average?' · '+active[i]+'/'+set.runs.length+' observed runs active':'')+' · days '+fmt(i*maxDay/count)+'–'+fmt((i+1)*maxDay/count)+'</title></rect>';base+=n;}});});
   const chart=el('div');chart.innerHTML=svg(a);panel.append(chart);
   if(average){
    const activeChart=el('div');
@@ -270,7 +271,7 @@ function renderActivity(){
   }
   panel.append(el('p','hint',set.runs.filter(r=>r.complete).length+' of '+set.runs.length+' simulations delivered'+(average?'':' · '+fmt(set.runs[0].end)+' observed days')));host.append(panel);
  }
- $('activity-legend').innerHTML=activities.map((name,i)=>'<span><i style="background:'+activityColors[i]+'"></i>'+name+'</span>').join('');
+ $('activity-legend').innerHTML=activities.map((name,i)=>'<span><i style="background:'+activityColors[i]+'"></i>'+activityLabel(name)+'</span>').join('');
  $('activity-note').textContent=average?'Activity shares among observed active simulations, weighted by active time in each bucket. Waiting remains an activity. The lower chart counts runs with any observed active time in each bucket; completed or truncated runs stop contributing. Late estimates may represent very few runs.':'First simulation for each strategy, using the same starting random seed. Blank space after the last observed action is not waiting.';
 }
 $('activity-mode').onchange=renderActivity;
@@ -278,11 +279,11 @@ function renderResults(){
  if(!lastJob)return;const j=lastJob,sets=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],all:rows.filter(r=>r.scenario===i),ok:rows.filter(r=>r.scenario===i&&r.complete)}));
  $('results').hidden=false;renderActivity();renderInvestment();renderFinishCharts();renderEvolution();const host=$('summary');host.replaceChildren();refreshResultContext();
  sets.forEach((s,i)=>{const c=el('div','summarycard');c.style.setProperty('--accent',s.color);c.append(el('b','',s.name),el('strong','',fmt(mean(s.ok,'effort'))),el('small','','Expenditure (person-days)'),el('strong','forecast-metric',fmt(mean(s.ok,'error'))),el('small','','Forecast MAE (person-days)'),el('small','summary-completion',s.ok.length+'/'+s.all.length+' complete'));const scenario=j.scenarios[i];if(scenario){const names=categories.map(k=>k+': '+(matchingPreset(k,scenario,j.environment,builtInPresets)||'Custom'));c.append(el('small','summary-presets',names.join(' · ')));}const reasons=new Map<string,number>();for(const r of s.all.filter(r=>!r.complete)){const reason=r.reason??'Unknown failure';reasons.set(reason,(reasons.get(reason)??0)+1)}for(const [reason,count] of reasons)c.append(el('div','failure-detail',count+' × '+(reason==='resource limit'?'expenditure limit reached ('+(j.expenditure_multiplier??10)+'×)':reason)));host.append(c)});
- const isDefault=fingerprint(j)===fingerprint(defaultJob());$('comparison-explanation').textContent=isDefault?'These are illustrative presets, not a controlled comparison. Waterfall examines at 25% progress milestones, Agile every 10 days, and CA on demand with improved examination and resolution capabilities. Both examination timing and capabilities differ; the gap cannot be attributed to process alone. Means are conditional on delivery; forecast error requires finite forecasts.':'Means are conditional on delivery; forecast error requires finite forecasts. Presets and project parameters are those used for the displayed run.';
+ const isDefault=fingerprint(j)===fingerprint(defaultJob());$('comparison-explanation').textContent=isDefault?'These are illustrative presets, not a controlled comparison. Waterfall schedules detection at 25% progress milestones, Agile every 10 elapsed days, and CA on demand with improved detection and resolution capabilities. Both detection timing and capabilities differ; the gap cannot be attributed to process alone. Means are conditional on delivery; forecast error requires finite forecasts.':'Means are conditional on delivery; forecast error requires finite forecasts. Presets and project parameters are those used for the displayed run.';
  const pts=sets.map(s=>({x:mean(s.ok,'effort'),y:mean(s.ok,'error'),s})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
  if(pts.length){const xmax=Math.max(1,...pts.map(p=>p.x))*1.15,ymax=Math.max(1,...pts.map(p=>p.y))*1.2;let a=axes(xmax,ymax,'Expenditure (person-days)','Forecast MAE (person-days)');pts.forEach((p,i)=>{const x=58+p.x/xmax*436,y=242-p.y/ymax*204;a+='<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+p.s.color+'"><title>'+escape(p.s.name)+': '+fmt(p.x)+', '+fmt(p.y)+'</title></circle>'+text(x>420?x-10:x+10,y-9-i%2*8,escape(p.s.name),x>420?'text-anchor="end"':'');});$('scatter').innerHTML=svg(a)}else $('scatter').innerHTML='<div class="empty">No finite forecasts available. Enable continuations or lower the checkpoint.</div>';
  let bars='';const max=Math.max(1,...sets.map(s=>mean(s.ok,'effort')).filter(Number.isFinite));sets.forEach((s,i)=>{const y=20+i*48;bars+=text(5,y+10,escape(s.name));let x=5;for(const [k,c] of [['build','#647a96'],['detection','#188575'],['resolution','#d29a4e'],['reviewEffort','#a25b7b'],['other','#b8b8b8']] as const){const v=mean(s.ok,k),w=Number.isFinite(v)?v/max*440:0;bars+='<rect x="'+x+'" y="'+(y+17)+'" width="'+w+'" height="18" fill="'+c+'"><title>'+k+': '+fmt(v)+'</title></rect>';x+=w}bars+=text(x+5,y+31,fmt(mean(s.ok,'effort')));});$('bars').innerHTML=svg(bars,520,Math.max(90,sets.length*48+30))+'<div class="legend"><span><i style="background:#647a96"></i>Building</span><span><i style="background:#188575"></i>Detection</span><span><i style="background:#d29a4e"></i>Resolution</span><span><i style="background:#a25b7b"></i>Code review</span></div>';
- const cols:[string,keyof Run][]=[['Expenditure (person-days)','effort'],['Elapsed days','days'],['Rework (building units)','rework'],['QA repair (building units)','qa'],['Reviewer effort (person-days)','reviewEffort'],['Idle days','idleDays'],['Mean pending','meanPending'],['Open questions','open'],['Discovered questions','questions'],['Examinations','reviews'],['Forecast MAE (person-days)','error'],['Interval width (person-days)','width'],['Coverage','coverage'],['Branch completion','branchCompletion']];
+ const cols:[string,keyof Run][]=[['Expenditure (person-days)','effort'],['Elapsed days','days'],['Rework (building units)','rework'],['QA repair (building units)','qa'],['Reviewer effort (person-days)','reviewEffort'],['Idle days','idleDays'],['Mean pending work','meanPending'],['Open alignment needs','open'],['Alignment needs discovered','questions'],['Detection sessions','reviews'],['Forecast MAE (person-days)','error'],['Interval width (person-days)','width'],['Coverage','coverage'],['Branch completion','branchCompletion']];
  const table=$('metrics');table.replaceChildren();const head=document.createElement('tr');['Scenario','Completed',...cols.map(c=>c[0]),'Finite forecasts'].forEach(t=>head.append(el('th','',t)));table.append(head);sets.forEach(s=>{const tr=document.createElement('tr');tr.append(el('td','',s.name),el('td','',s.ok.length+'/'+s.all.length));cols.forEach(([_,k])=>{const v=mean(s.ok,k);tr.append(el('td','',k==='coverage'||k==='branchCompletion'?(Number.isFinite(v)?fmt(v*100,0)+'%':'—'):fmt(v)))});tr.append(el('td','',String(s.ok.filter(r=>Number.isFinite(r.error)).length)));table.append(tr)});
  const sel=$<HTMLSelectElement>('trace-select');sel.replaceChildren();sets.forEach((s,i)=>{if(s.ok.some(r=>r.events)){const opt=document.createElement('option');opt.value=String(i);opt.textContent=s.name;sel.append(opt)}});renderTrace();
 }
@@ -312,3 +313,4 @@ async function loadInitialExperiment(){
  }catch{if(generation===runGeneration)run();}
 }
 void loadInitialExperiment();
+

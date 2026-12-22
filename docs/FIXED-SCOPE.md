@@ -1,5 +1,12 @@
 # Model v0.23: fixed true scope
 
+> **Terminology:** The public reports follow the Continuous Alignment essays.
+> “Examination” in this technical specification means **detection**; a known,
+> unresolved uncertainty or question is an **alignment need**. Parameter
+> names and mathematical definitions remain unchanged. See the
+> [current vocabulary](../README.md#continuous-alignment-vocabulary).
+
+
 This is the normative amendment to the [v0.22 mathematical specification](MODEL-v22.md). It replaces the scope semantics in §1–2 of that specification for runs using
 `world_model: 'fixed_scope'`. `legacy` and `actual_scope` remain available for
 reproducing historical experiments. No questions are generated in advance.
@@ -47,3 +54,4 @@ estimated corrective building cost, not the cost of discovering and resolving
 remaining questions or any customer impact.
 
 The reports were regenerated and reviewed under the corrected default; see [report regression analysis](REPORT-REGRESSIONS.md). Historical world configurations remain explicit in their reproduction links.
+

@@ -53,37 +53,37 @@ export const researchParameterDefinitions = [
     "legacy": "existing_cost",
     "name": "existing_examination_fixed_cost",
     "symbol": "channels[0,2].cost",
-    "label": "Fixed examination cost",
-    "description": "Fixed person-days per existing-work examination, both what and how."
+    "label": "Fixed detection setup cost",
+    "description": "Fixed setup effort in person-days for each detection session concerning existing work, before investigative effort."
   },
   {
     "legacy": "future_cost",
     "name": "future_examination_fixed_cost",
     "symbol": "channels[1,3].cost",
-    "label": "Fixed examination cost",
-    "description": "Fixed person-days per future-work examination, both what and how."
+    "label": "Fixed detection setup cost",
+    "description": "Fixed setup effort in person-days for each detection session concerning future work, before investigative effort."
   },
   {
     "legacy": "existing_rate",
     "name": "existing_examination_effectiveness",
     "symbol": "channels[0,2].rate",
-    "label": "Examination effectiveness",
-    "description": "Existing-work confidence acquisition effectiveness; divided by effective examination size."
+    "label": "Detection effectiveness",
+    "description": "Rate at which investigative effort removes undiscovered risk in existing work; adjusted for the size of the work under investigation."
   },
   {
     "legacy": "future_rate",
     "name": "future_examination_effectiveness",
     "symbol": "channels[1,3].rate",
-    "label": "Examination effectiveness",
-    "description": "Future-work confidence acquisition effectiveness; divided by effective examination size."
+    "label": "Detection effectiveness",
+    "description": "Rate at which investigative effort removes undiscovered risk in planned work; adjusted for the size of the work under investigation."
   }
 ] as const;
 export const parameterLabels: Record<string,string> = Object.fromEntries(researchParameterDefinitions.map(p=>[p.symbol,p.label]));
-export const examinationLabels = {cost:'Fixed examination cost',rate:'Examination effectiveness'} as const;
+export const examinationLabels = {cost:'Fixed detection setup cost',rate:'Detection effectiveness'} as const;
 export const priorityDefinitions = [
- {name:'existing_priority',symbol:'thetaI',label:'Existing confidence priority'},
- {name:'future_priority',symbol:'thetaF',label:'Future confidence priority'},
- {name:'resolution_priority',symbol:'thetaR',label:'Uncertainty resolution priority'}
+ {name:'existing_priority',symbol:'thetaI',label:'Detection priority: existing work'},
+ {name:'future_priority',symbol:'thetaF',label:'Detection priority: future work'},
+ {name:'resolution_priority',symbol:'thetaR',label:'Resolution priority'}
 ] as const;
 
 /** Research ownership is independent of the internal shared/scenario storage layout. */
@@ -96,3 +96,4 @@ export const parameterGroups = {
  experiment:['deadline','tG','seed','runs','checkpoints','branches','expenditure_multiplier']
 } as const;
 export const complexityLabels={requirements_complexity:'Requirements complexity',code_complexity:'Code complexity'} as const;
+

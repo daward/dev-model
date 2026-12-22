@@ -1,5 +1,12 @@
 # The economics of batching (v0.25)
 
+> **Terminology:** The public reports follow the Continuous Alignment essays.
+> “Examination” in this technical specification means **detection**; a known,
+> unresolved uncertainty or question is an **alignment need**. Parameter
+> names and mathematical definitions remain unchanged. See the
+> [current vocabulary](../README.md#continuous-alignment-vocabulary).
+
+
 The earlier report incorrectly varied *opportunities* to examine: expensive
 examinations were skipped at most checkpoints, making the initial curves
 almost flat. Version 0.25 fixes the actual scheduled policies, not only
@@ -65,3 +72,4 @@ real-world uncertainty. The on-demand building gap shrinks from 70.7 to
 advantage or an empirical calibration.
 
 Previous report revisions remain in repository history.
+

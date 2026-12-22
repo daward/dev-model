@@ -1,5 +1,12 @@
 # v0.24: repeated economic examination
 
+> **Terminology:** The public reports follow the Continuous Alignment essays.
+> “Examination” in this technical specification means **detection**; a known,
+> unresolved uncertainty or question is an **alignment need**. Parameter
+> names and mathematical definitions remain unchanged. See the
+> [current vocabulary](../README.md#continuous-alignment-vocabulary).
+
+
 This amendment builds on the [fixed-scope specification](FIXED-SCOPE.md) and [mathematical core](MODEL-v22.md).
 
 The prior direct rule valued a single examination now versus one later.
@@ -124,3 +131,4 @@ rule. Strict Economic Waterfall completed 15/16 at 1600 units and 16/16 at
 3200; strict Batched Waterfall completed only 1/16 at 3200. These are
 resource-limit failures, not zero-cost projects; report the noncompletion
 rather than averaging survivors. All permissive Waterfall controls completed.
+

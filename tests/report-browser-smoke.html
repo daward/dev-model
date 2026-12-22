@@ -45,6 +45,7 @@
     if(!slide||!footer||!d.querySelector('[data-slide="'+i+'"][aria-current]'))throw Error('Navigation failed '+file+' '+(i+1));
     if(slide.scrollHeight>slide.clientHeight+2||getComputedStyle(slide).overflowY==='hidden')throw Error('Trapped slide content '+file+' '+(i+1)+' '+width+' '+slide.scrollHeight+'/'+slide.clientHeight);
     if(d.documentElement.scrollWidth>w.innerWidth+2)throw Error('Horizontal page overflow '+file+' '+(i+1)+' '+width);
+    if(/\bexamin(?:ation|ations|e|es|ing)\b|\bknown uncertainties\b/i.test(slide.textContent))throw Error('Legacy terminology visible '+file+' '+(i+1));
     if(/NaN|Infinity|undefined/.test(slide.innerHTML))throw Error('Invalid output '+file+' '+(i+1));
     if(file==='release-panic'&&i===0){
      const chart=slide.querySelector('svg[aria-label="Team activity over elapsed time: Waterfall, Agile and Continuous Alignment"]');
@@ -65,7 +66,7 @@
       if(chart.querySelectorAll('circle[stroke-width="3"]').length!==2)throw Error('Missing comparison point highlights');
      }
      const legendTitle=slide.querySelector('.batching-legend .chart-legend-title');
-     if(!legendTitle?.textContent.trim()||(i<=4&&!legendTitle.textContent.includes('Fixed setup effort per examination')))throw Error('Missing explicit series dimension');
+     if(!legendTitle?.textContent.trim()||(i<=4&&!legendTitle.textContent.includes('Fixed setup effort per detection session')))throw Error('Missing explicit series dimension');
      const ticks=[...chart.querySelectorAll('[data-x-value]')];
      if(ticks.some((tick,j)=>j&&Number(tick.dataset.xValue)<=Number(ticks[j-1].dataset.xValue)))throw Error('Numeric x axis is not ascending');
      const stages=[...chart.querySelectorAll('[data-stage-cost]')];
@@ -104,8 +105,8 @@
     };
     await checkTerm(trigger);
     if(file==='economics-of-listening'&&i===2){
-     const cost=slide.querySelector('[data-term="fixed cost per examination"]');
-     if(!cost)throw Error('Missing examination cost definition');
+     const cost=slide.querySelector('[data-term="fixed setup cost per detection session"]');
+     if(!cost)throw Error('Missing detection cost definition');
      await checkTerm(cost,true);
      if(width===1366){const axis=slide.querySelector('svg text.report-term');if(!axis)throw Error('Missing chart vocabulary');await checkTerm(axis);}
     }
@@ -132,4 +133,5 @@
  document.querySelector('#details').textContent=logs.join('\n');
 })()
 </script>
+
 

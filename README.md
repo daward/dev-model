@@ -1,5 +1,24 @@
 # Continuous Alignment development model
 
+## Continuous Alignment vocabulary
+
+The public interface follows the essay terminology: **detect drift → record an
+alignment need → assign an actor → create a resolution → re-align.** Detection
+is deliberate effort to discover unknown unknowns; an alignment need is an
+identified question, contradiction or misunderstanding requiring resolution.
+Resolution answers known unknowns and determines what must change. Confidence
+is the estimated probability of no further undiscovered problems in the
+relevant work. Building effort required by a resolution is accounted for
+separately.
+
+Existing model identifiers and JSON keys such as `examination_trigger`,
+`examination_interval`, `examinations` and `questions` retain their established
+spelling for reproducibility and API compatibility. In prior specifications,
+“examination” means **detection** and “known uncertainty” means **alignment
+need**. Uncertainty about future outcomes and the density of latent risk
+remain distinct from known alignment needs.
+
+
 A stochastic what-if model of software development and knowledge acquisition. The model is a mechanism demonstrator, not an empirically calibrated prediction of organizational savings.
 
 ## Playground
@@ -36,14 +55,14 @@ TypeScript is the sole canonical implementation. The UI does not change the engi
 
 Build output in `dist/` is static. The AWS deployment uses GitHub OIDC and the dedicated `dev-model-dward` bucket in us-east-1. Direct S3 website hosting is HTTP only.
 
-### Scheduled examination (v0.25)
+### Scheduled detection (v0.25)
 
-The Waterfall process preset requires one deliberate examination at the start and each 25% progress milestone; Agile requires one at the start and every ten elapsed days. The economic rule cannot skip those checkpoints. Examination priority/sensitivity does not affect the scheduled examination; its channel and amount are selected using the neutral expected-value score. The separately named Economic Waterfall and Economic Agile retain on-demand examination. The default CA comparison uses Economic Agile with Continuously aligned capabilities. Existing shared configurations retain their explicit trigger; all progress/time triggers now use mandatory examination. Code review, known-question resolution, and release checks are distinct from the scheduled examination. Reports are regenerated on the revised engine.
+The Waterfall process preset requires one deliberate detection session at the start and each 25% progress milestone; Agile requires one at the start and every ten elapsed days. The economic rule cannot skip those checkpoints. Detection priority/sensitivity does not affect the scheduled detection; its channel and amount are selected using the neutral expected-value score. The separately named Economic Waterfall and Economic Agile retain on-demand detection. The default CA comparison uses Economic Agile with Continuously aligned capabilities. Existing shared configurations retain their explicit trigger; all progress/time triggers now use mandatory detection. Code review, alignment need resolution, and release checks are distinct from the scheduled detection. Reports are regenerated on the revised engine.
 
 ### Confidence decay (v0.20)
 One environmental parameter, `confidence_decay`, specifies the combined loss of confidence per elapsed day for a ten-person reference team. The effective rate is confidence_decay × people / 10. Both aggregate existing and future confidence decay as exp(-effective rate × days) absent acquisition; each what/how dimension uses half that rate. The default .025 preserves ten-person behavior. Team size scales decay linearly; no new configurable parameter is introduced. Older playground links discard retired decay settings and use the new default unless a unified rate is present; older research requests must be updated. Previous calibrations may need revisiting.
 
-The playground offers four independent preset categories per scenario: Environment (decay and scope change magnitude), Codebase (complexities and question density), Process (priorities, delivery and review policy), and Capabilities (building, examination and resolution economics). Project size, people, deadline and starting state remain project-wide. Custom presets are saved in browser storage; shared experiment URLs include actual scenario values. The new preset defaults are illustrative. The existing research API strategy presets retain their historical mappings; the playground separates examination and resolution economics into capabilities, so selecting Agile or TSP there does not reproduce the full historical calibrated profile by itself.
+The playground offers four independent preset categories per scenario: Environment (decay and scope change magnitude), Codebase (complexities and question density), Process (priorities, delivery and review policy), and Capabilities (building, detection and resolution economics). Project size, people, deadline and starting state remain project-wide. Custom presets are saved in browser storage; shared experiment URLs include actual scenario values. The new preset defaults are illustrative. The existing research API strategy presets retain their historical mappings; the playground separates detection and resolution economics into capabilities, so selecting Agile or TSP there does not reproduce the full historical calibrated profile by itself.
 
 In v0.19 the only environment preset controls are confidence decay and scope change magnitude. The latter scales the signed sizes of discoveries using fixed baseline stochastic distributions; 1 preserves the previous default simulation, 0 disables scope changes (not invalidation), and 2 doubles their magnitude. Stable/Normal/Chaotic use .5/1/2 respectively. Legacy distribution overrides are discarded rather than silently approximated; old custom environment presets default to magnitude 1. Research requests using retired distribution keys are rejected.
 
@@ -51,14 +70,14 @@ Advanced experiment controls include maximum expenditure (1–50 times the initi
 
 ### Model v0.21
 
-The default engine now uses actual remaining scope for future examination and
+The default engine now uses actual remaining scope for future detection and
 resolution sizing, action-dependent existing-what confidence decay during
 building/resolution, and proportional transfer of undiscovered-problem risk
 from future to existing what/how during building. No questions are pre-seeded.
-The new Process examination policy is economic, progress-based (percent of
+The new Process detection policy is economic, progress-based (percent of
 understood scope), or time-based (elapsed model workdays). Scheduled periods
 begin at zero and subsequent milestones, end when economic sensitivities no
-longer justify examination, and do not alter required code reviews, resolution
+longer justify detection, and do not alter required code reviews, resolution
 or release checks. Built-in process variants include 25% progress and a ten-day
 cycle; custom intervals can be saved in the Process drawer.
 
@@ -66,29 +85,29 @@ Existing research options can explicitly request v0.20 compatibility
 (`world_model: "legacy"`, `action_dependent_decay: false`,
 `risk_transfer_on_build: false`). The reports have been regenerated on v0.22, with the model switches
 explicitly recorded in their reproduction links. The main report experiments
-retain economic examination for comparison with the previous edition; the
-release panic audit also compares scheduled examination policies. Previous
+retain economic detection for comparison with the previous edition; the
+release panic audit also compares scheduled detection policies. Previous
 report editions remain reproducible from their source commits. Older
 unversioned shared configurations adopt the new defaults unless they specify
 legacy switches. Re-run calibration before comparing v0.20 and v0.21 results.
 
 
-### Examination economics regression
+### Detection economics regression
 
 Run `npm run test:economics` to exercise the current model defaults on the
 Economics of Listening workload. On a 200-unit project, medium complexity,
-normal confidence decay and fixed examination costs of 1 and 4 person-days,
-the test varies combined existing/future examination priority from 0.001×
+normal confidence decay and fixed detection costs of 1 and 4 person-days,
+the test varies combined existing/future detection priority from 0.001×
 to 20×. It selects an interior candidate using 48 matched seeds and tests
 both extremes against that candidate using 48 independent matched seeds.
 Both extremes must have a positive lower bound on paired delivery-effort
 difference (95% bootstrap interval); high priority must also incur greater
-examination effort. It reports estimated audit repair separately because that
+detection effort. It reports estimated audit repair separately because that
 is not a full lifecycle-cost measure. It rejects incomplete seed blocks.
 This is a benchmark of economically nontrivial workloads, not an assumption
 that every possible project or environment should exhibit an interior optimum.
 
-The dedicated **Examination economics** CI check runs automatically on
+The dedicated **Detection economics** CI check runs automatically on
 both maintained branches and pull requests. The v0.21 permissive default failed
 the low-priority test. With strict release as the v0.22 default the benchmark
 passes both extremes on independent seeds. The original test and its assertions
@@ -99,7 +118,7 @@ this check.
 
 ### Model v0.22: strict release by default
 
-Delivery requires all discovered uncertainties to be resolved, all known
+Delivery requires all alignment needs to be resolved, all known
 scope built and both confidence thresholds met. This changes the stopping
 policy, not the discovery, uncertainty, confidence, or effort equations.
 Explicit `release_rule: "permissive"` remains supported for studies of
@@ -115,3 +134,4 @@ can exhaust their expenditure limit under either policy.
 ### Report-level model regression checks
 
 All new and revised reports must follow the [permanent report presentation standards](docs/REPORT-DESIGN.md). See also [the economics of batching experiment](docs/ECONOMICS-OF-BATCHING.md). Run `npm run test:reports` to regenerate every report and check its central qualitative conclusions. Use `npm run refresh:reports` after committing model or experiment-input changes, then commit the reviewed `report-results/`. Ordinary `npm run build` uses these checked-in results without simulations. Review changes in the magnitudes and any failed claims before deploying model changes, rather than silently changing assertions or preserving a desired result. See [report regression process and fixed-scope comparison](docs/REPORT-REGRESSIONS.md) and the [fixed-scope model semantics](docs/FIXED-SCOPE.md).
+

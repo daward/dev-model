@@ -70,3 +70,23 @@ the chart; highlight the exact data that supports the headline. Put the
 interpretation immediately after the chart and legend, ahead of optional
 methodology and data disclosures. On phones, prioritize the complete chart
 and legend over long explanatory paragraphs.
+
+
+
+## Vocabulary and interpretation
+
+Use the Continuous Alignment essay terms throughout: detection (effort to
+identify unknown unknowns), alignment needs (known unknowns requiring
+resolution), resolution (answering those questions and identifying what
+needs to change), and re-alignment (reconciling affected information and
+work). Use detection session or checkpoint only for an individual scheduled
+investigation; do not imply it necessarily discovers a problem. Confidence
+concerns undiscovered problems; uncertainty is a general concept, not a
+synonym for alignment needs. Historical model and API identifiers stay stable.
+
+Distinguish the effort of an individual activity from total project effort
+under a policy. Name what is measured, in which units, and how policies
+differ. Say “the project requires 440 person-days of total work when
+detection is scheduled every 40 days,” not “detecting every 40 days costs
+440 person-days.” Spell out what a detection interval measures, instead of
+using an undefined cycle.

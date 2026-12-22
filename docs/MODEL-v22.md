@@ -1,5 +1,12 @@
 # Continuous Alignment — mathematical specification (v0.22.0)
 
+> **Terminology:** The public reports follow the Continuous Alignment essays.
+> “Examination” in this technical specification means **detection**; a known,
+> unresolved uncertainty or question is an **alignment need**. Parameter
+> names and mathematical definitions remain unchanged. See the
+> [current vocabulary](../README.md#continuous-alignment-vocabulary).
+
+
 The normative implementation is [model.ts](../model.ts). This specification describes the implemented stochastic mechanism, not a calibrated prediction of organizational savings. [Configuration](../ui/configuration.ts) and [presets](../ui/presets.ts) compose engine parameters. The [v0.20 specification](MODEL-v20.md) is retained for historical reference. Earlier [v0.17 notes](MODEL-v17.md) and [v0.13 derivations](ca_mathematical_core.md) remain historical references. Analytical properties below are conditional on the model's assumptions; the decision policy is a heuristic, not a global optimum.
 
 ## 1. State and accounting
@@ -242,3 +249,4 @@ The default playground compares Waterfall/Senior, Agile/Senior and Agile/Continu
 The model assumes pooled capacity, fixed consequence distributions, immediate availability of all deliberate examination channels, simplified locality, greedy decision-making and an abstract confidence gate. It does not explicitly represent external feedback availability, deployment constraints, dependencies among questions, individual schedules or customer value. It cannot establish universal economic boundaries or real-world effect sizes. Prior calibration results do not automatically transfer to changed mechanisms.
 
 Reports are generated from the compiled engine and stamped with model version, generating commit, engine fingerprint, date and simulation count. Check out the recorded commit, install dependencies and run npm run build to reproduce. The [historical mathematical core](ca_mathematical_core.md) is not a proof of the current engine. Update this specification when changing the engine's mathematical behavior, and preserve earlier versions for historical results.
+

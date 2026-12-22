@@ -29,8 +29,8 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
   assert.match(html,/<\/svg><div class="chart-axis-title chart-x-title">[^<]+<\/div>/);
   assert.match(html,/<div class="chart-legend-title">[^<]+<\/div>/);
   if(p<=4){
-   assert.match(html,/Fixed setup effort per examination/);
-   if(resolved==='time')assert.match(html,/Scheduled interval between examinations \(elapsed days\)/);
+   assert.match(html,/Fixed setup effort per detection session/);
+   if(resolved==='time')assert.match(html,/Scheduled interval between detection sessions \(elapsed days\)/);
    const intervals=[...fixture.families[resolved]].sort((a,b)=>a-b);
    assert.deepEqual(attr(html,'data-x-value'),intervals);
    assert.match(html,/logarithmic scale/);
@@ -45,10 +45,13 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
   if(p===4||p===5)assert.match(html,/Y-axis starts at 300/);
   assert.doesNotMatch(html,/NaN|Infinity|undefined/);
   assert.doesNotMatch(html,/\bPD\b/);
+  assert.doesNotMatch(html,/\bexamin(?:ation|ations|e|es|ing)\b/i);
   if(p===4)assert.match(html,/class="story-number">[\d.]+<\/strong><div><strong>[^<]+\(person-days\)/);
   if(p===5){assert.match(html,/class="story-comparison-unit">Total work \(person-days\)/);assert.match(html,/class="story-comparison-baseline"/);assert.match(html,/person-days less work/);assert.equal((html.match(/stroke-width="3"><title>/g)||[]).length,2);}
  }
+ assert.match(draw(2),/When detection is scheduled every 40 days, the project requires an average of/);
  assert.match(draw(0),/<details class="story-method"><summary>Experiment methodology<\/summary>/);
  assert.match(draw(7),/<h1>What did we learn\?<\/h1>/);
- assert.match(draw(7),/Batching is rational when examination is expensive/);
+ assert.match(draw(7),/Batching is rational when detection is expensive/);
 });
+

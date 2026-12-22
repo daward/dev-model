@@ -88,7 +88,8 @@ copyFileSync('ui/style.css','dist/style.css');
 
 mkdirSync('dist/reports',{recursive:true});
 cpSync('ui/reports','dist/reports',{recursive:true});
-writeFileSync('dist/reports/index.html',stamp(readFileSync('ui/reports/index.html','utf8')));
+const reportIndexSource=JSON.parse(readFileSync('dist/reports/economics-of-batching.json','utf8')).provenance;
+writeFileSync('dist/reports/index.html',readFileSync('ui/reports/index.html','utf8').replaceAll('__MODEL_VERSION__','v'+reportIndexSource.modelVersion).replaceAll('__SOURCE_COMMIT__',reportIndexSource.sourceCommit).replaceAll('__GENERATED_DATE__',reportIndexSource.generatedAt.slice(0,10)));
 // Keep the original generation date and source revision on reused experiments.
 for(const name of results.filter(n=>n!=='default-experiment'&&n!=='release-panic-audit')){
  const d=JSON.parse(readFileSync('dist/reports/'+name+'.json','utf8'));
@@ -96,6 +97,7 @@ for(const name of results.filter(n=>n!=='default-experiment'&&n!=='release-panic
  const viewer={'release-panic':'viewer.js','illusion-of-progress':'progress-viewer.js','economics-of-listening':'listening-viewer.js','when-waterfall-wins':'waterfall-viewer.js','economics-of-batching':'batching-viewer.js'}[name];
  const js='dist/reports/'+viewer;
  writeFileSync(js,readFileSync(js,'utf8').replaceAll('https://github.com/daward/dev-model/blob/main/scripts/','https://github.com/daward/dev-model/blob/'+p.sourceCommit+'/scripts/'));
- const footer='<footer class="report-provenance">Model v'+p.modelVersion+' · '+(name==='economics-of-listening'?'Economic examination':'Scheduled and economic examination')+' · '+(['release-panic','when-waterfall-wins'].includes(name)?'Strict release and permissive controls':'Strict release')+' · '+p.simulations+' simulations · Generated '+p.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+p.sourceCommit+'">Source '+p.sourceCommit.slice(0,7)+'</a> · <a href="'+p.reproduction+'">Reproduce</a></footer>';
+ const footer='<footer class="report-provenance">Model v'+p.modelVersion+' · '+(name==='economics-of-listening'?'On-demand detection':'Scheduled and on-demand detection')+' · '+(['release-panic','when-waterfall-wins'].includes(name)?'Strict release and permissive controls':'Strict release')+' · '+p.simulations+' simulations · Generated '+p.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+p.sourceCommit+'">Source '+p.sourceCommit.slice(0,7)+'</a> · <a href="'+p.reproduction+'">Reproduce</a></footer>';
  const html='dist/reports/'+name+'.html';writeFileSync(html,readFileSync(html,'utf8').replace('</main>',footer+'</main>'));
 }
+
