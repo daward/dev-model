@@ -27,6 +27,10 @@ collection of plots.
    slide. Keep previous/next buttons and slide dots accessible; do not intercept
    vertical scrolling, pinch zoom, tables or interactive controls.
 
+7. **Series labels:** explicitly name the variable distinguished by the colored
+   series, including units where relevant. A legend of unexplained numbers is
+   not sufficient. Distinguish elapsed time from person-time when both appear.
+
 Keep data tables in the same order as their charts. Start quantitative axes
 at zero where meaningful; if truncated, state the starting value prominently
 beside the chart. Label simulation quantities, units, cohorts and selection

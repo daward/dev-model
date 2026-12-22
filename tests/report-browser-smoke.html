@@ -53,6 +53,8 @@
     if(file==='economics-of-batching'&&i>=1&&i<=6){
      const fig=slide.querySelector('.batching-chart'),chart=fig?.querySelector('svg'),title=fig?.querySelector('.chart-title'),y=chart?.querySelector('.chart-y-title'),x=fig?.querySelector('.chart-x-title');
      if(!title?.textContent.trim()||!y?.textContent.trim()||!x?.textContent.trim()||!y.getAttribute('transform')?.startsWith('rotate(-90'))throw Error('Missing chart title or explicit rotated y / adjacent x axis title');
+     const legendTitle=slide.querySelector('.batching-legend .chart-legend-title');
+     if(!legendTitle?.textContent.trim()||(i<=4&&!legendTitle.textContent.includes('Fixed setup effort per examination')))throw Error('Missing explicit series dimension');
      const ticks=[...chart.querySelectorAll('[data-x-value]')];
      if(ticks.some((tick,j)=>j&&Number(tick.dataset.xValue)<=Number(ticks[j-1].dataset.xValue)))throw Error('Numeric x axis is not ascending');
      const stages=[...chart.querySelectorAll('[data-stage-cost]')];

@@ -22,7 +22,10 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
   assert.match(html,/<figcaption class="chart-title">[^<]+<\/figcaption>/);
   assert.match(html,/<text class="chart-y-title"[^>]*transform="rotate\(-90 [^"]+"[^>]*>[^<]+<\/text>/);
   assert.match(html,/<\/svg><div class="chart-axis-title chart-x-title">[^<]+<\/div>/);
+  assert.match(html,/<div class="chart-legend-title">[^<]+<\/div>/);
   if(p<=4){
+   assert.match(html,/Fixed setup effort per examination/);
+   if(resolved==='time')assert.match(html,/Scheduled interval between examinations \(elapsed days\)/);
    const intervals=[...fixture.families[resolved]].sort((a,b)=>a-b);
    assert.deepEqual(attr(html,'data-x-value'),intervals);
    assert.match(html,/logarithmic scale/);
