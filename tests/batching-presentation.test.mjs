@@ -20,7 +20,9 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
  for(const f of ['progress','time'])for(const p of [1,2,3,4,5,6]){
   const resolved=p===1?'progress':p===2?'time':f,html=draw(p,f);
   assert.match(html,/<header class="story-hero"><h1>/);
-  assert.match(html,/<strong class="story-number">[^<]+<\/strong>/);
+  assert.match(html,/<header class="story-hero">[\s\S]*?<strong class="story-number">[^<]+<\/strong>[\s\S]*?<\/header>/);
+  assert.match(html,/class="story-takeaway"/);
+  assert.match(html,/class="story-disclosures"/);
   assert.match(html,/<div class="story-question">/);
   assert.match(html,/<figcaption class="chart-title">[^<]+<\/figcaption>/);
   assert.match(html,/<text class="chart-y-title"[^>]*transform="rotate\(-90 [^"]+"[^>]*>[^<]+<\/text>/);
@@ -43,7 +45,8 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
   if(p===4||p===5)assert.match(html,/Y-axis starts at 300/);
   assert.doesNotMatch(html,/NaN|Infinity|undefined/);
   assert.doesNotMatch(html,/\bPD\b/);
-  if(p===4||p===5)assert.match(html,/class="story-number">[\d.]+<\/strong><div><strong>[^<]+\(person-days\)/);
+  if(p===4)assert.match(html,/class="story-number">[\d.]+<\/strong><div><strong>[^<]+\(person-days\)/);
+  if(p===5){assert.match(html,/class="story-comparison-unit">Total work \(person-days\)/);assert.match(html,/class="story-comparison-baseline"/);assert.match(html,/person-days less work/);assert.equal((html.match(/stroke-width="3"><title>/g)||[]).length,2);}
  }
  assert.match(draw(0),/<details class="story-method"><summary>Experiment methodology<\/summary>/);
  assert.match(draw(7),/<h1>What did we learn\?<\/h1>/);

@@ -53,6 +53,17 @@
     if(file==='economics-of-batching'&&i>=1&&i<=6){
      const fig=slide.querySelector('.batching-chart'),chart=fig?.querySelector('svg'),title=fig?.querySelector('.chart-title'),y=chart?.querySelector('.chart-y-title'),x=fig?.querySelector('.chart-x-title');
      if(!title?.textContent.trim()||!y?.textContent.trim()||!x?.textContent.trim()||!y.getAttribute('transform')?.startsWith('rotate(-90'))throw Error('Missing chart title or explicit rotated y / adjacent x axis title');
+     const hero=slide.querySelector('.story-hero');
+     const takeaway=slide.querySelector('.story-takeaway');
+     const disclosures=slide.querySelector('.story-disclosures');
+     if(!hero?.querySelector('.story-number')||!takeaway||!disclosures||!(takeaway.compareDocumentPosition(disclosures)&w.Node.DOCUMENT_POSITION_FOLLOWING))throw Error('Missing integrated finding or interpretation before disclosures');
+     if(width===390&&chart.getBoundingClientRect().top-slide.getBoundingClientRect().top>460)throw Error('Evidence starts too far down mobile slide '+i);
+     if(i===5){
+      const cmp=hero.querySelector('.story-comparison-values');
+      const [a,b]=cmp?.children||[];
+      if(!a||!b||a.getBoundingClientRect().right>b.getBoundingClientRect().left+1)throw Error('Comparison values are not side by side');
+      if(chart.querySelectorAll('circle[stroke-width="3"]').length!==2)throw Error('Missing comparison point highlights');
+     }
      const legendTitle=slide.querySelector('.batching-legend .chart-legend-title');
      if(!legendTitle?.textContent.trim()||(i<=4&&!legendTitle.textContent.includes('Fixed setup effort per examination')))throw Error('Missing explicit series dimension');
      const ticks=[...chart.querySelectorAll('[data-x-value]')];
@@ -121,3 +132,4 @@
  document.querySelector('#details').textContent=logs.join('\n');
 })()
 </script>
+

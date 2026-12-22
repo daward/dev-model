@@ -62,3 +62,11 @@ argument. Use expandable methodology for lengthy qualifications, but keep
 material assumptions and release criteria visible. Avoid repeated glossary
 underlines and do not decorate headlines. The batching report is the first
 implementation of this shared style.
+
+Integrate the principal finding into the headline panel rather than using a
+separate large block. When comparing outcomes, place both values side by side
+with a shared spelled-out unit. Keep the experimental setup concise before
+the chart; highlight the exact data that supports the headline. Put the
+interpretation immediately after the chart and legend, ahead of optional
+methodology and data disclosures. On phones, prioritize the complete chart
+and legend over long explanatory paragraphs.
