@@ -55,11 +55,24 @@
      const frame=slide.closest('.story-frame'),hero=slide.querySelector('.story-hero');
      if(!frame||!hero)throw Error('Missing shared editorial frame '+file+' '+i+' '+width);
      if(w.getComputedStyle(frame.querySelector('.report-progress i')).backgroundColor!=='rgb(245, 158, 11)')throw Error('Progress bar is not the shared golden accent');
-     if(i>0&&i<pages-1&&(!hero.querySelector('.story-number')||!slide.querySelector('.story-takeaway')))throw Error('Missing shared evidence treatment '+file+' '+i);
+     if(i>0&&i<pages-1&&!slide.querySelector('.story-takeaway'))throw Error('Missing shared evidence treatment '+file+' '+i);
      const band=hero.getBoundingClientRect(),area=slide.getBoundingClientRect(),progress=frame.querySelector('.report-progress').getBoundingClientRect();
      if(Math.abs(band.left-area.left)>1||Math.abs(band.right-area.right)>1||Math.abs(band.top-progress.bottom)>1)throw Error('Headline is not flush with slide edges and progress bar '+i+' '+width);
      if(w.getComputedStyle(hero).borderRadius!=='0px')throw Error('Full-bleed headline must not look like an inset card');
     }
+    // Every visible data graphic, not just batching, must have two axes and a title.
+    const graphics=[...slide.querySelectorAll('svg,.mobile-bars,.mobile-heat')];
+    for(const graphic of graphics){
+     const fig=graphic.closest('figure.axis-chart,figure.batching-chart');
+     if(!fig)throw Error('Chart is missing the shared axis layout '+file+' '+(i+1));
+     const title=fig.querySelector('.chart-title'),x=fig.querySelector('.chart-x-title'),y=fig.querySelector('.chart-y-title');
+     if(!title?.textContent.trim()||!x?.textContent.trim()||!y?.textContent.trim())throw Error('Missing chart title or axis label '+file+' '+(i+1));
+     const plot=graphic.getBoundingClientRect(),xr=x.getBoundingClientRect(),yr=y.getBoundingClientRect();
+     if(xr.top<plot.bottom-1)throw Error('X-axis label is not below the plot '+file+' '+(i+1));
+     if(fig.classList.contains('axis-chart')&&(w.getComputedStyle(y).writingMode!=='vertical-rl'||yr.right>plot.left+1))throw Error('Y-axis label is not rotated on the left '+file+' '+(i+1));
+     if(xr.right>w.innerWidth+1||yr.left<0||xr.left<0)throw Error('Axis label clipped '+file+' '+(i+1));
+    }
+    if(file==='illusion-of-progress'&&i===1&&slide.querySelector('.story-number'))throw Error('Redundant headline number on progress comparison');
     if(file==='economics-of-batching'&&i>=1&&i<=6){
      const fig=slide.querySelector('.batching-chart'),chart=fig?.querySelector('svg'),title=fig?.querySelector('.chart-title'),y=chart?.querySelector('.chart-y-title'),x=fig?.querySelector('.chart-x-title');
      if(!title?.textContent.trim()||!y?.textContent.trim()||!x?.textContent.trim()||!y.getAttribute('transform')?.startsWith('rotate(-90'))throw Error('Missing chart title or explicit rotated y / adjacent x axis title');
@@ -118,7 +131,7 @@
      const cost=slide.querySelector('[data-term="fixed setup cost per detection session"]');
      if(!cost)throw Error('Missing detection cost definition');
      await checkTerm(cost,true);
-     if(width===1366){const axis=slide.querySelector('svg text.report-term');if(!axis)throw Error('Missing chart vocabulary');await checkTerm(axis);}
+     if(width===1366){const axis=slide.querySelector('.axis-chart .chart-x-title .report-term,.axis-chart .chart-y-title .report-term,svg text.report-term');if(!axis)throw Error('Missing chart vocabulary');await checkTerm(axis);}
     }
     for(const tab of slide.querySelectorAll('[role="tab"]')){
      if(!tab.isConnected)continue;tab.click();

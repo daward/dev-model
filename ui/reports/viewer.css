@@ -285,3 +285,24 @@ svg text.report-term:hover{fill:#155c51}
  .story-frame .report-slide,#report:fullscreen .story-frame .report-slide{--story-gutter:12px}
  .story-frame .story-hero{padding:16px var(--story-gutter) 14px;margin-bottom:12px}
 }
+
+
+/* Shared Cartesian chart layout: titles above evidence, y axis on the left,
+   x axis below the tick labels. Native SVG marks and HTML bar variants share it. */
+.report-slide .axis-chart{margin:14px 0 10px;min-width:0;max-width:100%}
+.axis-chart .chart-title{font-size:16px;line-height:1.3;font-weight:700;color:#193b36;margin:0 0 8px}
+.axis-chart .chart-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:8px;row-gap:4px;align-items:center}
+.axis-chart .chart-y-title{grid-column:1;grid-row:1;writing-mode:vertical-rl;transform:rotate(180deg);justify-self:center;font-size:13px;line-height:1.25;font-weight:650;color:#425e58;text-align:center}
+.axis-chart .chart-plot{grid-column:2;grid-row:1;min-width:0;max-width:100%}
+.axis-chart .chart-x-title{grid-column:2;grid-row:2;text-align:center;font-size:13px;line-height:1.3}
+.report-slide .axis-chart svg{width:100%;height:auto;max-height:none}
+.report-slide .axis-chart .mobile-bars,.report-slide .axis-chart .mobile-heat{margin:0}
+.mobile-bar-ticks{display:flex;justify-content:space-between;font-size:11px;line-height:1.2;color:#425e58;font-variant-numeric:tabular-nums}
+@media(max-width:650px){
+ .axis-chart .chart-grid{column-gap:4px}
+ .axis-chart .chart-title{font-size:15px}
+ .axis-chart .chart-y-title,.axis-chart .chart-x-title{font-size:12px}
+ .axis-chart .mobile-bar-heading>span{white-space:normal;text-align:right;flex-shrink:0;max-width:43%}
+ .axis-chart .mobile-bar-heading strong{overflow-wrap:anywhere}
+ .axis-chart .mobile-heat th,.axis-chart .mobile-heat td{font-size:10px;overflow-wrap:anywhere}
+}

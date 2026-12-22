@@ -26,12 +26,19 @@ export function comparisonImpact(paragraphs,selected){
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svg=(inner,label,w,h)=>'<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+esc(label)+'">'+inner+'</svg>';
-export const compactChart=(inner,label,w,h,xlabel,ylabel='')=>
- '<div class="compact-chart">'+(ylabel?'<div class="chart-axis-title">'+esc(ylabel)+'</div>':'')+svg(inner,label,w,h)+(xlabel?'<div class="chart-axis-title chart-x-title">'+esc(xlabel)+'</div>':'')+'</div>';
-export function mobileBars(rows,max,caption){
+// All Cartesian evidence uses explicit titles and two visible, oriented axes.
+// The plot itself can be SVG, HTML bars, or a heatmap.
+export function axisChart(plot,title,xlabel,ylabel){
+ if(!title||!xlabel||!ylabel)throw Error('A chart needs a title and both axis labels');
+ return '<figure class="axis-chart"><figcaption class="chart-title">'+esc(title)+'</figcaption><div class="chart-grid"><div class="chart-y-title">'+esc(ylabel)+'</div><div class="chart-plot">'+plot+'</div><div class="chart-axis-title chart-x-title">'+esc(xlabel)+'</div></div></figure>';
+}
+export const compactChart=(inner,label,w,h,xlabel,ylabel)=>axisChart(svg(inner,label,w,h),label,xlabel,ylabel);
+export function mobileBars(rows,max,caption,ylabel,title){
  const inlineNotes=rows.every(r=>r.note);
- return '<div class="mobile-bars" role="group" aria-label="'+esc(caption)+'"><div class="chart-axis-title">'+esc(caption)+'</div>'+rows.map(r=>
- '<div class="mobile-bar-row"><div class="mobile-bar-heading"><strong>'+esc(r.name)+'</strong><span>'+esc(r.value)+'</span></div><div class="mobile-bar-line"><div class="mobile-bar-track" aria-hidden="true">'+r.segments.map(([v,c])=>'<i style="width:'+Math.max(0,v/max*100)+'%;background:'+c+'"></i>').join('')+'</div>'+(inlineNotes?'<span class="mobile-bar-note">'+esc(r.note)+'</span>':'')+'</div>'+(!inlineNotes&&r.note?'<div class="mobile-bar-note">'+esc(r.note)+'</div>':'')+'</div>').join('')+'</div>';
+ const ticks=Array.from({length:5},(_,i)=>Number((max*i/4).toFixed(1)));
+ const plot='<div class="mobile-bars" role="group" aria-label="'+esc(title)+'">'+rows.map(r=>
+ '<div class="mobile-bar-row"><div class="mobile-bar-heading"><strong>'+esc(r.name)+'</strong><span>'+esc(r.value)+'</span></div><div class="mobile-bar-line"><div class="mobile-bar-track" aria-hidden="true">'+r.segments.map(([v,c])=>'<i style="width:'+Math.max(0,v/max*100)+'%;background:'+c+'"></i>').join('')+'</div>'+(inlineNotes?'<span class="mobile-bar-note">'+esc(r.note)+'</span>':'')+'</div>'+(!inlineNotes&&r.note?'<div class="mobile-bar-note">'+esc(r.note)+'</div>':'')+'</div>').join('')+'<div class="mobile-bar-ticks">'+ticks.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div></div>';
+ return axisChart(plot,title,caption,ylabel);
 }
 
 // Supporting tables belong below the full-width chart, collapsed by default.
@@ -55,7 +62,7 @@ export const vocabulary=[
  ['Confidence decay',['daily confidence decay','confidence decay'],'The rate at which confidence declines as knowledge becomes stale or new unknowns develop. It is not a count of alignment needs.','A customer changes their business process, making yesterday’s understanding less reliable.'],
  ['Confidence',['existing-what confidence','existing-how confidence','future-what confidence','future-how confidence','existing confidence','future confidence','existing what','existing how','future what','future how','confidence measures','confidence requirement','confidence target','confidence thresholds','confidence threshold','confidence'],'The estimated probability that no further undiscovered consequential problems remain in the relevant work. Known questions and remaining implementation work are tracked separately. The model distinguishes four dimensions: existing what (requirements of built work), existing how (design and implementation of built work), future what (requirements of planned work), and future how (design and implementation of planned work). Existing and future confidence combine their respective what and how dimensions.','90% existing confidence means an estimated 10% chance of at least one more undiscovered consequential problem in the work already built.'],
  ['Alignment need',['alignment needs','alignment need'],'An identified need to reconcile two pieces of knowledge or to create something that does not yet exist. An alignment need may require answering a question, reconciling conflicting requirements, updating a design, writing code, or fixing a bug. The model accounts for known implementation work separately from known questions.','A requirement specifies an approval workflow that has not yet been implemented; writing that code is an alignment need.'],
- ['Implementation progress',['percentage of known implementation work completed','implementation milestone','implementation progress'],'The share of currently understood implementation scope built so far.','Build 100 of 100 known units, then discover 10 more: progress falls to about 91%.'],
+ ['Implementation progress',['percentage of known implementation work completed','implementation progress'],'The share of currently understood implementation scope built so far.','Build 100 of 100 known units, then discover 10 more: progress falls to about 91%.'],
  ['First implementation completion',['first implementation completion','first completion'],'The first time all currently understood implementation work has been built. Further detection or resolution can reveal additional work.','A team finishes all planned features before a demo reveals a missing requirement.'],
  ['Release panic',['release panic'],'Time or effort between first finishing all currently known implementation and meeting the conditions for delivery.','A team finishes its planned features, then spends two weeks resolving questions and rebuilding before release.'],
  ['Strict release',['strict release','strict-release'],'Delivery requires both confidence measures to reach the target, all known questions to be resolved, and all understood implementation work to be built.','A discovered missing requirement must be settled before the project can deliver.'],
@@ -105,7 +112,8 @@ export function decorateVocabulary(root){
  // Prefer the actual experimental control label to a prose mention of its term.
  if(editorial){
   for(const term of slide.querySelectorAll('.report-term:not(svg text)')){const key=aliases.get(term.dataset.term?.toLowerCase())?.title;if(key)seen.add(key);}
-  nodes.sort((a,b)=>Number(!!b.parentElement?.closest('.milestone-label'))-Number(!!a.parentElement?.closest('.milestone-label')));
+  const rank=node=>node.parentElement?.closest('.milestone-label')?2:node.parentElement?.closest('.chart-y-title,.chart-x-title')?1:0;
+  nodes.sort((a,b)=>rank(b)-rank(a));
  }
  for(const node of nodes){
   const parent=node.parentElement;

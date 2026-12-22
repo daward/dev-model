@@ -62,6 +62,7 @@ test('glossary includes only domain terminology and a consolidated confidence en
  assert.equal(titles.length,22);
  assert.deepEqual(titles.filter(t=>/confidence/i.test(t)),['Confidence decay','Confidence']);
  for(const t of ['Person-days','Existing work','Future work','Team capacity','Median','Matched seeds','Paired interval','Percentile range','Conditional on delivery'])assert.ok(!titles.includes(t));
+ assert.ok(!vocabulary.flatMap(row=>row[1]).includes('implementation milestone'));
  const confidence=vocabulary.find(row=>row[0]==='Confidence');
  for(const term of ['existing what','existing how','future what','future how'])assert.ok(confidence[1].includes(term)&&confidence[2].includes(term));
 });

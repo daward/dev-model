@@ -102,3 +102,27 @@ ordinary language, or add dotted underlines to standard statistical terms.
 Explain experimental selection, matched seeds, incomplete runs and statistical
 ranges alongside the evidence, in plain language. Use a single confidence
 entry describing its four dimensions.
+
+
+## Report editorial and evidence contract
+
+Open with a familiar software development problem, not an explanation of the
+experiment. Use an analytical, accessible voice appropriate to a research
+report rather than a first-person essay. Echo the essays where useful.
+Separate methodology from the argument; use glossary popovers for specialized
+definitions, not routine terminology such as implementation milestone. Keep
+material assumptions and qualifications visible.
+
+Use a prominent numerical callout only when it adds meaning that the graph
+does not already communicate. A finding that is directly evident in a chart
+does not need to be repeated as a large number. A comparative number needs
+immediate context. A headline should state the finding, and the chart should
+supply its evidence.
+
+All Cartesian charts, including responsive horizontal bars and heatmaps,
+must have a descriptive title, a quantitative or categorical x-axis title
+beneath the ticks, and a rotated y-axis title at the left of the plot.
+Use the shared `axisChart` / `compactChart` / `mobileBars` components for
+standard charts; the batching SVG layout retains the same visual contract.
+Browser smoke tests enforce the contract for every visible report chart at
+phone and desktop widths, not only the batching report.
