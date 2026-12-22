@@ -51,6 +51,12 @@
      const chart=slide.querySelector('svg[aria-label="Team activity over elapsed time: Waterfall, Agile and Continuous Alignment"]');
      if(!chart||!['Waterfall','Agile','Continuous Alignment (CA)'].every(name=>[...chart.querySelectorAll('text')].some(label=>label.textContent===name)))throw Error('Missing activity profile label');
     }
+    if(file==='economics-of-batching'){
+     const frame=slide.closest('.story-frame'),hero=slide.querySelector('.story-hero');
+     const band=hero.getBoundingClientRect(),area=slide.getBoundingClientRect(),progress=frame.querySelector('.report-progress').getBoundingClientRect();
+     if(Math.abs(band.left-area.left)>1||Math.abs(band.right-area.right)>1||Math.abs(band.top-progress.bottom)>1)throw Error('Headline is not flush with slide edges and progress bar '+i+' '+width);
+     if(w.getComputedStyle(hero).borderRadius!=='0px')throw Error('Full-bleed headline must not look like an inset card');
+    }
     if(file==='economics-of-batching'&&i>=1&&i<=6){
      const fig=slide.querySelector('.batching-chart'),chart=fig?.querySelector('svg'),title=fig?.querySelector('.chart-title'),y=chart?.querySelector('.chart-y-title'),x=fig?.querySelector('.chart-x-title');
      if(!title?.textContent.trim()||!y?.textContent.trim()||!x?.textContent.trim()||!y.getAttribute('transform')?.startsWith('rotate(-90'))throw Error('Missing chart title or explicit rotated y / adjacent x axis title');

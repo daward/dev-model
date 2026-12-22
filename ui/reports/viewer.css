@@ -260,3 +260,31 @@ svg text.report-term:hover{fill:#155c51}
  .story-frame .story-hero .story-focal>div>strong{font-size:13px;line-height:1.2}
  .story-frame .story-hero{padding:13px}
 }
+
+
+/* The headline is a full-bleed band directly below the progress bar.
+   Keep the evidence inset and make the headline text follow that same gutter. */
+.story-frame .report-slide{
+ --story-gutter:clamp(34px,5vw,60px);
+ padding:0 var(--story-gutter) 14px;
+}
+.story-frame .story-hero{
+ margin:0 calc(-1 * var(--story-gutter)) 14px;
+ border-radius:0;
+ padding:24px var(--story-gutter) 20px;
+}
+#report:fullscreen .story-frame .report-slide{
+ --story-gutter:max(76px,calc((100vw - 1128px)/2));
+ max-width:none;
+ padding:0 var(--story-gutter) 14px;
+}
+@media(min-width:1100px) and (max-height:850px){
+ .story-frame .report-slide{--story-gutter:48px}
+}
+@media(max-width:800px){
+ .story-frame .report-slide,#report:fullscreen .story-frame .report-slide{--story-gutter:16px}
+}
+@media(max-width:650px){
+ .story-frame .report-slide,#report:fullscreen .story-frame .report-slide{--story-gutter:12px}
+ .story-frame .story-hero{padding:16px var(--story-gutter) 14px;margin-bottom:12px}
+}

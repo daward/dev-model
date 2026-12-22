@@ -63,6 +63,9 @@ material assumptions and release criteria visible. Avoid repeated glossary
 underlines and do not decorate headlines. The batching report is the first
 implementation of this shared style.
 
+Use an edge-to-edge dark headline band directly below the slide progress bar,
+with no surrounding white gutter or rounded inset-card corners. Keep the headline
+text aligned with the inset evidence below, including on mobile and fullscreen.
 Integrate the principal finding into the headline panel rather than using a
 separate large block. When comparing outcomes, place both values side by side
 with a shared spelled-out unit. Keep the experimental setup concise before
