@@ -102,6 +102,11 @@ export function decorateVocabulary(root){
  const editorial=!!root.querySelector('.story-frame'),seen=new Set();
  const walker=document.createTreeWalker(slide,NodeFilter.SHOW_TEXT);
  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+ // Prefer the actual experimental control label to a prose mention of its term.
+ if(editorial){
+  for(const term of slide.querySelectorAll('.report-term:not(svg text)')){const key=aliases.get(term.dataset.term?.toLowerCase())?.title;if(key)seen.add(key);}
+  nodes.sort((a,b)=>Number(!!b.parentElement?.closest('.milestone-label'))-Number(!!a.parentElement?.closest('.milestone-label')));
+ }
  for(const node of nodes){
   const parent=node.parentElement;
   if(!parent||parent.closest('.report-term,button,a,summary,svg,[aria-hidden="true"],script,style'))continue;
