@@ -5,7 +5,7 @@
  const result=document.querySelector('#result'),logs=[];
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  try{
- const reports=[['release-panic',6],['illusion-of-progress',5],['economics-of-listening',7],['when-waterfall-wins',7],['economics-of-batching',7]];
+ const reports=[['release-panic',6],['illusion-of-progress',5],['economics-of-listening',7],['when-waterfall-wins',7],['economics-of-batching',8]];
  for(const [width,height] of [[1366,768],[390,844]]){
   let count=0,above=0;
   for(const [file,pages] of reports){
@@ -27,13 +27,30 @@
      const chart=slide.querySelector('svg[aria-label="Team activity over elapsed time: Waterfall, Agile and Continuous Alignment"]');
      if(!chart||!['Waterfall','Agile','Continuous Alignment (CA)'].every(name=>[...chart.querySelectorAll('text')].some(label=>label.textContent===name)))throw Error('Missing activity profile label');
     }
-    if(file==='economics-of-batching'&&(i===1||i===2)){
-     const chart=slide.querySelector('.batching-chart svg');
-     if(!chart?.getAttribute('aria-label')?.includes('Total work (person-days)')||!chart.getAttribute('aria-label').includes(i===1?'percentage of understood work built':'Days between scheduled examinations'))throw Error('Missing explicit batching axes');
-     const ys=[...chart.querySelectorAll('circle')].map(c=>Number(c.getAttribute('cy')));
-     if(ys.length!==7||!(ys[2]>ys[0]&&ys[2]>ys.at(-1)))throw Error('Scheduled batching curve should have an interior minimum');
+    if(file==='economics-of-batching'&&i>=1&&i<=6){
+     const fig=slide.querySelector('.batching-chart'),chart=fig?.querySelector('svg'),title=fig?.querySelector('.chart-title'),y=chart?.querySelector('.chart-y-title'),x=fig?.querySelector('.chart-x-title');
+     if(!title?.textContent.trim()||!y?.textContent.trim()||!x?.textContent.trim()||!y.getAttribute('transform')?.startsWith('rotate(-90'))throw Error('Missing chart title or explicit rotated y / adjacent x axis title');
+     const ticks=[...chart.querySelectorAll('[data-x-value]')];
+     if(ticks.some((tick,j)=>j&&Number(tick.dataset.xValue)<=Number(ticks[j-1].dataset.xValue)))throw Error('Numeric x axis is not ascending');
+     const stages=[...chart.querySelectorAll('[data-stage-cost]')];
+     if(stages.some((tick,j)=>j&&Number(tick.dataset.stageCost)<Number(stages[j-1].dataset.stageCost)))throw Error('Stage cost is not ascending');
+     if(i<=4&&ticks.length!==7||i>=5&&stages.length!==5)throw Error('Missing ascending tick values');
+     if(i===1||i===2){
+      const ys=[...chart.querySelectorAll('circle')].map(c=>Number(c.getAttribute('cy')));
+      if(ys.length!==7||Math.max(...ys.slice(1,-1))<=Math.max(ys[0],ys.at(-1)))throw Error('Scheduled batching curve should have an interior minimum');
+      const table=slide.querySelector('table tbody'),points=[...chart.querySelectorAll('circle')];
+      if([...table.rows].some((r,j)=>Number(r.cells[0].textContent.replace(/[^0-9.]/g,''))!==Number(ticks[j].dataset.xValue)||!points[j].querySelector('title').textContent.endsWith(r.cells[1].textContent)))throw Error('Chart points and data table order differ');
+     }
+     if((i===4||i===5)&&!fig.querySelector('.chart-scale-note')?.textContent.includes('Y-axis starts at 300'))throw Error('Missing prominent truncated-axis label');
+     // Rotated text and tick labels must stay inside the SVG at actual viewport width.
+     const bounds=chart.getBoundingClientRect(),labels=[y,...chart.querySelectorAll('.chart-x-tick')];
+     for(const label of labels){const r=label.getBoundingClientRect();if(r.left<bounds.left-1||r.right>bounds.right+1||r.top<bounds.top-1||r.bottom>bounds.bottom+1)throw Error('Axis label clipped '+i+' '+width+' '+label.textContent);}
+     for(const j of [0,1]){
+      const row=[...chart.querySelectorAll('.chart-x-tick')].filter((t,k)=>i<5?j===0:k%2===j);
+      for(let k=1;k<row.length;k++){const a=row[k-1].getBoundingClientRect(),b=row[k].getBoundingClientRect();if(a.right>b.left+1)throw Error('Overlapping x tick labels '+i+' '+width);}
+     }
     }
-    if(file==='economics-of-batching'&&(i===4||i===5)&&!slide.querySelector('.batching-chart .chart-axis-title')?.textContent.includes('axis starts at 300'))throw Error('Missing prominent truncated-axis label');
+    if(i===pages-1&&!/^What (did we learn\?|we learned)$/.test(slide.querySelector('h1')?.textContent))throw Error('Report missing final learning slide '+file);
     if(file==='economics-of-batching'&&i===3){
      slide.querySelector('[data-family="time"]').click();
      const explanation=d.querySelector('.report-slide').textContent;

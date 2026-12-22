@@ -1,7 +1,7 @@
 name: Report conclusions
 on:
   pull_request:
-    paths: ['model.ts', 'ui/**', 'scripts/**', 'tests/report-claims.test.mjs', 'package.json', '.github/workflows/report-claims.yaml']
+    paths: ['model.ts', 'ui/**', 'scripts/**', 'tests/report-claims.test.mjs', 'tests/batching-presentation.test.mjs', 'tests/report-browser-smoke.html', 'package.json', '.github/workflows/report-claims.yaml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,3 +15,4 @@ jobs:
           node-version: 24
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run test:reports
+      - run: node --test tests/batching-presentation.test.mjs

@@ -1,6 +1,6 @@
 import {decorateVocabulary,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
-const titles=['Why do we batch examination?','Waterfall: where does batching stop helping?','Agile: where do shorter cycles stop helping?','Cheaper examination changes the trade-off','Better examination helps smaller batches','When does examining on demand win?','Continuous examination is an economic outcome'];
+const titles=['Why do we batch examination?','Waterfall: where does batching stop helping?','Agile: where do shorter cycles stop helping?','Cheaper examination changes the trade-off','Better examination helps smaller batches','When does examining on demand win?','Continuous examination is an economic outcome','What did we learn?'];
 const stageColors=['#677d91','#ba7843','#397eb2','#247d70','#7855a2'];
 const policyColors=['#397eb2','#ba7843','#247d70'];
 const fmt=(v,d=0)=>v==null?'—':Number(v).toFixed(d);
@@ -29,25 +29,34 @@ const selectionExplanation=(s,f)=>{
   : 'At '+costLabel(s.cost)+', the chosen interval of '+interval(s,f)+' costs '+fmt(chosen.adjusted,1)+' person-days; the lowest evaluation mean is '+fmt(lowest.adjusted,1)+' at '+scheduleLabel(lowest.interval,f)+'. We keep the preselected interval rather than choosing again after seeing the evaluation results.';
 };
 const stageName=s=>stageLabel(s);
-function chart(labels,series,{xTitle,yTitle='Total work (person-days)',min=0,max,showValues=false,twoLine=false}={}){
- // The axis labels are explicit HTML, separate from the SVG tick marks.
- // Numeric values, axis ticks, and titles remain readable at mobile widths.
- const width=root.clientWidth<=780?Math.max(260,root.clientWidth-44):820;
- const mobile=width<500,h=mobile?265:320;
- const left=mobile?43:57,right=width-(twoLine?32:24),top=22,bottom=h-(twoLine?46:32);
+// All numeric axes increase left to right. Interval charts use a log scale
+// because the tested intervals span two orders of magnitude.
+function chart(labels,series,{title,xTitle,yTitle='Total work (person-days)',min=0,max,showValues=false,twoLine=false,xValues,stageCosts}={}){
+ if(!title||!xTitle||!yTitle)throw Error('Chart requires a title and both axis titles');
+ if(xValues&&xValues.some((v,i)=>v<=0||(i&&v<=xValues[i-1])))throw Error('Numeric x values must be positive and ascending');
+ if(stageCosts&&stageCosts.some((v,i)=>i&&v<stageCosts[i-1]))throw Error('Capability settings must be ordered by ascending cost');
+ if(series.some(s=>s.values.length!==labels.length))throw Error('Chart labels and values must align');
+ const width=Math.max(250,Math.min(820,root.clientWidth-(root.clientWidth<=800?36:120)));
+ const mobile=width<500,h=mobile?284:320;
+ const left=mobile?62:76,right=width-27,top=25,bottom=h-(twoLine?44:30);
  const values=series.flatMap(s=>s.values).filter(Number.isFinite);
- if(max==null)max=Math.ceil(Math.max(...values)/100)*100;
+ const peak=Math.max(...values);
+ if(max==null)max=Math.ceil(peak/100)*100;
+ if(peak>max)max=Math.ceil(peak/20)*20;
  if(max<=min)max=min+20;
  const y=v=>bottom-(v-min)/(max-min)*(bottom-top);
- const x=i=>left+12+i*(right-left-24)/Math.max(1,labels.length-1);
+ const fraction=i=>xValues?Math.log(xValues[i]/xValues[0])/Math.log(xValues.at(-1)/xValues[0]):i/Math.max(1,labels.length-1);
+ const x=i=>left+8+fraction(i)*(right-left-16);
  const t=(x,y,s,opts='')=>'<text x="'+x+'" y="'+y+'" fill="#354c47" font-size="'+(mobile?11:13)+'" '+opts+'>'+esc(s)+'</text>';
  const line=(x1,y1,x2,y2,opts='')=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" '+opts+'/>';
  let svg='';
  for(let i=0;i<=4;i++){const v=min+(max-min)*i/4;svg+=line(left,y(v),right,y(v),'stroke="#dce6e2"')+t(left-6,y(v)+4,fmt(v),'text-anchor="end"');}
  svg+=line(left,top,left,bottom,'stroke="#61746e"')+line(left,bottom,right,bottom,'stroke="#61746e"');
+ const center=(top+bottom)/2;
+ svg+='<text class="chart-y-title" x="13" y="'+center+'" transform="rotate(-90 13 '+center+')" text-anchor="middle" fill="#29433e" font-size="'+(mobile?12:14)+'" font-weight="650">'+esc(yTitle)+'</text>';
  labels.forEach((label,i)=>{
   const parts=twoLine?label.split(' / '):[label];
-  parts.forEach((part,j)=>svg+=t(x(i),bottom+18+j*14,part,'text-anchor="middle"'+(mobile&&twoLine?' style="font-size:9px"':'')));
+  parts.forEach((part,j)=>svg+=t(x(i),bottom+17+j*13,part,'class="chart-x-tick" text-anchor="middle"'+(xValues?' data-x-value="'+xValues[i]+'"':'')+(stageCosts&&j===0?' data-stage-cost="'+stageCosts[i]+'"':'')+(mobile?' style="font-size:10px"':'')));
  });
  for(const s of series){let prev=null;
   s.values.forEach((v,i)=>{
@@ -55,25 +64,30 @@ function chart(labels,series,{xTitle,yTitle='Total work (person-days)',min=0,max
    const cx=x(i),cy=y(v);
    if(prev)svg+=line(...prev,cx,cy,'stroke="'+s.color+'" stroke-width="2.7" stroke-linecap="round"');
    svg+='<circle cx="'+cx+'" cy="'+cy+'" r="4" fill="'+s.color+'"><title>'+esc(s.name+'; '+labels[i]+': '+fmt(v,1))+'</title></circle>';
-   if(showValues)svg+=t(cx,cy-10,fmt(v),'text-anchor="middle" style="font-weight:600;paint-order:stroke;stroke:white;stroke-width:3px;stroke-linejoin:round;fill:'+s.color+'"');
+   if(showValues&&(!mobile||labels.length<=5))svg+=t(cx,cy-10,fmt(v),'text-anchor="middle" style="font-weight:600;paint-order:stroke;stroke:white;stroke-width:3px;stroke-linejoin:round;fill:'+s.color+'"');
    prev=[cx,cy];
   });
  }
- return '<div class="compact-chart batching-chart"><div class="chart-axis-title" style="font-size:14px;font-weight:650">'+esc(yTitle)+(min>0?' <span style="font-weight:650">· axis starts at '+fmt(min)+'</span>':'')+'</div><svg viewBox="0 0 '+width+' '+h+'" role="img" aria-label="'+esc(yTitle+' by '+xTitle)+'">'+svg+'</svg><div class="chart-axis-title chart-x-title" style="font-size:13px;font-weight:600">'+esc(xTitle)+'</div></div>'+legend(series);
+ return '<figure class="compact-chart batching-chart"><figcaption class="chart-title">'+esc(title)+'</figcaption>'+(min>0?'<div class="chart-scale-note">Y-axis starts at '+fmt(min)+' person-days (truncated scale)</div>':'')+'<svg viewBox="0 0 '+width+' '+h+'" role="img" aria-label="'+esc(title+'; '+yTitle+' by '+xTitle)+'">'+svg+'</svg><div class="chart-axis-title chart-x-title">'+esc(xTitle)+'</div></figure>'+legend(series);
 }
 const tabs=()=>'<div class="report-tabs" role="tablist" aria-label="Batching policy">'+Object.entries(familyNames).map(([f,n])=>'<button role="tab" data-family="'+f+'" aria-selected="'+(family===f)+'">'+n+'</button>').join('')+'</div>';
-const xTitle=f=>f==='progress'?'Examination after each percentage of understood work built':'Days between scheduled examinations';
-const labelIntervals=f=>data.families[f].map(v=>f==='progress'?v+'%':String(v));
+const xTitle=f=>f==='progress'?'Implementation progress between examinations (%)':'Time between examinations (days)';
+const sortedIntervals=f=>[...data.families[f]].sort((a,b)=>a-b);
+const orderedStages=()=>[...data.stages].sort((a,b)=>a.cost-b.cost||a.rate-b.rate);
 function scheduledChart(f,indices,{min=0,max,showValues=false}={}){
- const labels=labelIntervals(f),series=indices.map(i=>({name:stageName(data.stages[i]),color:stageColors[i],values:valid(data.stages[i],f).map(value)}));
- const rows=labels.map((label,j)=>[f==='time'?scheduleLabel(Number(label),f):label,...indices.map(i=>{const r=valid(data.stages[i],f)[j];return complete(r)?fmt(r.adjusted,1):r.completed+'/'+r.attempted;}),...(indices.length===1?[fmt(valid(data.stages[indices[0]],f)[j].examinations,1),fmt(valid(data.stages[indices[0]],f)[j].examinationEffort,1)]:[])]);
- return chart(labels,series,{xTitle:xTitle(f),min,max,showValues})+
+ const intervals=sortedIntervals(f),labels=intervals.map(v=>f==='progress'?v+'%':String(v));
+ // Sort the records with the labels, never just the tick text.
+ const get=(i,v)=>valid(data.stages[i],f).find(r=>r.interval===v);
+ const series=indices.map(i=>({name:stageName(data.stages[i]),color:stageColors[i],values:intervals.map(v=>value(get(i,v)))}));
+ const rows=intervals.map((v,j)=>[f==='time'?scheduleLabel(v,f):labels[j],...indices.map(i=>{const r=get(i,v);return complete(r)?fmt(r.adjusted,1):r.completed+'/'+r.attempted;}),...(indices.length===1?[fmt(get(indices[0],v).examinations,1),fmt(get(indices[0],v).examinationEffort,1)]:[])]);
+ const title=f==='progress'?'Total work by implementation batch size':'Total work by examination cycle length';
+ return chart(labels,series,{title,xTitle:xTitle(f)+' · logarithmic scale',xValues:intervals,min,max,showValues})+
  table([f==='progress'?'Batch interval':'Cycle length',...indices.map(i=>stageName(data.stages[i])+' (person-days)'),...(indices.length===1?['Mean actual examinations','Examination effort (person-days)']:[])],rows);
 }
 const effortNote='Total work = delivery effort plus estimated building needed to correct remaining problems at release. It is not full lifecycle cost.';
 function comparisonDetails(){
  const keys=['progress','time'];
- return table(['Examination capability','Waterfall interval / work','Agile interval / work','On demand work','Waterfall − on demand (95% range)','Agile − on demand (95% range)'],data.stages.map(s=>[stageName(s),interval(s,'progress')+' / '+fmt(selected(s,'progress').adjusted,1),interval(s,'time')+' / '+fmt(selected(s,'time').adjusted,1),fmt(s.economic.adjusted,1),...keys.map(f=>fmt(s.pairs[f].mean,1)+' ['+fmt(s.pairs[f].lo,1)+', '+fmt(s.pairs[f].hi,1)+']')]));
+ return table(['Examination capability','Waterfall interval / work','Agile interval / work','On demand work','Waterfall − on demand (95% range)','Agile − on demand (95% range)'],orderedStages().map(s=>[stageName(s),interval(s,'progress')+' / '+fmt(selected(s,'progress').adjusted,1),interval(s,'time')+' / '+fmt(selected(s,'time').adjusted,1),fmt(s.economic.adjusted,1),...keys.map(f=>fmt(s.pairs[f].mean,1)+' ['+fmt(s.pairs[f].lo,1)+', '+fmt(s.pairs[f].hi,1)+']')]));
 }
 function render(){
  const [a,b,c,d,e]=data.stages;
@@ -81,7 +95,7 @@ function render(){
  if(page===0)body='<div class="intro"><p>Teams batch examination because it takes time to organize and carry out a review. Waterfall groups it around implementation milestones; Agile groups it around recurring iterations. A smaller batch can reveal misunderstandings sooner, but every additional examination consumes effort that could have gone into building.</p><p>Is there a point where shrinking these batches stops helping? What happens to that point when it becomes cheaper and easier to discover mistakes?</p></div><div class="formula"><strong>Our experiment</strong><p style="margin:8px 0 0">The same 10 people build the same 200-unit project. At every scheduled checkpoint they perform an examination, meaning they actually look for unknown problems, rather than just having an opportunity to do so.</p></div><p>Each point is the average of '+data.validationN+' simulations. The project, team, code complexity and release criteria stay the same; we reuse the same random seeds (random starting sequences) across configurations so they face comparable simulated uncertainty.</p>'+note(effortNote+' A person-day is one person working for one day. We use strict release as a common measuring instrument: 90% confidence in both built and future work, with no known questions left open. This measures the cost of meeting the same target, not a recommendation about how real teams should release. Only the examination schedule and specified examination capabilities change; the same Agile work-item size and resolution process are used for both schedule types. Only the cadence is Waterfall-like or Agile-like. A mandatory examination selects a channel and amount of work; examination priorities do not decide whether it happens.');
  if(page===1){
   const rows=valid(a,'progress'),first=rows[0],last=rows.at(-1);
-  body='<p>Start with an examination before building and another at release (100%). Then break the implementation into progressively smaller batches. Each examination costs <strong>4 person-days to start</strong>, before the work of investigating problems.</p>'+scheduledChart('progress',[0],{max:Math.ceil(last.adjusted/100)*100,showValues:true})+'<p><strong>Smaller batches initially help: the lowest observed cost is '+fmt(bestObserved(a,'progress').adjusted)+' person-days at '+bestObserved(a,'progress').interval+'%. But examining after every 1% costs '+fmt(last.adjusted)+' person-days, compared with '+fmt(first.adjusted)+' for the start/end approach. Examination effort alone rises from '+fmt(first.examinationEffort)+' to '+fmt(last.examinationEffort)+' person-days. The added reviews do not save enough building effort to pay for themselves.</p>'+note('At 100% the team examines at the start and then follows the ordinary release checks. Other percentages trigger a real intermediate examination at each milestone. The x-axis lists the tested batch sizes from largest to smallest; points are equally spaced categories.');
+  body='<p>Start with an examination before building and another at release (100%). Then break the implementation into progressively smaller batches. Each examination costs <strong>4 person-days to start</strong>, before the work of investigating problems.</p>'+scheduledChart('progress',[0],{max:Math.ceil(last.adjusted/100)*100,showValues:true})+'<p><strong>Smaller batches initially help: the lowest observed cost is '+fmt(bestObserved(a,'progress').adjusted)+' person-days at '+bestObserved(a,'progress').interval+'%. But examining after every 1% costs '+fmt(last.adjusted)+' person-days, compared with '+fmt(first.adjusted)+' for the start/end approach. Examination effort alone rises from '+fmt(first.examinationEffort)+' to '+fmt(last.examinationEffort)+' person-days. The added reviews do not save enough building effort to pay for themselves.</p>'+note('At 100% the team examines at the start and then follows the ordinary release checks. Other percentages trigger a real intermediate examination at each milestone. The x-axis increases from smaller to larger batches. Logarithmic spacing lets us compare small and large intervals on the same chart.');
  }
  if(page===2){
   const rows=valid(a,'time'),first=rows[0],last=rows.at(-1);
@@ -96,13 +110,21 @@ function render(){
  }
  if(page===5){
   const keys=['progress','time'];
-  const series=[...keys.map((f,i)=>({name:familyNames[f]+' — chosen interval',color:policyColors[i],values:data.stages.map(s=>value(selected(s,f)))})),{name:'On-demand examination',color:policyColors[2],values:data.stages.map(s=>value(s.economic))}];
+  const series=[...keys.map((f,i)=>({name:familyNames[f]+' — chosen interval',color:policyColors[i],values:orderedStages().map(s=>value(selected(s,f)))})),{name:'On-demand examination',color:policyColors[2],values:orderedStages().map(s=>value(s.economic))}];
   const lowBest=Math.min(selected(e,'progress').adjusted,selected(e,'time').adjusted);
-  body='<p>Instead of requiring an examination at a predetermined interval, let the team decide when the expected savings justify its cost. Give all three approaches the same examination capabilities.</p>'+chart(data.stages.map(shortStage),series,{xTitle:'Cost to start an examination / relative effectiveness',min:300,max:400,twoLine:true})+'<p>At the original cost, there is no clear winner. At the lowest cost, on demand needs <strong>'+fmt(e.economic.adjusted)+' person-days</strong> vs '+fmt(lowBest)+' for the cheaper of the two selected schedules. The difference is '+fmt(lowBest-e.economic.adjusted)+' person-days.</p>'+comparisonDetails()+note('The schedules are selected on '+data.trainingN+' separate trial runs, then compared on the same '+data.validationN+' fresh random sequences. All four lower-cost settings favor on demand over both selected schedules; the paired 95% bootstrap ranges exclude zero. These ranges describe simulated randomness, not real-world uncertainty. Scheduled policies always examine once at each checkpoint; on demand decides when to examine. The channel and amount of examination are chosen by the model. Axis begins at 300 person-days.');
+  body='<p>Instead of requiring an examination at a predetermined interval, let the team decide when the expected savings justify its cost. Give all three approaches the same examination capabilities.</p>'+chart(orderedStages().map(shortStage),series,{title:'Total work by examination capability and policy',xTitle:'Examination setup effort (person-time) / effectiveness',stageCosts:orderedStages().map(s=>s.cost),min:300,max:400,twoLine:true})+'<p>At the original cost, there is no clear winner. At the lowest cost, on demand needs <strong>'+fmt(e.economic.adjusted)+' person-days</strong> vs '+fmt(lowBest)+' for the cheaper of the two selected schedules. The difference is '+fmt(lowBest-e.economic.adjusted)+' person-days.</p>'+comparisonDetails()+note('The schedules are selected on '+data.trainingN+' separate trial runs, then compared on the same '+data.validationN+' fresh random sequences. All four lower-cost settings favor on demand over both selected schedules; the paired 95% bootstrap ranges exclude zero. These ranges describe simulated randomness, not real-world uncertainty. Scheduled policies always examine once at each checkpoint; on demand decides when to examine. The channel and amount of examination are chosen by the model. Axis begins at 300 person-days. Settings are ordered by increasing setup cost; equal spacing represents tested configurations, not a numerical cost scale.');
  }
  if(page===6){
-  const series=[{name:'On-demand examination',color:policyColors[2],values:data.stages.map(s=>s.economic.meanGap)}];
-  body='<p>We did not tell the on-demand team to work in smaller batches. As the cost of examining falls, it chooses to stop building and examine more often on its own.</p>'+chart(data.stages.map(shortStage),series,{xTitle:'Cost to start an examination / relative effectiveness',yTitle:'Mean building units between deliberate examinations',min:0,max:80,showValues:true,twoLine:true})+'<p>The mean amount built between examinations falls from '+fmt(a.economic.meanGap)+' units to '+fmt(e.economic.meanGap,1)+' units. If uncertainty is consequential and examination becomes cheap enough to uncover it economically, continuous examination can emerge from a change in costs rather than from a shorter mandated cycle.</p>'+note('The building gaps include rebuilding and the last building segment. Adjacent examination actions without building count as one interruption; code review and incidental learning are separate. This is a controlled simulation, not proof every real team should remove scheduled reviews. '+data.simulations.toLocaleString()+' simulations; all completed. <a href="./economics-of-batching.json">Download configurations and individual simulation results</a> · <a href="https://github.com/daward/dev-model/blob/main/scripts/economics-of-batching-report.mjs">Reproduce experiment</a>.');
+  const series=[{name:'On-demand examination',color:policyColors[2],values:orderedStages().map(s=>s.economic.meanGap)}];
+  body='<p>We did not tell the on-demand team to work in smaller batches. As the cost of examining falls, it chooses to stop building and examine more often on its own.</p>'+chart(orderedStages().map(shortStage),series,{title:'On-demand batch size by examination capability',xTitle:'Examination setup effort (person-time) / effectiveness',stageCosts:orderedStages().map(s=>s.cost),yTitle:'Mean building batch size (units)',min:0,max:80,showValues:true,twoLine:true})+'<p>The mean amount built between examinations falls from '+fmt(a.economic.meanGap)+' units to '+fmt(e.economic.meanGap,1)+' units. If uncertainty is consequential and examination becomes cheap enough to uncover it economically, continuous examination can emerge from a change in costs rather than from a shorter mandated cycle.</p>'+note('Settings are ordered by increasing setup effort; equal spacing represents tested configurations, not a numerical cost scale. The building gaps include rebuilding and the last building segment. Adjacent examination actions without building count as one interruption; code review and incidental learning are separate. This is a controlled simulation, not proof every real team should remove scheduled reviews. '+data.simulations.toLocaleString()+' simulations; all completed. <a href="./economics-of-batching.json">Download configurations and individual simulation results</a> · <a href="https://github.com/daward/dev-model/blob/main/scripts/economics-of-batching-report.mjs">Reproduce experiment</a>.');
+ }
+ if(page===7){
+  const w=bestObserved(a,'progress'),ag=bestObserved(a,'time');
+  const cheaper=Math.min(selected(e,'progress').adjusted,selected(e,'time').adjusted);
+  body='<p><strong>Batching is rational when examination is expensive.</strong> At 4 person-days of setup cost, the lowest observed schedules are '+scheduleLabel(w.interval,'progress')+' of implementation and '+scheduleLabel(ag.interval,'time')+'. Very frequent examinations consume more effort than they save.</p>'
+  +'<p><strong>Cheaper examination changes the economical batch size.</strong> The selected intervals move from '+interval(a,'progress')+' to '+interval(e,'progress')+' of progress and from '+interval(a,'time')+' to '+interval(e,'time')+' as examination becomes cheaper and more effective.</p>'
+  +'<p><strong>Continuous examination can emerge without a mandated cycle.</strong> At the cheapest tested capability, on demand requires '+fmt(e.economic.adjusted)+' person-days versus '+fmt(cheaper)+' for the cheaper selected schedule. Its mean building batch shrinks from '+fmt(a.economic.meanGap)+' to '+fmt(e.economic.meanGap,1)+' units.</p>'
+  +note('These conclusions hold for the simulated project, uncertainty and costs tested here. They are not a claim that every real team should abandon scheduled reviews. Total work includes delivery plus estimated corrective building, not full lifecycle cost.');
  }
  body=evidenceLayout(body);
  root.innerHTML='<article class="report-frame"><div class="report-top"><span class="eyebrow">REPORT 05 / THE ECONOMICS OF BATCHING</span><span><button id="fullscreen" class="secondary" aria-label="Toggle fullscreen">Full screen</button> <span class="hint">'+(page+1)+' / '+titles.length+'</span></span></div><div class="report-progress"><i style="width:'+((page+1)/titles.length*100)+'%"></i></div><section class="report-slide"><h1>'+titles[page]+'</h1>'+body+'</section><div class="report-bottom"><nav class="report-dots" aria-label="Report slides">'+titles.map((t,i)=>'<button data-slide="'+i+'" title="'+esc(t)+'" aria-label="'+esc(t)+'" '+(i===page?'aria-current="step"':'')+'>'+(i+1)+'</button>').join('')+'</nav></div><button id="prev" class="report-arrow report-prev" aria-label="Previous slide" '+(page===0?'disabled':'')+'>‹</button><button id="next" class="report-arrow report-next" aria-label="Next slide" '+(page===titles.length-1?'disabled':'')+'>›</button></article>';

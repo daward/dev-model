@@ -1,5 +1,7 @@
 # Reports as high-level model tests
 
+Every report must also follow the [permanent report presentation standards](REPORT-DESIGN.md). Verify desktop and mobile presentation before release.
+
 Reports are executable experiments as well as explanations. For each proposed
 model change:
 
