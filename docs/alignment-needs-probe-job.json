@@ -1,0 +1,188 @@
+{
+  "environment": {
+    "CG": 0.9,
+    "build_variability": 0,
+    "requirements_complexity": 0.5,
+    "code_complexity": 0.5,
+    "density": 0.025,
+    "confidence_decay": 0.025,
+    "CI0": null,
+    "CF0": null,
+    "I0": 0,
+    "tG": 30,
+    "scope_change_magnitude": 1,
+    "release_rule": "strict"
+  },
+  "scenarios": [
+    {
+      "name": "Waterfall",
+      "strategy": {
+        "thetaI": 1,
+        "thetaF": 0.1,
+        "thetaR": 0.25,
+        "decision_policy": "legacy",
+        "world_model": "fixed_scope",
+        "action_dependent_decay": true,
+        "risk_transfer_on_build": true,
+        "examination_trigger": "progress",
+        "examination_interval": 25
+      },
+      "capabilities": {
+        "fR": 0.25,
+        "kR": 1,
+        "kB": 1,
+        "betaB": 0.05,
+        "reviewRequired": true,
+        "tDB": 0,
+        "fDB": 0.25,
+        "kDB": 5,
+        "channels": [
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          }
+        ]
+      },
+      "environment": {
+        "confidence_decay": 0.025,
+        "scope_change_magnitude": 1,
+        "requirements_complexity": 0.5,
+        "code_complexity": 0.5,
+        "density": 0.025,
+        "build_variability": 0
+      },
+      "process": {
+        "CG": 0.9,
+        "release_rule": "strict"
+      }
+    },
+    {
+      "name": "Agile",
+      "strategy": {
+        "thetaI": 1,
+        "thetaF": 1,
+        "thetaR": 0.1,
+        "decision_policy": "legacy",
+        "world_model": "fixed_scope",
+        "action_dependent_decay": true,
+        "risk_transfer_on_build": true,
+        "examination_trigger": "time",
+        "examination_interval": 10
+      },
+      "capabilities": {
+        "fR": 0.25,
+        "kR": 1,
+        "kB": 1,
+        "betaB": 0.05,
+        "reviewRequired": true,
+        "tDB": 0,
+        "fDB": 0.081,
+        "kDB": 5,
+        "channels": [
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          }
+        ]
+      },
+      "environment": {
+        "confidence_decay": 0.025,
+        "scope_change_magnitude": 1,
+        "requirements_complexity": 0.5,
+        "code_complexity": 0.5,
+        "density": 0.025,
+        "build_variability": 0
+      },
+      "process": {
+        "CG": 0.9,
+        "release_rule": "strict"
+      }
+    },
+    {
+      "name": "CA",
+      "strategy": {
+        "thetaI": 1,
+        "thetaF": 1,
+        "thetaR": 0.1,
+        "decision_policy": "legacy",
+        "world_model": "fixed_scope",
+        "action_dependent_decay": true,
+        "risk_transfer_on_build": true,
+        "examination_trigger": "economic"
+      },
+      "capabilities": {
+        "fR": 0.05,
+        "kR": 2,
+        "kB": 1,
+        "betaB": 0.05,
+        "reviewRequired": true,
+        "tDB": 0,
+        "fDB": 0.081,
+        "kDB": 5,
+        "channels": [
+          {
+            "cost": 0.25,
+            "rate": 100
+          },
+          {
+            "cost": 0.25,
+            "rate": 100
+          },
+          {
+            "cost": 0.25,
+            "rate": 100
+          },
+          {
+            "cost": 0.25,
+            "rate": 100
+          }
+        ]
+      },
+      "environment": {
+        "confidence_decay": 0.025,
+        "scope_change_magnitude": 1,
+        "requirements_complexity": 0.5,
+        "code_complexity": 0.5,
+        "density": 0.025,
+        "build_variability": 0
+      },
+      "process": {
+        "CG": 0.9,
+        "release_rule": "strict"
+      }
+    }
+  ],
+  "size": 400,
+  "people": 10,
+  "runs": 80,
+  "seed": 91000,
+  "checkpoint": 100,
+  "branches": 0,
+  "deadline": 30,
+  "forecastInterval": 1,
+  "expenditure_multiplier": 50
+}

@@ -37,7 +37,7 @@ python -m http.server 8080 --directory dist
 
 Open http://localhost:8080. Python is only an optional static file server in this example, not a model dependency. Any static server works.
 
-The shared environment contains release confidence, initial conditions, uncertainty density and distributions, story size, variability, decay and delivery/valuation conventions. Each scenario independently selects its decision strategy and capabilities. The CA capability preset changes only detection and resolution economics. Legacy shared URLs use the first scenario's environment. The UI exposes economic controls, scenario comparison, forecast error, interval coverage, quality audit, confidence trajectories, shareable configurations and per-run CSV export. Means exclude non-completions, which are reported separately. Forecast coverage is not calibrated.
+The shared environment contains release confidence, initial conditions, uncertainty density and distributions, variability, decay and delivery/valuation conventions. The initial scope estimate is not an enumerated implementation backlog. Implementation needs become explicit when selected for building or when discoveries create additional work; mandatory code review follows completion of each need. Each scenario independently selects its decision strategy and capabilities. The CA capability preset changes only detection and resolution economics. Legacy shared URLs use the first scenario's environment. The UI exposes economic controls, scenario comparison, forecast error, interval coverage, quality audit, confidence trajectories, shareable configurations and per-run CSV export. Means exclude non-completions, which are reported separately. Forecast coverage is not calibrated.
 
 ## Model
 
@@ -137,4 +137,5 @@ can exhaust their expenditure limit under either policy.
 ### Report-level model regression checks
 
 All new and revised reports must follow the [permanent report presentation standards](docs/REPORT-DESIGN.md). See also [the economics of batching experiment](docs/ECONOMICS-OF-BATCHING.md). Run `npm run test:reports` to regenerate every report and check its central qualitative conclusions. Use `npm run refresh:reports` after committing model or experiment-input changes, then commit the reviewed `report-results/`. Ordinary `npm run build` uses these checked-in results without simulations. Review changes in the magnitudes and any failed claims before deploying model changes, rather than silently changing assertions or preserving a desired result. See [report regression process and fixed-scope comparison](docs/REPORT-REGRESSIONS.md) and the [fixed-scope model semantics](docs/FIXED-SCOPE.md).
+
 

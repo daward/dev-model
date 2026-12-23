@@ -1,4 +1,4 @@
-/** Continuous Alignment v0.25; pooled-resource engine, no runtime dependencies. */
+/** Continuous Alignment v0.26; pooled-resource engine, no runtime dependencies. */
 export type ExaminationTrigger = 'economic' | 'progress' | 'time';
 export interface ExaminationPolicyState { next: number; active: boolean; reviewed?: boolean; }
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
@@ -58,14 +58,13 @@ export interface Config {
     /** Experimental: transfer undiscovered-problem risk as remaining work is built. */
     risk_transfer_on_build?: boolean;
     release_rule: 'strict' | 'permissive';
-    story_size: number;
     build_variability: number;
     /** 0 is fully local; 1 can affect the whole relevant work. */
     requirements_complexity: number;
     code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'fixed_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', story_size: 10, build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
-export const config = (overrides: Partial<Config> = {}): Config => ({ ...defaults, ...overrides });
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'fixed_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
+export const config = (overrides: Partial<Config> = {}): Config => { const result={...defaults,...overrides}; delete (result as Record<string,unknown>).story_size; return result; };
 const check = (condition: boolean, msg = 'invariant failed') => { if (!condition)
     throw Error(msg); };
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -225,41 +224,53 @@ export interface StoryResolution {
     built: number;
     effort: number;
 }
+/** Size of an actionable implementation need, using the same locality law as other alignment needs. */
+export function implementationExtent(p:Config, remaining:number):number {
+    return affectedWork(remaining,p.requirements_complexity);
+}
+/** Remaining estimated scope is not a list of alignment needs. Items are opened by work selection or discovered consequences. */
 export class BuildQueue {
     items: BuildingUncertainty[] = [];
     completed = 0;
     cancelled = 0;
     added = 0;
     resolved: StoryResolution[] = [];
-    constructor(public size: number, amount: number) { this.resize(amount); }
-    get remaining() { return sum(this.items.map(x => x.remaining)); }
-    resize(target: number) { let delta = target - this.remaining; while (delta > 1e-9) {
-        const x = Math.min(this.size, delta);
-        this.items.push({ remaining: x, initial: x, built: 0, spent: 0 });
+    constructor(public remaining: number) {}
+    get identified() { return sum(this.items.map(x=>x.remaining)); }
+    open(amount:number) {
+        const x=Math.min(amount,Math.max(0,this.remaining-this.identified));
+        if(x<=1e-9)return false;
+        this.items.push({remaining:x,initial:x,built:0,spent:0});
         this.added++;
-        delta -= x;
-    } while (delta < -1e-9) {
-        const x = this.items[this.items.length - 1], cut = Math.min(x.remaining, -delta);
-        x.remaining -= cut;
-        delta += cut;
-        if (x.remaining <= 1e-9) {
-            this.items.pop();
-            this.cancelled++;
+        return true;
+    }
+    resize(target: number, identifyIncrease=true) {
+        const delta=target-this.remaining;
+        this.remaining=target;
+        if(delta>1e-9&&identifyIncrease)this.open(delta);
+        while(this.identified>target+1e-9){
+            const x=this.items[this.items.length-1];
+            x.remaining-=Math.min(x.remaining,this.identified-target);
+            if(x.remaining<=1e-9){this.items.pop();this.cancelled++;}
         }
-    } }
-    consume(amount: number, effort: number) { const rate = amount ? effort / amount : 0; while (amount > 1e-9) {
-        const x = this.items[0], take = Math.min(amount, x.remaining);
-        x.remaining -= take;
-        amount -= take;
-        x.built += take;
-        x.spent += rate * take;
-        if (x.remaining <= 1e-9) {
-            this.items.shift();
-            this.completed++;
-            this.resolved.push({ initial: x.initial, built: x.built, effort: x.spent });
+    }
+    consume(amount: number, effort: number) {
+        const x=this.items[0];
+        check(!!x&&amount<=x.remaining+1e-8,'implementation need balance');
+        x.remaining-=amount;this.remaining-=amount;x.built+=amount;x.spent+=effort;
+        if(x.remaining<=1e-9){
+            this.items.shift();this.completed++;
+            this.resolved.push({initial:x.initial,built:x.built,effort:x.spent});
+            return true;
         }
-    } }
-    copy() { const q = new BuildQueue(this.size, 0); q.items = this.items.map(x => ({ ...x })); q.completed = this.completed; q.cancelled = this.cancelled; q.added = this.added; q.resolved = this.resolved.map(x => ({ ...x })); return q; }
+        return false;
+    }
+    copy() { const q = new BuildQueue(this.remaining); q.items = this.items.map(x => ({ ...x })); q.completed = this.completed; q.cancelled = this.cancelled; q.added = this.added; q.resolved = this.resolved.map(x => ({ ...x })); return q; }
+}
+/** Approximate review expenditure in economic projections, using actionable extent rather than ticket size. */
+function projectedReviewCost(p:Config,remaining:number,amount:number):number {
+    const extent=implementationExtent(p,remaining);
+    return extent>1e-9?reviewCost(p,extent)*amount/extent:0;
 }
 export function buildMultiplier(seed: number, index: number, v: number) { return v ? 1 + v * (2 * new Random(seedOf(seed, 1000003, index * 104729 + 901)).random() - 1) : 1; }
 export function flow(H: number, a: number, b: number, x: number): [
@@ -485,7 +496,7 @@ function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
     };
     for(let i=0;i<=M;i++)for(let k=0;k<=M;k++)V[N*cells+i*stride+k]=terminal(j0,H[i])+terminal(j1,H[k]);
     function transitions(A:number,b:number){
-        const end=Math.min(total,A+b), spend=b/p.kB+(p.reviewRequired?reviewCost(p,p.story_size)*b/p.story_size:0);
+        const end=Math.min(total,A+b), spend=b/p.kB+(p.reviewRequired?projectedReviewCost(p,total-A,b):0);
         const drift=a*spend, transfer=p.risk_transfer_on_build?Math.min(1,b/Math.max(1e-9,total-A)):0;
         const codeRate=p.reviewRequired?(p.kDB??5):(p.kDB??detectionRate(p,3)*(p.incidentalScale??1));
         const incidental=j0===3?(-Math.expm1(b*Math.log1p(-p.betaB*(-Math.expm1(-codeRate/p.kB/qsize(3,end)))))):0;
@@ -550,7 +561,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     check(!restored||(scheduled&&Number.isSafeInteger(restored.next)&&restored.next>=0&&typeof restored.active==='boolean'&&(!restored.active||restored.next>0)),'invalid examination policy state');
     let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0, periodReviewed=restored?.reviewed??false;
     const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
-    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.story_size > 0 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
+    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
     let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
     if(fixedScope&&!o.snapshot){
         // The initial understood estimate uses the existing scope-change prior,
@@ -586,10 +597,12 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const detectionSize = (j:number) => examinationSize(isExisting(j) ? exposed() : T-exposed(),questionComplexity(p,j));
     const physicalSize = (j:number) => trackActual&&!isExisting(j)?examinationSize(actualRemaining(),questionComplexity(p,j)):detectionSize(j);
     const submit = () => { if(openPending > 1e-9) {pending.push({amount:openPending,ready:elapsed+latency,opportunities:openOpportunities});openPending=0;openOpportunities=0;} };
-    const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(p.story_size, Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
+    if(o.snapshot&&!o.snapshot.queue&&openPending>1e-9)throw Error('Snapshot must include active implementation need');
+    const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
     let carriedRate = o.snapshot?.carried_rate ?? null;
     const currentMultiplier = () => carriedRate ?? buildMultiplier(seed, Math.trunc(trial), p.build_variability);
     const startElapsed=elapsed; let reviewEffort=0, idleDays=0, reviewedBatches=0, peakPending=P(), pendingArea=0;
+    const initialIdentified=known.length+(o.snapshot?.queue?0:pending.length);
     const examination = [0,0,0,0,0];
     let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
     let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, timingCommit=false;
@@ -602,7 +615,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     let ci = 0;
     const branches = o.branches ?? 0;
     const log = (action: string, kw: Record<string, number> = {}) => { if (o.trace || o.onEvent) {
-        const event = { action, E, I, T, ...(gated?{P:P(), day:elapsed}:{}), CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), ...(trackActual?actualState():{}), ...kw };
+        const event = { action, E, I, T, ...(gated?{P:P(), day:elapsed}:{}), CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), ...(trackActual?actualState():{}), open_alignment_needs:known.length+queue.items.length+pending.length, open_implementation_needs:queue.items.length+pending.length, open_question_needs:known.length, identified_alignment_needs:initialIdentified+queue.added+sum(counts), ...kw };
         if (o.trace) events.push(event);
         o.onEvent?.(event);
     } };
@@ -690,7 +703,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const n=discover(j,removed);
         if(fixedScope&&(j===0||j===1)&&H[0]+H[1]<=1e-10){
             const correction=p.T0-T-sum(known.map(item=>item[2]));
-            if(Math.abs(correction)>1e-9){T+=correction;N+=correction;queue.resize(Math.max(0,T-exposed()));}
+            if(Math.abs(correction)>1e-9){T+=correction;N+=correction;queue.resize(Math.max(0,T-exposed()));if(gated&&openPending>1e-9&&!queue.items.some(x=>x.built>0))submit();}
         }
         log('review' , { channel: j, found: n, cost: x + overhead, ...(trackActual?{estimated_cost:estimated+overhead}:{}) }); }
     const value = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
@@ -747,7 +760,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         };
         function projectedBuild(h:number[],a:number,b:number):{h:number[];cost:number}{
             if(b<=0)return {h:h.slice(),cost:0};
-            const cost=b/p.kB+(gated?reviewCost(p,p.story_size)*b/p.story_size:0);
+            const cost=b/p.kB+(gated?projectedReviewCost(p,T-a,b):0);
             const next=h.map((v,j)=>v+rate[j]*cost);
             if(p.action_dependent_decay){const dt=rate[1]*cost;next[0]+=Math.max(0,dt+Math.exp(-h[1])*Math.expm1(-dt));}
             if(p.risk_transfer_on_build){const f=Math.min(1,b/Math.max(1e-9,T-a));for(const j of [1,4]){const moved=next[j]*f;next[j]-=moved;next[j-1]+=moved;}}
@@ -811,9 +824,9 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     }
     function repeatedReview(W:number):Candidate|undefined{
         if(W<=1e-9)return undefined;
-        // Scope is the observed estimate; round to a story for reusable numerical
-        // tables, without changing the live understood or actual scope.
-        const total=Math.max(p.story_size,Math.ceil(T/p.story_size)*p.story_size),A=exposed(),step=Math.min(W,trial-gross,gated?p.story_size-openPending:Infinity);
+        // Quantize the observed estimate to 64 numerical intervals for reusable tables.
+        // This is independent of work-item boundaries and review policy.
+        const grid=Math.max(1,startT/64),total=Math.max(grid,Math.ceil(T/grid)*grid),A=exposed(),step=Math.min(W,trial-gross,queue.items[0]?.remaining??implementationExtent(p,W));
         const choices=[0,3].map(j=>repeatedTimingPlan(p,total,j).choice(A,W,H[j],H[j+1],step)).filter((x):x is Candidate=>!!x);
         return best(choices,c=>[c.net]);
     }
@@ -822,7 +835,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     // unrecognized correction, never actualScope, nor the actual future RNG.
     function chooseTiming(review:Candidate,W:number):number{
         const settings=o.timingLookahead!;
-        const delays=[...new Set([...Array.from({length:settings.maxStories},(_,i)=>Math.min(W,p.story_size*(i+1))),W])].filter(x=>x>1e-9);
+        const delays=[...new Set([...Array.from({length:settings.maxStories},(_,i)=>Math.min(W,implementationExtent(p,W)*(i+1))),W])].filter(x=>x>1e-9);
         const alternatives=[0,...delays];
         const costs=alternatives.map(()=>0);
         const decision=++timingDecisions;
@@ -864,6 +877,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     } dayVals.sort((a,b)=>a-b); vals.sort((a, b) => a - b); o.onForecastSamples?.(nxt,E,vals.slice(),elapsed,dayVals.slice()); forecasts.push({ checkpoint: nxt, investment: I, expenditure: E, CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean: sum(vals.map(v => Math.min(budget, v))) / branches, lo: vals[Math.max(0, Math.ceil(.1 * branches) - 1)], hi: vals[Math.ceil(.9 * branches) - 1], completion: vals.filter(Number.isFinite).length / branches, ...(gated?{pending:P(),mean_days:dayVals.every(Number.isFinite)?sum(dayVals)/branches:Infinity,lo_days:dayVals[Math.max(0,Math.ceil(.1*branches)-1)],hi_days:dayVals[Math.ceil(.9*branches)-1]}:{}) }); }
     function result(complete: boolean): Result {
                 const out: Result = { investment: I, scope: T, expenditure_limit: budget, examination_existing_what: examination[0], examination_future_what: examination[1], examination_existing_how: examination[3], examination_future_how: examination[4], discoveries_existing_what: counts[0], discoveries_future_what: counts[1], discoveries_existing_how: counts[3], discoveries_future_how: counts[4], effort: E, days: gated?elapsed:E/p.R, ...(gated?{review_effort:reviewEffort,idle_days:idleDays,reviewed_batches:reviewedBatches,peak_pending:peakPending,mean_pending:pendingArea/Math.max(1e-12,elapsed-startElapsed),pending_investment:P()}:{}), rework: L, newwork: N, build: B, detect_I: D, detect_F: F, resolution: Z, first_build: firstBuild ?? 0, first_CF: firstCF ?? confidence(H,1), questions_I: counts[0]+counts[2]+counts[3], questions_B: counts[2], questions_F: counts[1]+counts[4], CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), mean_CI: elapsed > startElapsed ? areas[0] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, mean_CF: elapsed > startElapsed ? areas[1] / (gated?elapsed-startElapsed:(E-startE)/p.R) : 1, gap_I: gaps[0], gap_F: gaps[1], forecasts, ...(complete ? deliveryQuality(p, I, T, H, known, seed) : {open_questions:known.length}), stories_completed: queue.completed, stories_cancelled: queue.cancelled, stories_added: queue.added, building_units: builtUnits, ...(firstImplementationEffort===undefined?{}:{first_implementation_effort:firstImplementationEffort,first_implementation_day:firstImplementationDay,first_implementation_CI:firstImplementationCI,first_implementation_CF:firstImplementationCF,release_panic_effort:E-firstImplementationEffort,release_panic_pct:100*(E-firstImplementationEffort)/(p.T0/p.kB),release_panic_days:elapsed-firstImplementationDay!}) };
+                Object.assign(out,{alignment_needs_identified:initialIdentified+queue.added+sum(counts),alignment_needs_open:queue.items.length+pending.length+known.length,implementation_needs_identified:queue.added,implementation_needs_open:queue.items.length+pending.length});
                 if(scheduled)out.examination_periods=examinationPeriods;
                 if(o.timingLookahead){out.timing_decisions=timingDecisions;out.timing_deferrals=timingDeferrals;}
                 if(trackActual)Object.assign(out,actualState(),{initial_actual_scope:initialActual!.actual_scope,initial_actual_remaining_work:initialActual!.actual_remaining_work});
@@ -887,13 +901,14 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 }
                 return out;
     }
+    log('initial');
     try {
     for (let step = 0; step < 100000; step++) {
         const W = queue.remaining;
         if(W<=1e-9&&firstImplementationEffort===undefined){
             firstImplementationEffort=E;firstImplementationDay=elapsed;firstImplementationCI=confidence(H,0);firstImplementationCF=confidence(H,1);
         }
-        check(Math.abs(W - Math.max(0, T - exposed())) < 1e-6, 'queue balance');
+        check(Math.abs(W - Math.max(0, T - exposed())) < 1e-6 && queue.identified<=W+1e-6, 'queue balance');
         while (ci < cp.length && E >= cp[ci] - 1e-9) {
             checkpoints.push({checkpoint:cp[ci], expenditure:E, build:B, detect_I:D, detect_F:F, resolution:Z, review_effort:reviewEffort, investment:I, scope:T, pending:P(),...(trackActual?actualState():{})});
             if (branches)
@@ -942,6 +957,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 L += loss;
                 N += actual;
                 queue.resize(Math.max(0, T - exposed()));
+                if(gated&&openPending>1e-9&&!queue.items.some(x=>x.built>0))submit();
                 if (actual > 0 && !fixedScope)
                     for (const k of ids)
                         H[k] += uncertaintyShare*q[k] * p.density * actual;
@@ -980,22 +996,23 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             firstBuild = E;
             firstCF = confidence(H,1);
         }
-        const b = Math.min(W, trial - gross, gated?p.story_size-openPending:Infinity), cost = b / p.kB * currentMultiplier();
+        if(!queue.items.length && queue.open(implementationExtent(p,W)))log('implementation_need_identified');
+        const b = Math.min(W, trial - gross, queue.items[0].remaining), cost = b / p.kB * currentMultiplier();
         spend(cost, -1, b);
         B += cost;
         builtUnits += b;
-        queue.consume(b, cost);
+        const implementationCompleted=queue.consume(b, cost);
         gross += b;
+        if(gated && implementationCompleted) submit();
         log('build');
         if (gross >= trial - 1e-9) {
             trial++;
             carriedRate = null;
             if (s.b.random() < p.betaB) {
-                if(gated) openOpportunities++;
+                if(gated) {if(implementationCompleted&&pending.length)pending[pending.length-1].opportunities++;else openOpportunities++;}
                 else {const j = 3; examine(j, 1 / p.kB, true);}
             }
         }
-        if(gated && (openPending>=p.story_size-1e-9 || queue.remaining<=1e-9)) submit();
     }
     throw Error('step limit');
     } catch (e) {

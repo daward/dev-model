@@ -14,14 +14,14 @@ export function values<K extends Category>(category:K,s:Scenario,base:Environmen
  const all:PresetValues={
  Environment:{confidence_decay:e.confidence_decay,scope_change_magnitude:e.scope_change_magnitude},
  Codebase:{requirements_complexity:e.requirements_complexity,code_complexity:e.code_complexity,density:e.density},
- Process:{strategy:clone(s.strategy),process:{CG:base.CG,story_size:base.story_size,release_rule:base.release_rule,...s.process},review:{reviewRequired,fDB,tDB}},
+ Process:{strategy:clone(s.strategy),process:{CG:base.CG,release_rule:base.release_rule,...Object.fromEntries(Object.entries(s.process??{}).filter(([k])=>k==='CG'||k==='release_rule'))},review:{reviewRequired,fDB,tDB}},
  Capabilities:{team:clone(team),build_variability:e.build_variability}};
  return all[category];
 }
 export function apply<K extends Category>(category:K,s:Scenario,v:PresetValues[K]):void{
  const x=clone(v);
  if(category==='Environment'||category==='Codebase'){s.environment={...s.environment,...x};}
- else if(category==='Process'){const p=x as Process;s.strategy={...defaultStrategy(),...p.strategy};s.process=p.process;Object.assign(s.capabilities,p.review);}
+ else if(category==='Process'){const p=x as Process;s.strategy={...defaultStrategy(),...p.strategy};s.process={CG:p.process.CG,release_rule:p.process.release_rule};Object.assign(s.capabilities,p.review);}
  else {const p=x as Capability;Object.assign(s.capabilities,p.team);s.environment={...s.environment,build_variability:p.build_variability};}
 }
 const base=defaultEnvironment();

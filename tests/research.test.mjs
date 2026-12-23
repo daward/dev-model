@@ -143,7 +143,7 @@ test('retired howShare is rejected by experiment and sweep schemas',()=>{assert.
 
 test('retired resolution distributions are rejected',()=>{for(const environment of [{c_range:[1,2]},{c_range_B:[1,2]},{channels:[{resolution:[1,2]},{},{},{}]}])assert.throws(()=>invoke('run_experiment',{...base,runs:1,environment:{...base.environment,...environment},scenarios:[scenario]}));});
 
-test('MCP review expense uses minimum and actual batch size',()=>{const p={...base,size:20,runs:1,environment:{...base.environment,story_size:10,requirements_complexity:0,code_complexity:0,CI0:1,CF0:1},scenarios:[{...scenario,review_latency:0,building_effectiveness:2,reviewer_effort_per_batch:.1,learning_by_doing_probability:0}]};const a=invoke('run_experiment',p).results[0];assert.equal(a.completed,1);assert.equal(a.config.fDB,.1);assert.ok(Math.abs(a.rows[0].review_effort-1.2)<1e-8);});
+test('MCP review expense uses minimum and actual implementation need size',()=>{const p={...base,size:20,runs:1,environment:{...base.environment,requirements_complexity:0,code_complexity:0,CI0:1,CF0:1},scenarios:[{...scenario,review_latency:0,building_effectiveness:2,reviewer_effort_per_batch:.1,learning_by_doing_probability:0}]};const a=invoke('run_experiment',p).results[0];assert.equal(a.completed,1);assert.equal(a.config.fDB,.1);assert.ok(Math.abs(a.rows[0].review_effort-3)<1e-8);});
 
 test('unified decay is the only accepted decay parameter',()=>{const q={...base,runs:1,scenarios:[scenario]};for(const environment of [{decay_external_I:.01},{decay_internal_I:.01},{decay_external_F:.01},{decay_internal_F:.01},{channels:[{externalDecay:.01},{},{},{}]},{channels:[{internalDecay:.01},{},{},{}]}])assert.throws(()=>invoke('run_experiment',{...q,environment}));assert.throws(()=>invoke('run_experiment',{...q,scenarios:[{...scenario,future_decay_multiplier:0}]}));const g=invoke('sweep_parameters',{...base,runs:1,scenario,axes:[{parameter:'confidence_decay',values:[0,.05]}]});assert.deepEqual(g.results.map(r=>r.config.confidence_decay),[0,.05]);});
 
@@ -224,3 +224,4 @@ test('default research world fixes true scope and reports delivery completeness'
  assert.equal(a.results[0].config.world_model,'fixed_scope');
  for(const r of a.results[0].rows){assert.equal(r.actual_scope,200);assert.ok(r.initial_understood_scope===170);assert.ok(Math.abs(r.actual_useful_work+r.actual_remaining_work-200)<1e-8);}
 });
+

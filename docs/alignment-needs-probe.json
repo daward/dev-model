@@ -1,0 +1,2574 @@
+{
+  "status": "development only",
+  "runs_per_process": 80,
+  "seed": 91000,
+  "size": 400,
+  "people": 10,
+  "series": [
+    {
+      "day": 0,
+      "Waterfall": {
+        "open": 0,
+        "identified": 0
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 0
+      },
+      "CA": {
+        "open": 0,
+        "identified": 0
+      }
+    },
+    {
+      "day": 1,
+      "Waterfall": {
+        "open": 5.2125,
+        "identified": 5.2125
+      },
+      "Agile": {
+        "open": 5.2125,
+        "identified": 5.2125
+      },
+      "CA": {
+        "open": 1,
+        "identified": 1
+      }
+    },
+    {
+      "day": 2,
+      "Waterfall": {
+        "open": 5.2125,
+        "identified": 5.2125
+      },
+      "Agile": {
+        "open": 5.2125,
+        "identified": 5.2125
+      },
+      "CA": {
+        "open": 1.0875,
+        "identified": 1.3125
+      }
+    },
+    {
+      "day": 3,
+      "Waterfall": {
+        "open": 4.8125,
+        "identified": 5.8
+      },
+      "Agile": {
+        "open": 4.8125,
+        "identified": 5.8125
+      },
+      "CA": {
+        "open": 1.175,
+        "identified": 2.8125
+      }
+    },
+    {
+      "day": 4,
+      "Waterfall": {
+        "open": 4.8125,
+        "identified": 5.8125
+      },
+      "Agile": {
+        "open": 4.8125,
+        "identified": 5.8125
+      },
+      "CA": {
+        "open": 1.325,
+        "identified": 3.05
+      }
+    },
+    {
+      "day": 5,
+      "Waterfall": {
+        "open": 4.525,
+        "identified": 6.525
+      },
+      "Agile": {
+        "open": 4.525,
+        "identified": 6.55
+      },
+      "CA": {
+        "open": 1.3375,
+        "identified": 4.2625
+      }
+    },
+    {
+      "day": 6,
+      "Waterfall": {
+        "open": 4.525,
+        "identified": 6.55
+      },
+      "Agile": {
+        "open": 4.5125,
+        "identified": 6.55
+      },
+      "CA": {
+        "open": 1.3375,
+        "identified": 5.1
+      }
+    },
+    {
+      "day": 7,
+      "Waterfall": {
+        "open": 4.2125,
+        "identified": 7.225
+      },
+      "Agile": {
+        "open": 4.2,
+        "identified": 7.275
+      },
+      "CA": {
+        "open": 1.2625,
+        "identified": 5.7625
+      }
+    },
+    {
+      "day": 8,
+      "Waterfall": {
+        "open": 4.2125,
+        "identified": 7.3
+      },
+      "Agile": {
+        "open": 4.1875,
+        "identified": 7.3125
+      },
+      "CA": {
+        "open": 1.3375,
+        "identified": 6.5375
+      }
+    },
+    {
+      "day": 9,
+      "Waterfall": {
+        "open": 3.6625,
+        "identified": 7.8625
+      },
+      "Agile": {
+        "open": 3.625,
+        "identified": 7.9625
+      },
+      "CA": {
+        "open": 3.25,
+        "identified": 9.0875
+      }
+    },
+    {
+      "day": 10,
+      "Waterfall": {
+        "open": 3.5625,
+        "identified": 8.1125
+      },
+      "Agile": {
+        "open": 3.475,
+        "identified": 8.225
+      },
+      "CA": {
+        "open": 4.2875,
+        "identified": 10.925
+      }
+    },
+    {
+      "day": 11,
+      "Waterfall": {
+        "open": 3.25,
+        "identified": 8.6625
+      },
+      "Agile": {
+        "open": 5.0375,
+        "identified": 10.5875
+      },
+      "CA": {
+        "open": 4.5,
+        "identified": 12.1625
+      }
+    },
+    {
+      "day": 12,
+      "Waterfall": {
+        "open": 3.0875,
+        "identified": 8.9375
+      },
+      "Agile": {
+        "open": 4.9,
+        "identified": 10.6875
+      },
+      "CA": {
+        "open": 3.875,
+        "identified": 12.6
+      }
+    },
+    {
+      "day": 13,
+      "Waterfall": {
+        "open": 2.85,
+        "identified": 9.3875
+      },
+      "Agile": {
+        "open": 4.275,
+        "identified": 11.0875
+      },
+      "CA": {
+        "open": 3.3375,
+        "identified": 13.2125
+      }
+    },
+    {
+      "day": 14,
+      "Waterfall": {
+        "open": 2.75,
+        "identified": 9.75
+      },
+      "Agile": {
+        "open": 4.15,
+        "identified": 11.2
+      },
+      "CA": {
+        "open": 2.7875,
+        "identified": 13.8875
+      }
+    },
+    {
+      "day": 15,
+      "Waterfall": {
+        "open": 2.65,
+        "identified": 10.3625
+      },
+      "Agile": {
+        "open": 3.5,
+        "identified": 11.675
+      },
+      "CA": {
+        "open": 2.5875,
+        "identified": 14.9125
+      }
+    },
+    {
+      "day": 16,
+      "Waterfall": {
+        "open": 2.475,
+        "identified": 10.725
+      },
+      "Agile": {
+        "open": 3.275,
+        "identified": 11.8375
+      },
+      "CA": {
+        "open": 2.8375,
+        "identified": 16
+      }
+    },
+    {
+      "day": 17,
+      "Waterfall": {
+        "open": 2.4375,
+        "identified": 11.275
+      },
+      "Agile": {
+        "open": 2.8,
+        "identified": 12.2875
+      },
+      "CA": {
+        "open": 3.1875,
+        "identified": 17.325
+      }
+    },
+    {
+      "day": 18,
+      "Waterfall": {
+        "open": 2.4,
+        "identified": 11.7625
+      },
+      "Agile": {
+        "open": 2.55,
+        "identified": 12.65
+      },
+      "CA": {
+        "open": 3.675,
+        "identified": 18.875
+      }
+    },
+    {
+      "day": 19,
+      "Waterfall": {
+        "open": 2.75,
+        "identified": 12.6375
+      },
+      "Agile": {
+        "open": 2.25,
+        "identified": 13.2
+      },
+      "CA": {
+        "open": 3.9,
+        "identified": 20.1
+      }
+    },
+    {
+      "day": 20,
+      "Waterfall": {
+        "open": 2.9375,
+        "identified": 13.4
+      },
+      "Agile": {
+        "open": 2.1125,
+        "identified": 13.75
+      },
+      "CA": {
+        "open": 3.875,
+        "identified": 21.1875
+      }
+    },
+    {
+      "day": 21,
+      "Waterfall": {
+        "open": 3.3,
+        "identified": 14.1625
+      },
+      "Agile": {
+        "open": 3.9625,
+        "identified": 16.225
+      },
+      "CA": {
+        "open": 3.75,
+        "identified": 22.025
+      }
+    },
+    {
+      "day": 22,
+      "Waterfall": {
+        "open": 3.7875,
+        "identified": 15.0625
+      },
+      "Agile": {
+        "open": 4.225,
+        "identified": 16.7625
+      },
+      "CA": {
+        "open": 3.5625,
+        "identified": 22.8875
+      }
+    },
+    {
+      "day": 23,
+      "Waterfall": {
+        "open": 4.7125,
+        "identified": 16.4875
+      },
+      "Agile": {
+        "open": 3.7375,
+        "identified": 17.1375
+      },
+      "CA": {
+        "open": 3.1375,
+        "identified": 23.475
+      }
+    },
+    {
+      "day": 24,
+      "Waterfall": {
+        "open": 4.85,
+        "identified": 17.05
+      },
+      "Agile": {
+        "open": 3.6125,
+        "identified": 17.375
+      },
+      "CA": {
+        "open": 2.75,
+        "identified": 24.175
+      }
+    },
+    {
+      "day": 25,
+      "Waterfall": {
+        "open": 5.8,
+        "identified": 18.4625
+      },
+      "Agile": {
+        "open": 3.1,
+        "identified": 17.725
+      },
+      "CA": {
+        "open": 2.35,
+        "identified": 24.725
+      }
+    },
+    {
+      "day": 26,
+      "Waterfall": {
+        "open": 6.025,
+        "identified": 19.0125
+      },
+      "Agile": {
+        "open": 3.0875,
+        "identified": 18.0625
+      },
+      "CA": {
+        "open": 1.925,
+        "identified": 25.3125
+      }
+    },
+    {
+      "day": 27,
+      "Waterfall": {
+        "open": 6.5125,
+        "identified": 19.9625
+      },
+      "Agile": {
+        "open": 2.725,
+        "identified": 18.5125
+      },
+      "CA": {
+        "open": 1.7,
+        "identified": 25.8625
+      }
+    },
+    {
+      "day": 28,
+      "Waterfall": {
+        "open": 6.675,
+        "identified": 20.525
+      },
+      "Agile": {
+        "open": 2.475,
+        "identified": 18.8875
+      },
+      "CA": {
+        "open": 1.4375,
+        "identified": 26.55
+      }
+    },
+    {
+      "day": 29,
+      "Waterfall": {
+        "open": 7.5375,
+        "identified": 21.85
+      },
+      "Agile": {
+        "open": 2.1,
+        "identified": 19.3125
+      },
+      "CA": {
+        "open": 1.3375,
+        "identified": 27.0625
+      }
+    },
+    {
+      "day": 30,
+      "Waterfall": {
+        "open": 7.6375,
+        "identified": 22.5
+      },
+      "Agile": {
+        "open": 2.0125,
+        "identified": 19.8125
+      },
+      "CA": {
+        "open": 1.25,
+        "identified": 27.775
+      }
+    },
+    {
+      "day": 31,
+      "Waterfall": {
+        "open": 7.9125,
+        "identified": 23.2
+      },
+      "Agile": {
+        "open": 2.15,
+        "identified": 20.4625
+      },
+      "CA": {
+        "open": 1.2,
+        "identified": 28.4125
+      }
+    },
+    {
+      "day": 32,
+      "Waterfall": {
+        "open": 7.85,
+        "identified": 23.6875
+      },
+      "Agile": {
+        "open": 2.0875,
+        "identified": 20.9625
+      },
+      "CA": {
+        "open": 1.1125,
+        "identified": 29.0875
+      }
+    },
+    {
+      "day": 33,
+      "Waterfall": {
+        "open": 8.1625,
+        "identified": 24.55
+      },
+      "Agile": {
+        "open": 1.8,
+        "identified": 21.5
+      },
+      "CA": {
+        "open": 1.075,
+        "identified": 29.65
+      }
+    },
+    {
+      "day": 34,
+      "Waterfall": {
+        "open": 8.25,
+        "identified": 25.075
+      },
+      "Agile": {
+        "open": 1.725,
+        "identified": 21.975
+      },
+      "CA": {
+        "open": 1.075,
+        "identified": 30.3375
+      }
+    },
+    {
+      "day": 35,
+      "Waterfall": {
+        "open": 8.475,
+        "identified": 25.8625
+      },
+      "Agile": {
+        "open": 1.5,
+        "identified": 22.5875
+      },
+      "CA": {
+        "open": 1.1,
+        "identified": 31.0625
+      }
+    },
+    {
+      "day": 36,
+      "Waterfall": {
+        "open": 8.4875,
+        "identified": 26.35
+      },
+      "Agile": {
+        "open": 1.45,
+        "identified": 23.1
+      },
+      "CA": {
+        "open": 1.1,
+        "identified": 31.7875
+      }
+    },
+    {
+      "day": 37,
+      "Waterfall": {
+        "open": 8.5875,
+        "identified": 26.9875
+      },
+      "Agile": {
+        "open": 1.3625,
+        "identified": 23.675
+      },
+      "CA": {
+        "open": 1.125,
+        "identified": 32.5125
+      }
+    },
+    {
+      "day": 38,
+      "Waterfall": {
+        "open": 8.6125,
+        "identified": 27.55
+      },
+      "Agile": {
+        "open": 1.325,
+        "identified": 24.3125
+      },
+      "CA": {
+        "open": 1.0625,
+        "identified": 33.2
+      }
+    },
+    {
+      "day": 39,
+      "Waterfall": {
+        "open": 8.725,
+        "identified": 28.1375
+      },
+      "Agile": {
+        "open": 1.1875,
+        "identified": 24.775
+      },
+      "CA": {
+        "open": 1.0125,
+        "identified": 33.8125
+      }
+    },
+    {
+      "day": 40,
+      "Waterfall": {
+        "open": 8.775,
+        "identified": 28.7625
+      },
+      "Agile": {
+        "open": 1.15,
+        "identified": 25.3875
+      },
+      "CA": {
+        "open": 1.0625,
+        "identified": 34.525
+      }
+    },
+    {
+      "day": 41,
+      "Waterfall": {
+        "open": 8.8125,
+        "identified": 29.3125
+      },
+      "Agile": {
+        "open": 1.6625,
+        "identified": 26.1375
+      },
+      "CA": {
+        "open": 1.1375,
+        "identified": 35.3125
+      }
+    },
+    {
+      "day": 42,
+      "Waterfall": {
+        "open": 8.7875,
+        "identified": 29.8375
+      },
+      "Agile": {
+        "open": 1.6,
+        "identified": 26.7375
+      },
+      "CA": {
+        "open": 1.0875,
+        "identified": 36.1375
+      }
+    },
+    {
+      "day": 43,
+      "Waterfall": {
+        "open": 8.775,
+        "identified": 30.3375
+      },
+      "Agile": {
+        "open": 1.2875,
+        "identified": 27.3375
+      },
+      "CA": {
+        "open": 1.025,
+        "identified": 36.8125
+      }
+    },
+    {
+      "day": 44,
+      "Waterfall": {
+        "open": 8.825,
+        "identified": 31
+      },
+      "Agile": {
+        "open": 1.2375,
+        "identified": 27.9625
+      },
+      "CA": {
+        "open": 1.075,
+        "identified": 37.6
+      }
+    },
+    {
+      "day": 45,
+      "Waterfall": {
+        "open": 8.8625,
+        "identified": 31.55
+      },
+      "Agile": {
+        "open": 1.1375,
+        "identified": 28.5625
+      },
+      "CA": {
+        "open": 1.0375,
+        "identified": 38.35
+      }
+    },
+    {
+      "day": 46,
+      "Waterfall": {
+        "open": 8.9625,
+        "identified": 32.1375
+      },
+      "Agile": {
+        "open": 1.075,
+        "identified": 29.1
+      },
+      "CA": {
+        "open": 1.0625,
+        "identified": 39.2875
+      }
+    },
+    {
+      "day": 47,
+      "Waterfall": {
+        "open": 8.9875,
+        "identified": 32.8375
+      },
+      "Agile": {
+        "open": 1.025,
+        "identified": 29.8375
+      },
+      "CA": {
+        "open": 1.0875,
+        "identified": 40.1375
+      }
+    },
+    {
+      "day": 48,
+      "Waterfall": {
+        "open": 9.025,
+        "identified": 33.3375
+      },
+      "Agile": {
+        "open": 1.0125,
+        "identified": 30.3875
+      },
+      "CA": {
+        "open": 1.075,
+        "identified": 40.9875
+      }
+    },
+    {
+      "day": 49,
+      "Waterfall": {
+        "open": 9.1125,
+        "identified": 34.075
+      },
+      "Agile": {
+        "open": 1,
+        "identified": 31.025
+      },
+      "CA": {
+        "open": 1.025,
+        "identified": 41.95
+      }
+    },
+    {
+      "day": 50,
+      "Waterfall": {
+        "open": 9.1125,
+        "identified": 34.6
+      },
+      "Agile": {
+        "open": 1,
+        "identified": 31.7875
+      },
+      "CA": {
+        "open": 1.0375,
+        "identified": 42.9
+      }
+    },
+    {
+      "day": 51,
+      "Waterfall": {
+        "open": 9.225,
+        "identified": 35.2875
+      },
+      "Agile": {
+        "open": 1.35,
+        "identified": 32.4
+      },
+      "CA": {
+        "open": 1.1,
+        "identified": 43.9
+      }
+    },
+    {
+      "day": 52,
+      "Waterfall": {
+        "open": 9.275,
+        "identified": 36.0125
+      },
+      "Agile": {
+        "open": 1.3625,
+        "identified": 33.0375
+      },
+      "CA": {
+        "open": 1.0625,
+        "identified": 45.0125
+      }
+    },
+    {
+      "day": 53,
+      "Waterfall": {
+        "open": 9.2375,
+        "identified": 36.55
+      },
+      "Agile": {
+        "open": 1.2,
+        "identified": 33.575
+      },
+      "CA": {
+        "open": 1.025,
+        "identified": 46.0125
+      }
+    },
+    {
+      "day": 54,
+      "Waterfall": {
+        "open": 9.1875,
+        "identified": 37.15
+      },
+      "Agile": {
+        "open": 1.1,
+        "identified": 34.3
+      },
+      "CA": {
+        "open": 1.0125,
+        "identified": 47.125
+      }
+    },
+    {
+      "day": 55,
+      "Waterfall": {
+        "open": 9.1875,
+        "identified": 37.7375
+      },
+      "Agile": {
+        "open": 1.0625,
+        "identified": 34.9875
+      },
+      "CA": {
+        "open": 1,
+        "identified": 48.4375
+      }
+    },
+    {
+      "day": 56,
+      "Waterfall": {
+        "open": 9.25,
+        "identified": 38.4875
+      },
+      "Agile": {
+        "open": 1.05,
+        "identified": 35.7
+      },
+      "CA": {
+        "open": 0.9875,
+        "identified": 49.7375
+      }
+    },
+    {
+      "day": 57,
+      "Waterfall": {
+        "open": 9.3375,
+        "identified": 39.2
+      },
+      "Agile": {
+        "open": 1.025,
+        "identified": 36.475
+      },
+      "CA": {
+        "open": 0.9625,
+        "identified": 51.075
+      }
+    },
+    {
+      "day": 58,
+      "Waterfall": {
+        "open": 9.5,
+        "identified": 40.1
+      },
+      "Agile": {
+        "open": 1,
+        "identified": 37.1125
+      },
+      "CA": {
+        "open": 0.925,
+        "identified": 52.5125
+      }
+    },
+    {
+      "day": 59,
+      "Waterfall": {
+        "open": 9.55,
+        "identified": 40.8375
+      },
+      "Agile": {
+        "open": 0.9875,
+        "identified": 37.875
+      },
+      "CA": {
+        "open": 0.7875,
+        "identified": 53.8875
+      }
+    },
+    {
+      "day": 60,
+      "Waterfall": {
+        "open": 9.625,
+        "identified": 41.7125
+      },
+      "Agile": {
+        "open": 0.9875,
+        "identified": 38.65
+      },
+      "CA": {
+        "open": 0.7,
+        "identified": 55.2875
+      }
+    },
+    {
+      "day": 61,
+      "Waterfall": {
+        "open": 9.65,
+        "identified": 42.5
+      },
+      "Agile": {
+        "open": 1.3875,
+        "identified": 39.4125
+      },
+      "CA": {
+        "open": 0.625,
+        "identified": 56.5
+      }
+    },
+    {
+      "day": 62,
+      "Waterfall": {
+        "open": 9.725,
+        "identified": 43.325
+      },
+      "Agile": {
+        "open": 1.35,
+        "identified": 39.9
+      },
+      "CA": {
+        "open": 0.45,
+        "identified": 57.3125
+      }
+    },
+    {
+      "day": 63,
+      "Waterfall": {
+        "open": 9.7375,
+        "identified": 44.2375
+      },
+      "Agile": {
+        "open": 1.1375,
+        "identified": 40.6625
+      },
+      "CA": {
+        "open": 0.3875,
+        "identified": 58.0625
+      }
+    },
+    {
+      "day": 64,
+      "Waterfall": {
+        "open": 9.725,
+        "identified": 45.0875
+      },
+      "Agile": {
+        "open": 1.075,
+        "identified": 41.4875
+      },
+      "CA": {
+        "open": 0.3,
+        "identified": 58.725
+      }
+    },
+    {
+      "day": 65,
+      "Waterfall": {
+        "open": 9.7125,
+        "identified": 46
+      },
+      "Agile": {
+        "open": 1.025,
+        "identified": 42.35
+      },
+      "CA": {
+        "open": 0.225,
+        "identified": 59.1625
+      }
+    },
+    {
+      "day": 66,
+      "Waterfall": {
+        "open": 9.6875,
+        "identified": 46.975
+      },
+      "Agile": {
+        "open": 1.025,
+        "identified": 43.2375
+      },
+      "CA": {
+        "open": 0.1625,
+        "identified": 59.5625
+      }
+    },
+    {
+      "day": 67,
+      "Waterfall": {
+        "open": 9.6625,
+        "identified": 48.2125
+      },
+      "Agile": {
+        "open": 1,
+        "identified": 44.15
+      },
+      "CA": {
+        "open": 0.125,
+        "identified": 59.8375
+      }
+    },
+    {
+      "day": 68,
+      "Waterfall": {
+        "open": 9.625,
+        "identified": 49.325
+      },
+      "Agile": {
+        "open": 1,
+        "identified": 44.975
+      },
+      "CA": {
+        "open": 0.0625,
+        "identified": 60
+      }
+    },
+    {
+      "day": 69,
+      "Waterfall": {
+        "open": 9.4375,
+        "identified": 50.3125
+      },
+      "Agile": {
+        "open": 0.9875,
+        "identified": 45.9125
+      },
+      "CA": {
+        "open": 0.0625,
+        "identified": 60.1375
+      }
+    },
+    {
+      "day": 70,
+      "Waterfall": {
+        "open": 9.4125,
+        "identified": 51.45
+      },
+      "Agile": {
+        "open": 0.95,
+        "identified": 46.95
+      },
+      "CA": {
+        "open": 0.05,
+        "identified": 60.2
+      }
+    },
+    {
+      "day": 71,
+      "Waterfall": {
+        "open": 9.225,
+        "identified": 52.5
+      },
+      "Agile": {
+        "open": 1.225,
+        "identified": 47.7125
+      },
+      "CA": {
+        "open": 0.0625,
+        "identified": 60.275
+      }
+    },
+    {
+      "day": 72,
+      "Waterfall": {
+        "open": 8.95,
+        "identified": 53.2375
+      },
+      "Agile": {
+        "open": 1.2125,
+        "identified": 48.3875
+      },
+      "CA": {
+        "open": 0.075,
+        "identified": 60.3125
+      }
+    },
+    {
+      "day": 73,
+      "Waterfall": {
+        "open": 8.7125,
+        "identified": 54.15
+      },
+      "Agile": {
+        "open": 1.075,
+        "identified": 49.375
+      },
+      "CA": {
+        "open": 0.025,
+        "identified": 60.325
+      }
+    },
+    {
+      "day": 74,
+      "Waterfall": {
+        "open": 8.475,
+        "identified": 54.85
+      },
+      "Agile": {
+        "open": 1,
+        "identified": 50.375
+      },
+      "CA": {
+        "open": 0.0125,
+        "identified": 60.325
+      }
+    },
+    {
+      "day": 75,
+      "Waterfall": {
+        "open": 8.1125,
+        "identified": 55.5875
+      },
+      "Agile": {
+        "open": 0.9875,
+        "identified": 51.3
+      },
+      "CA": {
+        "open": 0.0125,
+        "identified": 60.3375
+      }
+    },
+    {
+      "day": 76,
+      "Waterfall": {
+        "open": 7.95,
+        "identified": 56.3
+      },
+      "Agile": {
+        "open": 0.9375,
+        "identified": 52.15
+      },
+      "CA": {
+        "open": 0.0125,
+        "identified": 60.3625
+      }
+    },
+    {
+      "day": 77,
+      "Waterfall": {
+        "open": 7.6,
+        "identified": 56.9875
+      },
+      "Agile": {
+        "open": 0.8,
+        "identified": 53.175
+      },
+      "CA": {
+        "open": 0.0125,
+        "identified": 60.3875
+      }
+    },
+    {
+      "day": 78,
+      "Waterfall": {
+        "open": 7.3125,
+        "identified": 57.5
+      },
+      "Agile": {
+        "open": 0.7625,
+        "identified": 54
+      },
+      "CA": {
+        "open": 0.0125,
+        "identified": 60.4125
+      }
+    },
+    {
+      "day": 79,
+      "Waterfall": {
+        "open": 6.975,
+        "identified": 58.1625
+      },
+      "Agile": {
+        "open": 0.7875,
+        "identified": 54.8125
+      },
+      "CA": {
+        "open": 0.0125,
+        "identified": 60.4625
+      }
+    },
+    {
+      "day": 80,
+      "Waterfall": {
+        "open": 6.6875,
+        "identified": 58.75
+      },
+      "Agile": {
+        "open": 0.725,
+        "identified": 55.575
+      },
+      "CA": {
+        "open": 0.0125,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 81,
+      "Waterfall": {
+        "open": 6.3375,
+        "identified": 59.2
+      },
+      "Agile": {
+        "open": 0.9125,
+        "identified": 56.1625
+      },
+      "CA": {
+        "open": 0.0125,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 82,
+      "Waterfall": {
+        "open": 5.9625,
+        "identified": 59.6375
+      },
+      "Agile": {
+        "open": 0.9375,
+        "identified": 56.725
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 83,
+      "Waterfall": {
+        "open": 5.675,
+        "identified": 59.975
+      },
+      "Agile": {
+        "open": 0.8125,
+        "identified": 57.3375
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 84,
+      "Waterfall": {
+        "open": 5.4375,
+        "identified": 60.325
+      },
+      "Agile": {
+        "open": 0.7625,
+        "identified": 57.8875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 85,
+      "Waterfall": {
+        "open": 5.0375,
+        "identified": 60.6375
+      },
+      "Agile": {
+        "open": 0.7125,
+        "identified": 58.4625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 86,
+      "Waterfall": {
+        "open": 4.65,
+        "identified": 60.85
+      },
+      "Agile": {
+        "open": 0.6375,
+        "identified": 59.2125
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 87,
+      "Waterfall": {
+        "open": 4.3875,
+        "identified": 61.1625
+      },
+      "Agile": {
+        "open": 0.5,
+        "identified": 59.7125
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 88,
+      "Waterfall": {
+        "open": 4.1375,
+        "identified": 61.4875
+      },
+      "Agile": {
+        "open": 0.4125,
+        "identified": 60.0875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 89,
+      "Waterfall": {
+        "open": 3.8,
+        "identified": 61.725
+      },
+      "Agile": {
+        "open": 0.3375,
+        "identified": 60.475
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 90,
+      "Waterfall": {
+        "open": 3.55,
+        "identified": 62.0375
+      },
+      "Agile": {
+        "open": 0.3625,
+        "identified": 60.95
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 91,
+      "Waterfall": {
+        "open": 3.2,
+        "identified": 62.2875
+      },
+      "Agile": {
+        "open": 0.45,
+        "identified": 61.3
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 92,
+      "Waterfall": {
+        "open": 3.0875,
+        "identified": 62.725
+      },
+      "Agile": {
+        "open": 0.3875,
+        "identified": 61.6
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 93,
+      "Waterfall": {
+        "open": 2.8,
+        "identified": 62.8625
+      },
+      "Agile": {
+        "open": 0.3625,
+        "identified": 62.0375
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 94,
+      "Waterfall": {
+        "open": 2.6375,
+        "identified": 63.1875
+      },
+      "Agile": {
+        "open": 0.3125,
+        "identified": 62.2
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 95,
+      "Waterfall": {
+        "open": 2.5375,
+        "identified": 63.575
+      },
+      "Agile": {
+        "open": 0.2625,
+        "identified": 62.5125
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 96,
+      "Waterfall": {
+        "open": 2.375,
+        "identified": 63.8625
+      },
+      "Agile": {
+        "open": 0.2625,
+        "identified": 62.775
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 97,
+      "Waterfall": {
+        "open": 2.2375,
+        "identified": 64.175
+      },
+      "Agile": {
+        "open": 0.2375,
+        "identified": 62.925
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 98,
+      "Waterfall": {
+        "open": 2,
+        "identified": 64.35
+      },
+      "Agile": {
+        "open": 0.175,
+        "identified": 63.05
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 99,
+      "Waterfall": {
+        "open": 1.9,
+        "identified": 64.6625
+      },
+      "Agile": {
+        "open": 0.1875,
+        "identified": 63.1625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 100,
+      "Waterfall": {
+        "open": 1.8,
+        "identified": 64.8875
+      },
+      "Agile": {
+        "open": 0.1375,
+        "identified": 63.2875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 101,
+      "Waterfall": {
+        "open": 1.6625,
+        "identified": 65.15
+      },
+      "Agile": {
+        "open": 0.15,
+        "identified": 63.4125
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 102,
+      "Waterfall": {
+        "open": 1.575,
+        "identified": 65.45
+      },
+      "Agile": {
+        "open": 0.15,
+        "identified": 63.4625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 103,
+      "Waterfall": {
+        "open": 1.425,
+        "identified": 65.675
+      },
+      "Agile": {
+        "open": 0.0875,
+        "identified": 63.4875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 104,
+      "Waterfall": {
+        "open": 1.3625,
+        "identified": 65.925
+      },
+      "Agile": {
+        "open": 0.0875,
+        "identified": 63.5375
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 105,
+      "Waterfall": {
+        "open": 1.3,
+        "identified": 66.225
+      },
+      "Agile": {
+        "open": 0.075,
+        "identified": 63.575
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 106,
+      "Waterfall": {
+        "open": 1.3125,
+        "identified": 66.5125
+      },
+      "Agile": {
+        "open": 0.075,
+        "identified": 63.65
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 107,
+      "Waterfall": {
+        "open": 1.175,
+        "identified": 66.7125
+      },
+      "Agile": {
+        "open": 0.05,
+        "identified": 63.7
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 108,
+      "Waterfall": {
+        "open": 1.1,
+        "identified": 66.9125
+      },
+      "Agile": {
+        "open": 0.075,
+        "identified": 63.8
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 109,
+      "Waterfall": {
+        "open": 0.9375,
+        "identified": 67.0375
+      },
+      "Agile": {
+        "open": 0.05,
+        "identified": 63.8625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 110,
+      "Waterfall": {
+        "open": 0.975,
+        "identified": 67.35
+      },
+      "Agile": {
+        "open": 0.0375,
+        "identified": 63.9
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 111,
+      "Waterfall": {
+        "open": 0.8125,
+        "identified": 67.45
+      },
+      "Agile": {
+        "open": 0.075,
+        "identified": 63.9625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 112,
+      "Waterfall": {
+        "open": 0.65,
+        "identified": 67.6125
+      },
+      "Agile": {
+        "open": 0.0625,
+        "identified": 64
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 113,
+      "Waterfall": {
+        "open": 0.7625,
+        "identified": 67.8625
+      },
+      "Agile": {
+        "open": 0.0625,
+        "identified": 64.0125
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 114,
+      "Waterfall": {
+        "open": 0.7125,
+        "identified": 68.0875
+      },
+      "Agile": {
+        "open": 0.075,
+        "identified": 64.0375
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 115,
+      "Waterfall": {
+        "open": 0.7,
+        "identified": 68.275
+      },
+      "Agile": {
+        "open": 0.075,
+        "identified": 64.05
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 116,
+      "Waterfall": {
+        "open": 0.6125,
+        "identified": 68.3625
+      },
+      "Agile": {
+        "open": 0.075,
+        "identified": 64.0625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 117,
+      "Waterfall": {
+        "open": 0.5,
+        "identified": 68.4625
+      },
+      "Agile": {
+        "open": 0.0625,
+        "identified": 64.075
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 118,
+      "Waterfall": {
+        "open": 0.4375,
+        "identified": 68.5625
+      },
+      "Agile": {
+        "open": 0.0375,
+        "identified": 64.0875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 119,
+      "Waterfall": {
+        "open": 0.35,
+        "identified": 68.625
+      },
+      "Agile": {
+        "open": 0.0375,
+        "identified": 64.0875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 120,
+      "Waterfall": {
+        "open": 0.3875,
+        "identified": 68.75
+      },
+      "Agile": {
+        "open": 0.0125,
+        "identified": 64.0875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 121,
+      "Waterfall": {
+        "open": 0.2875,
+        "identified": 68.8125
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.1
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 122,
+      "Waterfall": {
+        "open": 0.2375,
+        "identified": 68.875
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.1125
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 123,
+      "Waterfall": {
+        "open": 0.1375,
+        "identified": 68.8875
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.15
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 124,
+      "Waterfall": {
+        "open": 0.275,
+        "identified": 69.0875
+      },
+      "Agile": {
+        "open": 0.0125,
+        "identified": 64.1625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 125,
+      "Waterfall": {
+        "open": 0.2625,
+        "identified": 69.1375
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.2
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 126,
+      "Waterfall": {
+        "open": 0.25,
+        "identified": 69.2
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.225
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 127,
+      "Waterfall": {
+        "open": 0.2375,
+        "identified": 69.25
+      },
+      "Agile": {
+        "open": 0.0125,
+        "identified": 64.2875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 128,
+      "Waterfall": {
+        "open": 0.25,
+        "identified": 69.3375
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.2875
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 129,
+      "Waterfall": {
+        "open": 0.1875,
+        "identified": 69.3625
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.3125
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 130,
+      "Waterfall": {
+        "open": 0.225,
+        "identified": 69.425
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.3125
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 131,
+      "Waterfall": {
+        "open": 0.2125,
+        "identified": 69.4625
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.325
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 132,
+      "Waterfall": {
+        "open": 0.175,
+        "identified": 69.525
+      },
+      "Agile": {
+        "open": 0.025,
+        "identified": 64.325
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 133,
+      "Waterfall": {
+        "open": 0.1875,
+        "identified": 69.5625
+      },
+      "Agile": {
+        "open": 0.0125,
+        "identified": 64.3375
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 134,
+      "Waterfall": {
+        "open": 0.175,
+        "identified": 69.6
+      },
+      "Agile": {
+        "open": 0.0125,
+        "identified": 64.3375
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 135,
+      "Waterfall": {
+        "open": 0.175,
+        "identified": 69.625
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3375
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 136,
+      "Waterfall": {
+        "open": 0.15,
+        "identified": 69.6625
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3375
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 137,
+      "Waterfall": {
+        "open": 0.15,
+        "identified": 69.6875
+      },
+      "Agile": {
+        "open": 0.0125,
+        "identified": 64.35
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 138,
+      "Waterfall": {
+        "open": 0.125,
+        "identified": 69.7
+      },
+      "Agile": {
+        "open": 0.0125,
+        "identified": 64.35
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 139,
+      "Waterfall": {
+        "open": 0.1375,
+        "identified": 69.7375
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 140,
+      "Waterfall": {
+        "open": 0.1125,
+        "identified": 69.75
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 141,
+      "Waterfall": {
+        "open": 0.0875,
+        "identified": 69.75
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 142,
+      "Waterfall": {
+        "open": 0.05,
+        "identified": 69.7625
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 143,
+      "Waterfall": {
+        "open": 0.05,
+        "identified": 69.775
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 144,
+      "Waterfall": {
+        "open": 0,
+        "identified": 69.775
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 145,
+      "Waterfall": {
+        "open": 0.0375,
+        "identified": 69.8125
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 146,
+      "Waterfall": {
+        "open": 0.05,
+        "identified": 69.825
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 147,
+      "Waterfall": {
+        "open": 0.0375,
+        "identified": 69.825
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 148,
+      "Waterfall": {
+        "open": 0.0375,
+        "identified": 69.8375
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 149,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.85
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 150,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.85
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 151,
+      "Waterfall": {
+        "open": 0.05,
+        "identified": 69.8875
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 152,
+      "Waterfall": {
+        "open": 0.05,
+        "identified": 69.8875
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 153,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.8875
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 154,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.8875
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 155,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.9125
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 156,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.95
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 157,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.95
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 158,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.9625
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 159,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.9625
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 160,
+      "Waterfall": {
+        "open": 0.025,
+        "identified": 69.975
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 161,
+      "Waterfall": {
+        "open": 0.0125,
+        "identified": 69.975
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 162,
+      "Waterfall": {
+        "open": 0.0125,
+        "identified": 69.975
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 163,
+      "Waterfall": {
+        "open": 0.0125,
+        "identified": 69.975
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 164,
+      "Waterfall": {
+        "open": 0,
+        "identified": 69.975
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 165,
+      "Waterfall": {
+        "open": 0.0125,
+        "identified": 69.9875
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 166,
+      "Waterfall": {
+        "open": 0.0125,
+        "identified": 69.9875
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 167,
+      "Waterfall": {
+        "open": 0,
+        "identified": 70
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 168,
+      "Waterfall": {
+        "open": 0,
+        "identified": 70
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 169,
+      "Waterfall": {
+        "open": 0,
+        "identified": 70
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    },
+    {
+      "day": 170,
+      "Waterfall": {
+        "open": 0,
+        "identified": 70
+      },
+      "Agile": {
+        "open": 0,
+        "identified": 64.3625
+      },
+      "CA": {
+        "open": 0,
+        "identified": 60.475
+      }
+    }
+  ]
+}

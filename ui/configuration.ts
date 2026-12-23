@@ -1,12 +1,12 @@
 import { config, defaults, type Config } from '../model.js';
 export const channelNames=['Existing what','Future what','Existing how','Future how'] as const;
-export const environmentKeys = ['CG','story_size','build_variability','requirements_complexity','code_complexity','density','confidence_decay','CI0','CF0','I0','initial_understood_scope','tG','scope_change_magnitude','release_rule'] as const;
+export const environmentKeys = ['CG','build_variability','requirements_complexity','code_complexity','density','confidence_decay','CI0','CF0','I0','initial_understood_scope','tG','scope_change_magnitude','release_rule'] as const;
 export const strategyKeys = ['thetaI','thetaF','thetaR','decision_policy','examination_trigger','examination_interval','world_model','action_dependent_decay','risk_transfer_on_build'] as const;
 export const capabilityKeys = ['fR','kR','kB','betaB','reviewRequired','tDB','fDB','kDB'] as const;
 export type Environment = Pick<Config,typeof environmentKeys[number]>;
 export type Strategy = Pick<Config,typeof strategyKeys[number]>;
 export type Capabilities = Pick<Config,typeof capabilityKeys[number]> & {channels:{cost:number;rate:number}[]};
-export type ProcessOverrides = Partial<Pick<Config,'CG'|'story_size'|'release_rule'>>;
+export type ProcessOverrides = Partial<Pick<Config,'CG'|'release_rule'>>;
 export type ScenarioEnvironment = Pick<Environment,'confidence_decay'|'density'|'requirements_complexity'|'code_complexity'|'build_variability'|'scope_change_magnitude'>;
 export type Scenario = {environment?:Partial<ScenarioEnvironment>;name:string; strategy:Strategy; capabilities:Capabilities; process?:ProcessOverrides};
 export type Job = {scenarios:Scenario[];environment:Environment;size:number;people:number;runs:number;seed:number;checkpoint:number;branches:number;deadline?:number;forecastInterval?:number;expenditure_multiplier?:number};
@@ -21,13 +21,13 @@ export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional
 export function applyStrategyPreset(s:Scenario,preset:string):void {
  s.strategy={...defaultStrategy(),...strategies[preset]};
  if(preset==='Agile'){
-  s.process={CG:.9,story_size:2.7,release_rule:'strict'};
+  s.process={CG:.9,release_rule:'strict'};
   Object.assign(s.capabilities,{reviewRequired:true,tDB:0,fDB:.081,fR:1});
   s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:i%2===0?1:4}));
   return;
  }
  if(preset!=='TSP')return;
- s.process={CG:.9,story_size:2.27,release_rule:'strict'};
+ s.process={CG:.9,release_rule:'strict'};
  Object.assign(s.capabilities,{reviewRequired:true,tDB:0,fDB:.155,fR:.5});
  s.capabilities.channels=s.capabilities.channels.map((c,i)=>({...c,cost:i%2===0?1:2}));
 }
@@ -36,7 +36,7 @@ export const defaultScenarios=()=>[newScenario('Waterfall','Balanced','Waterfall
 export function scenarioConfig(j:Job,s:Scenario):Config{
  const env={...j.environment,...s.environment},cap=s.capabilities;
  const combined=structuredClone(cap.channels);
- return config({...pick({...defaults,...s.strategy},strategyKeys),...pick({...defaults,...cap},capabilityKeys),...pick({...defaults,...env},environmentKeys),...s.process,channels:combined,T0:j.size,R:j.people});
+ return config({...pick({...defaults,...s.strategy},strategyKeys),...pick({...defaults,...cap},capabilityKeys),...pick({...defaults,...env},environmentKeys),...Object.fromEntries(Object.entries(s.process??{}).filter(([k])=>k==='CG'||k==='release_rule')),channels:combined,T0:j.size,R:j.people});
 }
 export function migrateScenario(s:{name:string;strategy?:Partial<Strategy>;capabilities?:Partial<Capabilities>&Partial<Config>;overrides?:Partial<Config>;process?:ProcessOverrides;environment?:Partial<ScenarioEnvironment>}):Scenario{
  const legacy={...defaults,...s.overrides,...s.capabilities};
@@ -45,7 +45,6 @@ export function migrateScenario(s:{name:string;strategy?:Partial<Strategy>;capab
  cap.channels=channelNames.map((_,i)=>({cost:s.capabilities?.channels?.[i]?.cost??legacy.channels?.[i]?.cost??(i%2?legacy.fDF:legacy.fDI)??legacy.fD,rate:s.capabilities?.channels?.[i]?.rate??legacy.channels?.[i]?.rate??(i%2?legacy.kDF:legacy.kDI)??legacy.kD}));
  const process:ProcessOverrides={};
  if(s.process?.CG!=null)process.CG=s.process.CG;
- if(s.process?.story_size!=null)process.story_size=s.process.story_size;
  if(s.process?.release_rule!=null)process.release_rule=s.process.release_rule;
  return {name:s.name,strategy:pick({...defaults,...s.overrides,...s.strategy},strategyKeys),capabilities:cap,...(s.environment?{environment:Object.fromEntries(Object.entries(s.environment).filter(([k])=>['confidence_decay','density','requirements_complexity','code_complexity','build_variability','scope_change_magnitude'].includes(k)))}:{}),...(Object.keys(process).length?{process}:{})};
 }

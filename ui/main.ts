@@ -12,7 +12,7 @@ let resultOrigin='Default experiment', resultState='complete', runGeneration=0;
 const fingerprint=(j:Job)=>JSON.stringify(j,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 function refreshResultContext(){const node=$('result-context');if(!lastJob)return;let changed=true;try{changed=fingerprint(readJob())!==fingerprint(lastJob)}catch{}const j=lastJob;node.textContent=resultOrigin+' · '+j.size+' building units · '+j.people+' people · '+j.runs+' simulations per scenario · seed '+j.seed+(resultState==='partial'?' · Partial results':resultState==='running'?' · Running…':'')+(changed?' · Configuration changed; run to update these results.':'');node.classList.toggle('stale',changed);}
 type NumericField=[string,string,number,number];
-const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['story_size','Story size',.1,1000],['build_variability','Building variability',0,.99],['density','Question density',0,1],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['confidence_decay','Confidence decay rate (per day, 10 people)',0,1],['I0','Initial accepted investment',0,1000]];
+const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['build_variability','Building variability',0,.99],['density','Question density',0,1],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['confidence_decay','Confidence decay rate (per day, 10 people)',0,1],['I0','Initial accepted investment',0,1000]];
 const strategyFields:NumericField[]=[['thetaI',priorityDefinitions[0].label,.01,100],['thetaF',priorityDefinitions[1].label,.01,100],['thetaR',priorityDefinitions[2].label,.01,100]];
 const capabilityFields:NumericField[]=[['fR',parameterLabels.fR,0,100],['kR',parameterLabels.kR,.01,100],['kB',parameterLabels.kB,.01,100],['betaB',parameterLabels.betaB,0,1],['kDB',parameterLabels.kDB,0,1000],['fDB',parameterLabels.fDB,.000001,100],['tDB',parameterLabels.tDB,0,1000]];
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
@@ -68,7 +68,7 @@ function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement
      const examinationPriorities=controls.slice(0,2);
      const refreshPriorities=()=>{const economic=(p.strategy.examination_trigger??'economic')==='economic';for(const label of examinationPriorities){label.hidden=!economic;label.querySelector('input')!.disabled=!economic;}};
      policyFields[0].querySelector('select')!.addEventListener('change',refreshPriorities);refreshPriorities();
-     controls.push(...policyFields,...environmentFields.filter(f=>['CG','story_size'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
+     controls.push(...policyFields,...environmentFields.filter(f=>['CG'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
     }else{
      const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' detection setup cost',0,100]),numberField(c.team.channels[k],['rate',n+' detection effectiveness',.01,1000])])];
     }
@@ -313,4 +313,5 @@ async function loadInitialExperiment(){
  }catch{if(generation===runGeneration)run();}
 }
 void loadInitialExperiment();
+
 
