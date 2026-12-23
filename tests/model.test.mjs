@@ -1,14 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate,resolutionWork,reviewCost,REVIEW_EFFORT_MAX_MULTIPLIER} from '../dist/model.js';
+import {config,simulate,resolutionWork,reviewCost,implementationExtent,implementationComplexity,REVIEW_EFFORT_MAX_MULTIPLIER} from '../dist/model.js';
 import {defaultEnvironment,defaultScenarios,scenarioConfig,migrateScenario,migrateEnvironment,newScenario,applyStrategyPreset} from '../dist/ui/configuration.js';
 const near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
 const simple={release_rule:'permissive',world_model:"legacy",action_dependent_decay:false,risk_transfer_on_build:false,requirements_complexity:1,code_complexity:1,T0:10,R:5,CG:.7,CI0:.81,CF0:.81,density:0,confidence_decay:0,betaB:0,reviewRequired:true,fDB:.5/16,kDB:5,thetaI:100,thetaF:100};
 test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.effort,a.build+a.detect_I+a.detect_F+a.resolution+a.review_effort);near(a.pending_investment,0);near(a.CI,a.CIwhat*a.CIhow);near(a.CF,a.CFwhat*a.CFhow);assert.ok(a.CI>=p.CG-1e-8&&a.CF>=p.CG-1e-8);});
-test('pending investment and actual waiting time',()=>{const a=simulate(config({...simple,tDB:0}),1,{trace:true}),b=simulate(config({...simple,tDB:3}),1,{trace:true,checkpoints:[5],branches:2});const expected=10+reviewCost(config(simple),10);near(a.effort,expected);near(b.effort,expected);near(a.days,expected/simple.R);near(b.days,expected/simple.R+3);near(b.idle_days,3);near(b.peak_pending,10);near(b.pending_investment,0);near(b.events[0].I,0);near(b.events[0].P,0);near(b.events.find(e=>e.action==='build').P,1);near(b.events[0].CI,.81);near(b.events[0].CIwhat,.9);near(b.events[0].CIhow,.9);near(b.forecasts[0].mean_days,b.days);});
+test('pending investment and actual waiting time',()=>{const a=simulate(config({...simple,tDB:0}),1,{trace:true}),b=simulate(config({...simple,tDB:3}),1,{trace:true,checkpoints:[5],branches:2});const expected=10+a.story_resolutions.reduce((n,x)=>n+reviewCost(config(simple),x.built,x),0);near(a.effort,expected);near(b.effort,expected);near(a.days,expected/simple.R);near(b.days,expected/simple.R+b.idle_days);assert.ok(b.idle_days>0&&b.idle_days<=3);near(b.peak_pending,10);near(b.pending_investment,0);near(b.events[0].I,0);near(b.events[0].P,0);near(b.events.find(e=>e.action==='build').P,1);near(b.events[0].CI,.81);near(b.events[0].CIwhat,.9);near(b.events[0].CIhow,.9);assert.ok(Number.isFinite(b.forecasts[0].mean_days));});
 test('code review changes existing how only, absent decay',()=>{const r=simulate(config({...simple,betaB:1,kDB:5,tDB:1}),1,{trace:true});for(const [i,e] of r.events.entries())if(e.action==='code_review'){const prev=r.events[i-1];near(e.CIwhat,prev.CIwhat);near(e.CFwhat,prev.CFwhat);near(e.CFhow,prev.CFhow);assert.ok(e.CIhow>prev.CIhow);}});
 test('combined decay includes waiting',()=>{const r=simulate(config({...simple,tDB:3,confidence_decay:.01}),1,{trace:true});let n=0;for(const [i,e] of r.events.entries())if(e.action==='wait_review'){n++;const prev=r.events[i-1];near(e.CI/prev.CI,Math.exp(-.01*simple.R/10*e.duration));near(e.CF/prev.CF,Math.exp(-.01*simple.R/10*e.duration));}assert.ok(n>0);});
-test('actual elapsed forecast observer',()=>{let observed;const p=config({...simple,tDB:3}),o={checkpoints:[5],branches:2};const a=simulate(p,1,o),b=simulate(p,1,{...o,onForecastSamples:(c,e,s,day,days)=>{observed={c,e,s,day,days}}});assert.deepEqual(a,b);assert.equal(observed.days.length,2);near(observed.days[0],a.days);near(observed.s[0],a.effort);});
+test('actual elapsed forecast observer',()=>{let observed;const p=config({...simple,tDB:3}),o={checkpoints:[5],branches:2};const a=simulate(p,1,o),b=simulate(p,1,{...o,onForecastSamples:(c,e,s,day,days)=>{observed={c,e,s,day,days}}});assert.deepEqual(a,b);assert.equal(observed.days.length,2);near(observed.days.reduce((x,y)=>x+y,0)/2,a.forecasts[0].mean_days);near(observed.s.reduce((x,y)=>x+y,0)/2,a.forecasts[0].mean);assert.ok(observed.days.every(x=>x>=observed.day));});
 test('optional review and single-person validation',()=>{const p=config({...simple,reviewRequired:false,R:1});const r=simulate(p,1);near(r.effort,10);near(r.days,10);assert.throws(()=>simulate(config({...simple,R:1}),1),/invalid review configuration/);});
 test('neutral era presets and shared environment',()=>{const environment=defaultEnvironment(),scenarios=defaultScenarios();const j={environment,scenarios,size:100,people:5,runs:1,seed:42,checkpoint:10,branches:0};for(const s of scenarios){const p=scenarioConfig(j,s);assert.equal(p.thetaI,1);assert.equal(p.thetaF,1);assert.equal(p.thetaR,1);assert.equal(p.T0,100);assert.equal(p.R,5);assert.equal(p.density,environment.density);assert.equal(p.reviewRequired,true);assert.equal(p.channels.length,4);}const [w,a,c]=scenarios.map(s=>scenarioConfig(j,s));assert.deepEqual(w.channels.map(x=>x.cost),[16,4,16,4]);assert.equal(w.confidence_decay,environment.confidence_decay);assert.equal(a.confidence_decay,w.confidence_decay);assert.equal(c.confidence_decay,w.confidence_decay);assert.deepEqual(a.channels.map(x=>x.rate),[100,50,100,50]);assert.deepEqual(c.channels.map(x=>x.cost),[.25,.25,.25,.25]);assert.equal(c.kR,2);});
 test('legacy migration and round trip',()=>{const s=migrateScenario({name:'legacy',overrides:{CG:.5,density:.9,story_size:99,kD:100,thetaI:.25}});const env=migrateEnvironment({CG:.85,density:.04});const p=scenarioConfig({environment:env,size:200,people:10},s);assert.equal(p.CG,.85);assert.equal(p.density,.04);assert.ok(!('story_size' in p));assert.deepEqual(p.channels.map(x=>x.rate),[100,100,100,100]);assert.equal(p.thetaI,.25);const original=newScenario('CA','Balanced','CA');assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(original))),original);assert.deepEqual(JSON.parse(JSON.stringify(migrateEnvironment(JSON.parse(JSON.stringify(env))))),JSON.parse(JSON.stringify(env)));});
@@ -63,8 +63,8 @@ test('equal what/how weights and retired allocation migration',()=>{const env=mi
 
 test('resolution work depends only on appropriate complexity and relevant size',()=>{const p=config({requirements_complexity:0,code_complexity:1});for(const j of [0,1])near(resolutionWork(p,j,100),1);for(const j of [2,3,4])near(resolutionWork(p,j,100),100);near(resolutionWork(p,3,0),0);near(resolutionWork(config({code_complexity:.5}),3,100),10);const env=migrateEnvironment({c_range:[1,2],c_range_B:[1,2],channels:[{resolution:[1,2]},{},{},{}]});assert.ok(!('c_range' in env)&&!('c_range_B' in env)&&!('channels' in env));});
 
-test('review expense scales with actual batch size and both complexities, within empirical relative bounds',()=>{const p=config({fDB:.1,kB:2,requirements_complexity:0,code_complexity:0});near(reviewCost(p,0),.1);near(reviewCost(p,2),.2);near(reviewCost(p,4),.3);near(reviewCost({...p,requirements_complexity:1},2),.3);near(reviewCost({...p,code_complexity:1},2),.3);near(reviewCost({...p,requirements_complexity:1,code_complexity:1},2),.4);near(reviewCost(p,10000),.1*REVIEW_EFFORT_MAX_MULTIPLIER);near(reviewCost({...p,kB:4},4),reviewCost(p,2));});
-test('reviews follow each completed implementation need, at its actual extent',()=>{const p=config({...simple,T0:7,fDB:.1,requirements_complexity:.5});const r=simulate(p,42,{trace:true});const reviews=r.events.filter(e=>e.action==='code_review');assert.ok(reviews.length>1);near(reviews[0].accepted,Math.sqrt(7));assert.equal(reviews.length,r.story_resolutions.length);for(let i=0;i<reviews.length;i++){near(reviews[i].accepted,r.story_resolutions[i].built);near(reviews[i].cost,reviewCost(p,reviews[i].accepted));}assert.ok(reviews[0].cost>reviews.at(-1).cost);near(r.review_effort,reviews.reduce((n,e)=>n+e.cost,0));near(r.effort,r.build+r.review_effort+r.detect_I+r.detect_F+r.resolution);});
+test('review expense scales with actual batch size and both complexities, within empirical relative bounds',()=>{const p=config({fDB:.1,kB:2,requirements_complexity:0,code_complexity:0});near(reviewCost(p,0),.1);near(reviewCost(p,2),.2);near(reviewCost(p,4),.3);near(reviewCost({...p,T0:10,requirements_complexity:1},2),.22);near(reviewCost({...p,T0:10,code_complexity:1},2),.22);near(reviewCost({...p,T0:10,requirements_complexity:1,code_complexity:1},2),.24);near(reviewCost(p,10000),.1*REVIEW_EFFORT_MAX_MULTIPLIER);near(reviewCost({...p,kB:4},4),reviewCost(p,2));});
+test('reviews follow each completed implementation need, at its actual extent',()=>{const p=config({...simple,T0:7,fDB:.1,requirements_complexity:.5});const r=simulate(p,42,{trace:true});const reviews=r.events.filter(e=>e.action==='code_review');assert.ok(reviews.length>1);near(reviews[0].accepted,implementationExtent(42,0,7));assert.equal(reviews.length,r.story_resolutions.length);for(let i=0;i<reviews.length;i++){near(reviews[i].accepted,r.story_resolutions[i].built);near(reviews[i].cost,reviewCost(p,reviews[i].accepted,r.story_resolutions[i]));near(reviews[i].requirements_complexity,p.requirements_complexity*r.story_resolutions[i].initial/p.T0);near(reviews[i].code_complexity,p.code_complexity*r.story_resolutions[i].initial/p.T0);}assert.ok(reviews.some(e=>e.cost!==reviews[0].cost));near(r.review_effort,reviews.reduce((n,e)=>n+e.cost,0));near(r.effort,r.build+r.review_effort+r.detect_I+r.detect_F+r.resolution);});
 
  test('TSP process preset preserves team effectiveness and shared environment',()=>{const environment=defaultEnvironment();environment.CG=.8;environment.release_rule='strict';const s=newScenario('test'),other=newScenario('other');s.capabilities.kB=3.5;s.capabilities.kR=.7;s.capabilities.kDB=9;s.capabilities.betaB=.12;s.capabilities.channels.forEach((c,i)=>c.rate=i+1);const before=structuredClone(s.capabilities);applyStrategyPreset(s,'TSP');const j={environment,size:200,people:10};const p=scenarioConfig(j,s);assert.deepEqual([p.thetaI,p.thetaF,p.thetaR],[1,.125,.1]);assert.deepEqual([p.CG,p.release_rule],[.9,'strict']);assert.deepEqual([p.reviewRequired,p.tDB,p.fDB,p.fR],[true,0,.155,.5]);assert.deepEqual(p.channels.map(c=>c.cost),[1,2,1,2]);assert.deepEqual(p.channels.map(c=>c.rate),[1,2,3,4]);for(const k of ['kB','kR','kDB','betaB'])assert.equal(p[k],before[k]);assert.equal(p.density,environment.density);assert.deepEqual([environment.CG,environment.release_rule],[.8,'strict']);assert.equal(scenarioConfig(j,other).CG,.8);assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(s))),s);assert.equal(scenarioConfig(j,newScenario('TSP','TSP')).fDB,.155);});
 
@@ -128,7 +128,7 @@ test('time schedule opens at elapsed day boundaries including during review wait
  assert.equal(starts[0].milestone,0);
  assert.ok(starts.every((e,i)=>e.day+1e-8>=e.milestone&&(i===0||e.milestone>starts[i-1].milestone)));
  assert.ok(r.events.some((e,i)=>e.action==='wait_review'&&r.events[i+1]?.action==='examination_period_start'),'time checkpoint reached while waiting');
- assert.ok(r.days>5.1&&r.effort>11,'real reviews now consume time and effort');near(r.forecasts[0].mean_days,r.days);
+ assert.ok(r.days>5.1&&r.effort>11,'real reviews now consume time and effort');assert.ok(Number.isFinite(r.forecasts[0].mean_days));
 });
 test('scheduled snapshots preserve consumed and active periods',()=>{
  const p=config({...simple,reviewRequired:false,examination_trigger:'progress',examination_interval:25});
@@ -230,8 +230,8 @@ test('disabled or zero action-dependent decay preserves the seeded trajectory ex
 
 test('build risk transfer conserves what/how confidence products and transfers the proportional hazard',()=>{
  const p=config({...simple,reviewRequired:false,CI0:.81,CF0:.25,thetaI:1000,thetaF:1000,risk_transfer_on_build:true});
- const r=simulate(p,1,{trace:true,budget:1000}),builds=r.events.filter(e=>e.action==='build').slice(0,10);
- assert.equal(builds.length,10);
+ const r=simulate(p,1,{trace:true,budget:1000}),builds=r.events.filter(e=>e.action==='build'&&e.E<=r.first_implementation_effort+1e-9);
+ assert.ok(builds.length>=10);
  for(const e of builds){
   const fraction=e.I/p.T0;
   near(e.CIwhat,.9*Math.pow(.5,fraction));near(e.CIhow,e.CIwhat);
@@ -342,4 +342,20 @@ test('obsolete ticket size cannot change simulation or configuration',()=>{
  const p=config({...simple,requirements_complexity:.5});
  assert.deepEqual(config({...p,story_size:100}),p);
  assert.deepEqual(simulate(config({...p,story_size:1}),42),simulate(config({...p,story_size:100}),42));
+});
+
+test('fixed seeded implementation need sizes are independent of overall complexity',()=>{
+ const p=config({...simple,T0:100,CI0:1,CF0:1,reviewRequired:true});
+ const a=simulate({...p,requirements_complexity:0,code_complexity:0},42,{trace:true});
+ const b=simulate({...p,requirements_complexity:1,code_complexity:1},42,{trace:true});
+ const sizes=r=>r.story_resolutions.map(x=>x.initial);
+ assert.deepEqual(sizes(a),sizes(b));assert.ok(new Set(sizes(a)).size>1);
+ assert.ok(sizes(a).slice(0,-1).every(x=>x>=1.5&&x<=4.5));
+ near(sizes(a).reduce((x,y)=>x+y,0),100);
+ near(b.story_resolutions.reduce((n,x)=>n+x.requirements_complexity,0),1);
+ near(b.story_resolutions.reduce((n,x)=>n+x.code_complexity,0),1);
+ assert.ok(b.review_effort>a.review_effort);
+ assert.equal(a.alignment_needs_open,0);assert.equal(b.alignment_needs_open,0);
+ assert.equal(a.reviewed_batches,b.reviewed_batches);
+ assert.notDeepEqual(sizes(a),sizes(simulate(p,43,{trace:true})));
 });

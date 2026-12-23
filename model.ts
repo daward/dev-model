@@ -102,10 +102,15 @@ export function resolutionWork(p:Config,j:number,size:number):number {
 }
 /** Observed team-61 gross review-session P90/P10 = 147.2/6; rounded to 24.5. */
 export const REVIEW_EFFORT_MAX_MULTIPLIER=24.5;
-/** Nominal build days normalize the work unit; both complexities increase review effort. */
-export function reviewCost(p:Config,amount:number):number {
+export interface NeedComplexity { requirements_complexity:number; code_complexity:number }
+export function implementationComplexity(p:Config,amount:number,scope:number):NeedComplexity {
+    const share=scope>0?Math.min(1,Math.max(0,amount/scope)):0;
+    return {requirements_complexity:p.requirements_complexity*share,code_complexity:p.code_complexity*share};
+}
+/** Review cost depends on the completed need's own complexity, not the whole project's. */
+export function reviewCost(p:Config,amount:number,complexity:NeedComplexity=implementationComplexity(p,amount,p.T0)):number {
     const minimum=p.fDB??.25;
-    const multiplier=1+Math.max(0,amount)/p.kB*(1+p.requirements_complexity+p.code_complexity);
+    const multiplier=1+Math.max(0,amount)/p.kB*(1+complexity.requirements_complexity+complexity.code_complexity);
     return minimum*Math.min(REVIEW_EFFORT_MAX_MULTIPLIER,multiplier);
 }
 const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
@@ -213,20 +218,23 @@ class DiscoveryStreams {
     } this.left[j] -= m; return n; }
     mark(p: Config, j: number) { return draw(p, j, this.marks[j]); }
 }
-export interface BuildingUncertainty {
+export interface BuildingUncertainty extends NeedComplexity {
     remaining: number;
     initial: number;
     built: number;
     spent: number;
 }
-export interface StoryResolution {
+export interface StoryResolution extends NeedComplexity {
     initial: number;
     built: number;
     effort: number;
 }
-/** Size of an actionable implementation need, using the same locality law as other alignment needs. */
-export function implementationExtent(p:Config, remaining:number):number {
-    return affectedWork(remaining,p.requirements_complexity);
+/** Fixed modeling convention, not a tunable process or capability parameter. */
+export const IMPLEMENTATION_NEED_MEAN=3;
+/** Uniform +/-50%; independent of examination and building random streams. */
+export function implementationExtent(seed:number,index:number,remaining:number):number {
+    const fraction=new Random(seedOf(seed,1000033,index+311)).random();
+    return Math.min(Math.max(0,remaining),IMPLEMENTATION_NEED_MEAN*(.5+fraction));
 }
 /** Remaining estimated scope is not a list of alignment needs. Items are opened by work selection or discovered consequences. */
 export class BuildQueue {
@@ -237,22 +245,22 @@ export class BuildQueue {
     resolved: StoryResolution[] = [];
     constructor(public remaining: number) {}
     get identified() { return sum(this.items.map(x=>x.remaining)); }
-    open(amount:number) {
+    open(amount:number,p:Config,scope:number) {
         const x=Math.min(amount,Math.max(0,this.remaining-this.identified));
         if(x<=1e-9)return false;
-        this.items.push({remaining:x,initial:x,built:0,spent:0});
+        this.items.push({remaining:x,initial:x,built:0,spent:0,...implementationComplexity(p,x,scope)});
         this.added++;
         return true;
     }
-    resize(target: number, identifyIncrease=true) {
+    resize(target: number) {
         const delta=target-this.remaining;
         this.remaining=target;
-        if(delta>1e-9&&identifyIncrease)this.open(delta);
         while(this.identified>target+1e-9){
             const x=this.items[this.items.length-1];
             x.remaining-=Math.min(x.remaining,this.identified-target);
             if(x.remaining<=1e-9){this.items.pop();this.cancelled++;}
         }
+        return Math.max(0,delta);
     }
     consume(amount: number, effort: number) {
         const x=this.items[0];
@@ -260,7 +268,7 @@ export class BuildQueue {
         x.remaining-=amount;this.remaining-=amount;x.built+=amount;x.spent+=effort;
         if(x.remaining<=1e-9){
             this.items.shift();this.completed++;
-            this.resolved.push({initial:x.initial,built:x.built,effort:x.spent});
+            this.resolved.push({initial:x.initial,built:x.built,effort:x.spent,requirements_complexity:x.requirements_complexity,code_complexity:x.code_complexity});
             return true;
         }
         return false;
@@ -268,9 +276,9 @@ export class BuildQueue {
     copy() { const q = new BuildQueue(this.remaining); q.items = this.items.map(x => ({ ...x })); q.completed = this.completed; q.cancelled = this.cancelled; q.added = this.added; q.resolved = this.resolved.map(x => ({ ...x })); return q; }
 }
 /** Approximate review expenditure in economic projections, using actionable extent rather than ticket size. */
-function projectedReviewCost(p:Config,remaining:number,amount:number):number {
-    const extent=implementationExtent(p,remaining);
-    return extent>1e-9?reviewCost(p,extent)*amount/extent:0;
+function projectedReviewCost(p:Config,remaining:number,amount:number,scope:number):number {
+    const extent=Math.min(IMPLEMENTATION_NEED_MEAN,remaining);
+    return extent>1e-9?reviewCost(p,extent,implementationComplexity(p,extent,scope))*amount/extent:0;
 }
 export function buildMultiplier(seed: number, index: number, v: number) { return v ? 1 + v * (2 * new Random(seedOf(seed, 1000003, index * 104729 + 901)).random() - 1) : 1; }
 export function flow(H: number, a: number, b: number, x: number): [
@@ -329,7 +337,7 @@ export function deliveryQuality(p: Config, I: number, T: number, H: number[], kn
 ][])
     for (const [k, v] of Object.entries(evaluate(items)))
         out[name + '_' + k] = v; out.qa_build_effort = out.qa_repair / p.kB; return out; }
-export interface PendingReview { amount: number; ready: number; opportunities: number; }
+export interface PendingReview extends Partial<NeedComplexity> { amount: number; ready: number; opportunities: number; }
 export interface Snapshot {
     pending?: PendingReview[];
     openPending?: number;
@@ -496,7 +504,7 @@ function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
     };
     for(let i=0;i<=M;i++)for(let k=0;k<=M;k++)V[N*cells+i*stride+k]=terminal(j0,H[i])+terminal(j1,H[k]);
     function transitions(A:number,b:number){
-        const end=Math.min(total,A+b), spend=b/p.kB+(p.reviewRequired?projectedReviewCost(p,total-A,b):0);
+        const end=Math.min(total,A+b), spend=b/p.kB+(p.reviewRequired?projectedReviewCost(p,total-A,b,total):0);
         const drift=a*spend, transfer=p.risk_transfer_on_build?Math.min(1,b/Math.max(1e-9,total-A)):0;
         const codeRate=p.reviewRequired?(p.kDB??5):(p.kDB??detectionRate(p,3)*(p.incidentalScale??1));
         const incidental=j0===3?(-Math.expm1(b*Math.log1p(-p.betaB*(-Math.expm1(-codeRate/p.kB/qsize(3,end)))))):0;
@@ -596,9 +604,23 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const initialActual=trackActual?actualState():undefined;
     const detectionSize = (j:number) => examinationSize(isExisting(j) ? exposed() : T-exposed(),questionComplexity(p,j));
     const physicalSize = (j:number) => trackActual&&!isExisting(j)?examinationSize(actualRemaining(),questionComplexity(p,j)):detectionSize(j);
-    const submit = () => { if(openPending > 1e-9) {pending.push({amount:openPending,ready:elapsed+latency,opportunities:openOpportunities});openPending=0;openOpportunities=0;} };
+    const submit = (item?:BuildingUncertainty) => { if(openPending > 1e-9) {const complexity=item?{requirements_complexity:item.requirements_complexity,code_complexity:item.code_complexity}:implementationComplexity(p,openPending,T);pending.push({amount:openPending,ready:elapsed+latency,opportunities:openOpportunities,...complexity});openPending=0;openOpportunities=0;} };
     if(o.snapshot&&!o.snapshot.queue&&openPending>1e-9)throw Error('Snapshot must include active implementation need');
     const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
+    const identifyImplementation=(amount:number)=>{
+        const extent=implementationExtent(seed,queue.added,amount);
+        return queue.open(extent,p,T);
+    };
+    function resizeImplementation(target:number) {
+        const active=queue.items[0],increase=queue.resize(target);
+        if(gated&&openPending>1e-9&&active&&!queue.items.includes(active))submit(active);
+        let remainder=increase;
+        while(remainder>1e-9){
+            const previous=queue.identified;
+            if(!identifyImplementation(remainder))break;
+            remainder-=queue.identified-previous;
+        }
+    }
     let carriedRate = o.snapshot?.carried_rate ?? null;
     const currentMultiplier = () => carriedRate ?? buildMultiplier(seed, Math.trunc(trial), p.build_variability);
     const startElapsed=elapsed; let reviewEffort=0, idleDays=0, reviewedBatches=0, peakPending=P(), pendingArea=0;
@@ -666,11 +688,12 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     }
     function completeReview() {
         const batch=pending[0]; check(batch.ready<=elapsed+1e-9,'review not ready');
-        const cost=reviewCost(p,batch.amount); spend(cost); reviewEffort+=cost;
+        const complexity={requirements_complexity:batch.requirements_complexity??implementationComplexity(p,batch.amount,T).requirements_complexity,code_complexity:batch.code_complexity??implementationComplexity(p,batch.amount,T).code_complexity};
+        const cost=reviewCost(p,batch.amount,complexity); spend(cost); reviewEffort+=cost;
         // Feedback applies only after reviewer effort has been spent; confidence gain is independent of deliberate examination.
         const removed=H[3]*(-Math.expm1(-reviewRate*(batch.opportunities/p.kB)/detectionSize(3)));
         H[3]-=removed; const found=discover(2,removed/m[2][0]);
-        pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost});
+        pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost,...complexity});
     }
     function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); counts[j] += n; for (let i = 0; i < n; i++)
         {
@@ -703,7 +726,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const n=discover(j,removed);
         if(fixedScope&&(j===0||j===1)&&H[0]+H[1]<=1e-10){
             const correction=p.T0-T-sum(known.map(item=>item[2]));
-            if(Math.abs(correction)>1e-9){T+=correction;N+=correction;queue.resize(Math.max(0,T-exposed()));if(gated&&openPending>1e-9&&!queue.items.some(x=>x.built>0))submit();}
+            if(Math.abs(correction)>1e-9){T+=correction;N+=correction;resizeImplementation(Math.max(0,T-exposed()));}
         }
         log('review' , { channel: j, found: n, cost: x + overhead, ...(trackActual?{estimated_cost:estimated+overhead}:{}) }); }
     const value = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
@@ -760,7 +783,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         };
         function projectedBuild(h:number[],a:number,b:number):{h:number[];cost:number}{
             if(b<=0)return {h:h.slice(),cost:0};
-            const cost=b/p.kB+(gated?projectedReviewCost(p,T-a,b):0);
+            const cost=b/p.kB+(gated?projectedReviewCost(p,T-a,b,T):0);
             const next=h.map((v,j)=>v+rate[j]*cost);
             if(p.action_dependent_decay){const dt=rate[1]*cost;next[0]+=Math.max(0,dt+Math.exp(-h[1])*Math.expm1(-dt));}
             if(p.risk_transfer_on_build){const f=Math.min(1,b/Math.max(1e-9,T-a));for(const j of [1,4]){const moved=next[j]*f;next[j]-=moved;next[j-1]+=moved;}}
@@ -826,7 +849,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         if(W<=1e-9)return undefined;
         // Quantize the observed estimate to 64 numerical intervals for reusable tables.
         // This is independent of work-item boundaries and review policy.
-        const grid=Math.max(1,startT/64),total=Math.max(grid,Math.ceil(T/grid)*grid),A=exposed(),step=Math.min(W,trial-gross,queue.items[0]?.remaining??implementationExtent(p,W));
+        const grid=Math.max(1,startT/64),total=Math.max(grid,Math.ceil(T/grid)*grid),A=exposed(),step=Math.min(W,trial-gross,queue.items[0]?.remaining??Math.min(W,IMPLEMENTATION_NEED_MEAN));
         const choices=[0,3].map(j=>repeatedTimingPlan(p,total,j).choice(A,W,H[j],H[j+1],step)).filter((x):x is Candidate=>!!x);
         return best(choices,c=>[c.net]);
     }
@@ -835,7 +858,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     // unrecognized correction, never actualScope, nor the actual future RNG.
     function chooseTiming(review:Candidate,W:number):number{
         const settings=o.timingLookahead!;
-        const delays=[...new Set([...Array.from({length:settings.maxStories},(_,i)=>Math.min(W,implementationExtent(p,W)*(i+1))),W])].filter(x=>x>1e-9);
+        const delays=[...new Set([...Array.from({length:settings.maxStories},(_,i)=>Math.min(W,IMPLEMENTATION_NEED_MEAN*(i+1))),W])].filter(x=>x>1e-9);
         const alternatives=[0,...delays];
         const costs=alternatives.map(()=>0);
         const decision=++timingDecisions;
@@ -956,8 +979,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 if(trackActual&&!fixedScope)actualScope+=actual-n;
                 L += loss;
                 N += actual;
-                queue.resize(Math.max(0, T - exposed()));
-                if(gated&&openPending>1e-9&&!queue.items.some(x=>x.built>0))submit();
+                resizeImplementation(Math.max(0, T - exposed()));
                 if (actual > 0 && !fixedScope)
                     for (const k of ids)
                         H[k] += uncertaintyShare*q[k] * p.density * actual;
@@ -996,14 +1018,15 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             firstBuild = E;
             firstCF = confidence(H,1);
         }
-        if(!queue.items.length && queue.open(implementationExtent(p,W)))log('implementation_need_identified');
-        const b = Math.min(W, trial - gross, queue.items[0].remaining), cost = b / p.kB * currentMultiplier();
+        if(!queue.items.length && identifyImplementation(W))log('implementation_need_identified',{size:queue.items[0].initial,requirements_complexity:queue.items[0].requirements_complexity,code_complexity:queue.items[0].code_complexity});
+        const item=queue.items[0];
+        const b = Math.min(W, trial - gross, item.remaining), cost = b / p.kB * currentMultiplier();
         spend(cost, -1, b);
         B += cost;
         builtUnits += b;
         const implementationCompleted=queue.consume(b, cost);
         gross += b;
-        if(gated && implementationCompleted) submit();
+        if(gated && implementationCompleted) submit(item);
         log('build');
         if (gross >= trial - 1e-9) {
             trial++;
