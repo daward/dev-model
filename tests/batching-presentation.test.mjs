@@ -20,7 +20,7 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
  const stages=[...fixture.stages].sort((a,b)=>a.cost-b.cost||a.rate-b.rate);
  for(const f of ['progress','time'])for(const p of [1,2,3,4,5,6]){
   const resolved=p===1?'progress':p===2?'time':f,html=draw(p,f);
-  assert.match(html,/<header class="story-hero"><div class="story-heading"><h1>/);
+  assert.match(html,/<header class="story-hero"><div class="story-heading"><button id="prev"[^>]*>[^<]*<\/button><h1>/);
   assert.match(html,/<header class="story-hero">[\s\S]*?<strong class="story-number">[^<]+<\/strong>[\s\S]*?<\/header>/);
   if(p===4)assert.doesNotMatch(html,/class="story-takeaway"/);else assert.match(html,/class="story-takeaway"/);
   assert.match(html,/class="story-disclosures"/);

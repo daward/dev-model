@@ -117,6 +117,10 @@ Separate methodology from the argument; use glossary popovers for specialized
 definitions, not routine terminology such as implementation milestone. Keep
 material assumptions and qualifications visible.
 
+Every intermediate slide must advance the argument. Remove a slide that merely presents the previous finding in another format, or introduces a side question better addressed by another report. Explain why a measured quantity matters economically, not merely which process scores higher. Choose controlled comparisons when they support the question, and make any changes in assumptions explicit.
+
+Conclusions must synthesize findings established in the report itself. Do not introduce new concepts, experimental conditions, comparisons, or evidence in the conclusion. Keep unrelated controls and supporting experiments in the underlying data or the appropriate separate report.
+
 Use a prominent numerical callout only when it adds meaning that the graph
 does not already communicate. A finding that is directly evident in a chart
 does not need to be repeated as a large number. A comparative number needs
@@ -134,8 +138,7 @@ phone and desktop widths, not only the batching report.
 
 ## Layout and disclosure
 
-Use the shared dark green headline band for previous/next navigation, leaving
-the entire chart area unobstructed. Keep the page count and fullscreen control
+Place previous and next navigation at the far left and right edges of the shared dark green headline band, with the title between them, leaving the entire chart area unobstructed. This applies on mobile, desktop and fullscreen. Keep the page count and fullscreen control
 in the white toolbar. Retain swipe navigation and the slide-number controls.
 Group experiment controls in the shared `reportTabs` component, with concise
 labels and clear spacing between controls and chart titles. Center chart titles

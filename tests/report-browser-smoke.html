@@ -5,7 +5,7 @@
  const result=document.querySelector('#result'),logs=[];
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  try{
- const reports=[['release-panic',7],['illusion-of-progress',5],['economics-of-listening',7],['when-waterfall-wins',7],['economics-of-batching',8]];
+ const reports=[['release-panic',6],['illusion-of-progress',5],['economics-of-listening',7],['when-waterfall-wins',7],['economics-of-batching',8]];
  for(const [width,height] of [[1366,768],[390,844]]){
   const home=document.createElement('iframe');home.width=width;home.height=height;home.src='./index.html';document.body.append(home);
   for(let i=0;i<150&&!home.contentDocument?.querySelector('.home-intro');i++)await pause(50);
@@ -70,7 +70,8 @@
      if(w.getComputedStyle(frame.querySelector('.report-progress i')).backgroundColor!=='rgb(245, 158, 11)')throw Error('Progress bar is not the shared golden accent');
      for(const button of [frame.querySelector('#prev'),frame.querySelector('#next')]){
       const br=button?.getBoundingClientRect(),hr=hero.getBoundingClientRect(),heading=hero.querySelector('h1').getBoundingClientRect();
-      if(!button?.closest('.story-heading')||br.top<hr.top||br.bottom>hr.bottom||br.right>hr.right||br.left<heading.right-1)throw Error('Navigation outside heading or overlaps title '+file+' '+i);
+      const isPrev=button?.id==='prev';
+      if(!button?.closest('.story-heading')||br.top<hr.top||br.bottom>hr.bottom||br.right>hr.right||br.left<hr.left||(isPrev?br.right>heading.left+1||br.left-hr.left>16:br.left<heading.right-1||hr.right-br.right>16))throw Error('Navigation not at opposite heading edges or overlaps title '+file+' '+i);
       if(button.disabled!==(button.id==='prev'?i===0:i===pages-1))throw Error('Incorrect navigation boundary '+file+' '+i);
      }
      for(const control of slide.querySelectorAll('.report-tabs'))if(!control.closest('.experiment-controls'))throw Error('Ungrouped experiment controls '+file+' '+i);
@@ -79,6 +80,12 @@
      const band=hero.getBoundingClientRect(),area=slide.getBoundingClientRect(),progress=frame.querySelector('.report-progress').getBoundingClientRect();
      if(Math.abs(band.left-area.left)>1||Math.abs(band.right-area.right)>1||Math.abs(band.top-progress.bottom)>1)throw Error('Headline is not flush with slide edges and progress bar '+i+' '+width);
      if(w.getComputedStyle(hero).borderRadius!=='0px')throw Error('Full-bleed headline must not look like an inset card');
+    }
+    if(file==='release-panic'){
+     if(slide.textContent.includes('On-demand Agile')||slide.querySelector('h1').textContent==='Measuring release panic')throw Error('Release panic narrative regressed');
+     if(i===3&&!slide.textContent.includes('higher estimated probability of undiscovered consequential problems'))throw Error('Confidence mechanism missing');
+     if(i===4&&(!slide.textContent.includes('4 person-days')||!slide.textContent.includes('2 person-hours')||!slide.textContent.includes('7.52 days')||!slide.textContent.includes('0.91 days')))throw Error('Missing controlled detection-cost experiment');
+     if(i===pages-1&&/permissive release/i.test(slide.textContent))throw Error('Conclusion introduces new release rule');
     }
     // Every visible data graphic, not just batching, must have two axes and a title.
     const graphics=[...slide.querySelectorAll('svg,.mobile-bars,.mobile-heat')];

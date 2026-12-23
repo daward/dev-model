@@ -3,8 +3,8 @@
 When creating or revising a report, follow [the permanent report presentation standards](docs/REPORT-DESIGN.md) as requirements, not suggestions.
 
 - Treat approved report feedback as a permanent cross-report requirement unless explicitly report-specific. Update the specification and applicable tests in the same change.
-- Every report begins with a dedicated, graph-free introduction: a familiar problem, a question, then the experimental setup. Every report ends with what was learned.
-- Use the shared report frame and stylesheet; previous/next controls belong in the dark green headline, never beside charts or in the white toolbar.
+- Every report begins with a dedicated, graph-free introduction: a familiar problem, a question, then the experimental setup. Every report ends with what was learned. Every intermediate slide must advance the argument; remove redundant comparisons. Conclusions synthesize only concepts and evidence established earlier in that report.
+- Use the shared report frame and stylesheet; previous/next controls belong at opposite outer edges of the dark green headline with the title between them, never beside charts or in the white toolbar.
 - Audit all five rendered reports at mobile and desktop widths before deployment; editorial quality requires human-readable review as well as automated checks.
 - Presentation-only changes use checked-in simulation results; do not regenerate them or run model sweeps.
 - Give each chart a clear, descriptive title.
