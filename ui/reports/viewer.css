@@ -308,14 +308,19 @@ svg text.report-term:hover{fill:#155c51}
 }
 
 /* Shared reading layout. Keep controls visibly separate from evidence and
-   keep navigation in the toolbar, outside every chart's content area. */
+   keep navigation in the dark heading, outside every chart's content area. */
 .story-frame .report-top{align-items:center;gap:12px}
 .story-report-name{min-width:0;flex:1}
 .report-toolbar,.report-step-nav{display:flex;align-items:center;gap:8px;flex:none}
 .report-step{font-size:13px;color:#60746e;white-space:nowrap;font-variant-numeric:tabular-nums}
-.story-frame .report-toolbar .report-arrow{position:static;display:grid;place-items:center;transform:none;width:34px;height:34px;padding:0 0 3px;border:1px solid #d4ded7;background:#fff;color:#155c51;border-radius:7px;font-size:27px;line-height:1;box-shadow:none;font-weight:500}
-.story-frame .report-toolbar .report-arrow:disabled{opacity:.3}
-.story-frame .report-toolbar .report-arrow:hover:not(:disabled){background:#155c51;color:white;border-color:#155c51}
+.story-frame .story-heading .report-arrow{position:static;display:grid;place-items:center;transform:none;width:34px;height:34px;padding:0 0 3px;border:1px solid #ffffff70;background:#ffffff12;color:#fff;border-radius:7px;font-size:27px;line-height:1;box-shadow:none;font-weight:500}
+.story-frame .story-heading .report-arrow:disabled{opacity:.3}
+.story-frame .story-heading .report-arrow:hover:not(:disabled){background:#fff;color:#155c51;border-color:#fff}
+.story-frame .story-heading .report-arrow:focus-visible{outline-color:var(--report-gold)}
+.story-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.story-heading h1{flex:1;min-width:0}
+.story-heading .report-step-nav{flex:none}
+.story-frame .story-introduction p{font-size:16px;line-height:1.5}
 .experiment-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:10px 12px;border:1px solid #dce6e2;border-radius:7px;background:#f5f8f6;margin:16px 0 20px}
 .experiment-controls .milestone-label{font-size:13px;line-height:1.35;font-weight:650;color:#36564e}
 .story-frame .experiment-controls .report-tabs{margin:0;gap:6px}
@@ -334,7 +339,7 @@ svg text.report-term:hover{fill:#155c51}
 @media(max-width:650px){
  .story-frame .report-top{padding:10px;gap:8px}
  .report-toolbar,.report-step-nav{gap:5px}
- .story-frame .report-toolbar .report-arrow{width:31px;height:34px;font-size:25px}
+ .story-frame .story-heading .report-arrow{width:31px;height:34px;font-size:25px}
  .report-step{font-size:12px}
  .story-frame .report-toolbar #fullscreen{white-space:nowrap;padding:7px 8px}
  .experiment-controls{padding:10px;display:grid;gap:7px;margin:12px 0 16px}

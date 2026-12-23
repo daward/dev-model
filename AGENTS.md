@@ -2,6 +2,11 @@
 
 When creating or revising a report, follow [the permanent report presentation standards](docs/REPORT-DESIGN.md) as requirements, not suggestions.
 
+- Treat approved report feedback as a permanent cross-report requirement unless explicitly report-specific. Update the specification and applicable tests in the same change.
+- Every report begins with a dedicated, graph-free introduction: a familiar problem, a question, then the experimental setup. Every report ends with what was learned.
+- Use the shared report frame and stylesheet; previous/next controls belong in the dark green headline, never beside charts or in the white toolbar.
+- Audit all five rendered reports at mobile and desktop widths before deployment; editorial quality requires human-readable review as well as automated checks.
+- Presentation-only changes use checked-in simulation results; do not regenerate them or run model sweeps.
 - Give each chart a clear, descriptive title.
 - Put the y-axis quantity and units beside the vertical axis, rotated 90 degrees.
 - Numerical x axes increase left to right; keep the ticks and data aligned.

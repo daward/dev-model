@@ -45,8 +45,8 @@ Check the rendered mobile and desktop presentation, not just the source.
 The report browser smoke test checks the batching chart contract and final
 learning slides. New chart implementations should extend it with equivalent
 checks. Do not rerun the model merely to test presentation changes: use
-existing report data for rapid layout checks, and regenerate the full reports
-when preparing a release per [report regressions](REPORT-REGRESSIONS.md).
+checked-in report data for presentation changes and deployments. Regenerate
+only when model behavior or experiment definitions change, per [report regressions](REPORT-REGRESSIONS.md).
 
 ## Discovery-led editorial style
 
@@ -106,8 +106,12 @@ entry describing its four dimensions.
 
 ## Report editorial and evidence contract
 
-Open with a familiar software development problem, not an explanation of the
-experiment. Use an analytical, accessible voice appropriate to a research
+Every report must begin with a dedicated, graph-free introduction slide. Start
+with a recognizable software development experience, establish the question
+that the report will answer, then introduce the experiment in a separate
+section. Do not compress the introduction into a paragraph above the first
+chart. The shared `.story-introduction` and `.story-experiment` classes define
+this structure, and the browser test checks all five reports. Use an analytical, accessible voice appropriate to a research
 report rather than a first-person essay. Echo the essays where useful.
 Separate methodology from the argument; use glossary popovers for specialized
 definitions, not routine terminology such as implementation milestone. Keep
@@ -130,8 +134,9 @@ phone and desktop widths, not only the batching report.
 
 ## Layout and disclosure
 
-Use the shared report toolbar for previous/next navigation, leaving the entire
-chart area unobstructed. Retain swipe navigation and the slide-number controls.
+Use the shared dark green headline band for previous/next navigation, leaving
+the entire chart area unobstructed. Keep the page count and fullscreen control
+in the white toolbar. Retain swipe navigation and the slide-number controls.
 Group experiment controls in the shared `reportTabs` component, with concise
 labels and clear spacing between controls and chart titles. Center chart titles
 over their graphs. Align prose, headings, controls, evidence and takeaway
@@ -145,3 +150,14 @@ completion counts belong in methodology, while incomplete outcomes remain
 visible. Consolidate supporting notes, configuration, sample sizes and
 reproduction links into one collapsed Experiment methodology disclosure per
 slide. Important experimental qualifications remain visible next to the result.
+
+## Review and deployment gate
+
+Treat confirmed feedback as part of this specification unless explicitly scoped to
+one report. Update the specification, shared components and relevant regression
+checks together. Before deploying a presentation change, audit all five reports:
+read the introduction and conclusion, check the argument and chart labels,
+inspect rendered mobile and desktop layouts, exercise navigation and disclosures,
+and confirm the checked-in simulation results and their provenance are unchanged.
+An automated pass is necessary but not sufficient for editorial clarity. A new
+visual treatment must be applied through shared CSS, not report-specific patches.
