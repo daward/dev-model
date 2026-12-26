@@ -22,20 +22,20 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
  for(const f of ['progress','time'])for(const p of [1,2,3,4,5,6]){
   const resolved=p===1?'progress':p===2?'time':f,html=draw(p,f);
   assert.match(html,/<header class="story-hero"><div class="story-heading"><button id="prev"[^>]*>[^<]*<\/button><h1>/);
-  assert.match(html,/<header class="story-hero">[\s\S]*?<strong class="story-number">[^<]+<\/strong>[\s\S]*?<\/header>/);
+  assert.doesNotMatch(html, /class="story-number"/);
   if(p===4)assert.doesNotMatch(html,/class="story-takeaway"/);else assert.match(html,/class="story-takeaway"/);
   assert.match(html,/class="story-disclosures"/);
   assert.match(html,/<div class="story-question">/);
   assert.match(html,/<figcaption class="chart-title">[^<]+<\/figcaption>/);
   assert.match(html,/<text class="chart-y-title"[^>]*transform="rotate\(-90 [^"]+"[^>]*>[^<]+<\/text>/);
   assert.match(html,/<\/svg><div class="chart-axis-title chart-x-title">[^<]+<\/div>/);
-  assert.match(html,/<div class="chart-legend-title">[^<]+<\/div>/);
+  if([1,2,6].includes(p))assert.doesNotMatch(html,/<div class="chart-legend-title">/);else assert.match(html,/<div class="chart-legend-title">[^<]+<\/div>/);
   if(p<=4){
-   assert.match(html,/Fixed setup effort per detection session/);
-   if(resolved==='time')assert.match(html,/Scheduled interval between detection sessions \(elapsed days\)/);
+   if(p===3||p===4)assert.match(html,/Work to organize (each|a) review/);
+   if(resolved==='time')assert.match(html,/Days between reviews/);
    const intervals=[...fixture.families[resolved]].sort((a,b)=>a-b);
    assert.deepEqual(attr(html,'data-x-value'),intervals);
-   assert.match(html,/logarithmic scale/);
+   assert.match(html,/logarithmic spacing/);
    const first=[0,0,0,0,2][p];
    const rows=intervals.map(v=>fixture.stages[first].byFamily[resolved].validation.find(r=>r.interval===v));
    const points=[...html.matchAll(/<circle[^>]*><title>[^<]*: ([\d.]+)<\/title>/g)].map(m=>Number(m[1]));
@@ -48,10 +48,11 @@ for(const width of [370,1100])test('batching presentation contract at width '+wi
   assert.doesNotMatch(html,/NaN|Infinity|undefined/);
   assert.doesNotMatch(html,/\bPD\b/);
   assert.doesNotMatch(html,/\bexamin(?:ation|ations|e|es|ing)\b/i);
-  if(p===4)assert.match(html,/class="story-number">[\d.]+<\/strong><div><strong>[^<]+\(person-days\)/);
-  if(p===5){assert.match(html,/class="story-comparison-unit">Total work \(person-days\)/);assert.match(html,/class="story-comparison-baseline"/);assert.match(html,/person-days less work/);assert.equal((html.match(/stroke-width="3"><title>/g)||[]).length,2);}
+  if(p===5)assert.equal((html.match(/stroke-width="3"><title>/g)||[]).length,2);
  }
- assert.match(draw(2),/When detection is scheduled every 40 days, the project requires an average of/);
+ assert.match(draw(2),/A project with reviews every 40 days requires/);
+ assert.match(draw(1),/Project completed between reviews \(%\)/);
+ assert.match(draw(1),/Smaller batches save work until the cost of additional reviews outweighs the savings/);
  assert.match(draw(0),/<details class="story-method"><summary>Experiment methodology<\/summary>/);
  assert.match(draw(7),/<h1>What did we learn\?<\/h1>/);
  assert.match(draw(7),/Batching is rational when detection is expensive/);
