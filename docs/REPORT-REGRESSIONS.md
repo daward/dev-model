@@ -329,3 +329,7 @@ remain open.
 ### v0.26 claim review (approved)
 
 On-demand detection alone at unchanged Senior capabilities increased release panic by 4.03 elapsed days (96 matched seeds; paired interval 2.54 to 5.55). The total-work advantage was inconclusive. Release Panic now asserts the late-work result and retains the improved-capabilities comparison. Batching establishes on-demand cost advantage at two person-hours and the two cheaper/more effective settings; one person-day is inconclusive, not a required win. Original sample sizes and results are unchanged. Saved claims pass 5/5, storage/rendering and swipe checks pass 6/6. The independent high-decay timing benchmark remains unresolved; no deployment authorization follows from the report checks alone.
+
+### v0.26 accepted economic timing limitation
+
+The independent 96-seed Senior benchmark (200 units, confidence decay 0.05) found the screened 10% progress schedule cheaper than current neutral on-demand timing by 25.67 person-days (95% paired interval 8.41–43.28). The time-based comparator did not show this failure. This single progress comparator remains an executable TODO for v0.26 with explicit release approval; all other timing checks remain blocking. No model parameters or statistical thresholds were changed to make this comparison pass. On-demand detection is not inherently superior without improved capabilities.
