@@ -191,3 +191,32 @@ The new neutrality failure prevents treating this patch as a fully
 validated replacement. Neither prior saved evidence nor report claims
 have been edited; no deployment. The acceptance correction is separate
 from the behavior-preserving refactor and can be reviewed independently.
+
+### Detection timing: omitted cross-pair decay (2026-12-26)
+
+The repeating high-priority economic detection loop was reproduced with
+cost 4, priority 5, decay .025, seed 95011. Building stops at 192 of
+192.5 understood units, and the review sequence alternates four channels
+through essentially identical combined-confidence states until expenditure
+reaches 4000 person-days. Each isolated timing table still predicts a
+positive saving. The live timing decision omitted the decay and resulting
+expected expenditure in the other pair during the proposed session.
+
+Score each proposed detection session across both existing timing tables:
+its own pair's projected acquisition and response cost plus the other
+pair's projected loss of confidence during the session's setup and
+investigation effort, compared with proceeding to the next build step.
+No threshold, artificial detection limit, new parameter, or change to
+the live stochastic world/decay model is required. The timing tables
+remain a separable approximation; this is not a globally optimal joint
+four-channel planner.
+
+Targeted reruns at the same report settings and 4000-person-day budget:
+cost 4 priority 5 decay .025 (48/48 vs 37/48 in the original independent
+training block); priority 10 decay .025 (16/16 vs 10/16); priority 2 decay
+.05 (16/16 vs 10/16). Mean expenditures are 464.80, 443.69 and 516.06
+person-days, respectively; maximum across these 80 runs is 813.37.
+Three regression cases pin formerly noncompleting seeds. All 27 targeted
+model/acceptance/analytic timing tests pass. Full report regeneration
+and independent neutrality/endpoint comparisons remain pending; the
+earlier report results are not evidence for this new timing change.

@@ -18,7 +18,10 @@ export type Candidate = {
 // Repeated-examination deterministic dynamic program. A numerical state grid
 // approximates expected remaining expense for each what/how confidence pair.
 // The live simulation never changes its discovery or cost mechanics.
-type RepeatedTimingPlan={choice:(A:number,W:number,h0:number,h1:number,step:number)=>Candidate|undefined};
+type RepeatedTimingPlan={
+    choice:(A:number,W:number,h0:number,h1:number,step:number,otherCost:(effort:number)=>number)=>Candidate|undefined;
+    waitCost:(A:number,W:number,h0:number,h1:number,step:number)=>(effort:number)=>number;
+};
 const repeatedPlanCache=new Map<string,RepeatedTimingPlan>();
 export function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimingPlan{
     const key=JSON.stringify([p,total,j0]);
@@ -106,15 +109,26 @@ export function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimi
             V[t*cells+i*stride+k]=best;
         }
     }
-    const result:RepeatedTimingPlan={choice:(A,W,h0,h1,b)=>{
+    const result:RepeatedTimingPlan={
+      waitCost:(A,W,h0,h1,b)=>{
+        A=Math.max(0,Math.min(total-1e-9,A));b=Math.min(W,b,total-A);
+        const tr=transitions(A,b);
+        return effort=>{
+            // Detection in the other pair consumes calendar time here too.
+            // Both hazards drift before the projected next build step.
+            const [x,y,cost]=tr.advance(h0+(A>0||p.CI0!==null?a*effort:0),h1+a*effort,tr.choices[0]);
+            return cost+atProgress(A+b,x,y);
+        };
+      },
+      choice:(A,W,h0,h1,b,otherCost)=>{
         // Re-evaluate the immediate decision at the live observed position,
         // rather than only allowing examination at grid boundaries.
         A=Math.max(0,Math.min(total-1e-9,A));b=Math.min(W,b,total-A);
-        const tr=transitions(A,b),base=tr.advance(h0,h1,tr.choices[0]),wait=base[2]+atProgress(A+b,base[0],base[1]);
+        const tr=transitions(A,b),base=tr.advance(h0,h1,tr.choices[0]),wait=base[2]+atProgress(A+b,base[0],base[1]),otherWait=otherCost(0);
         let result:Candidate|undefined;
         for(const c of tr.choices.slice(1)){
-            const [x,y,cost]=tr.advance(h0,h1,c),val=cost+atProgress(A+b,x,y),net=wait-val;
-            if(net>1e-9&&(!result||net>result.net))result={kind:'review',j:c.j,x:c.x,net,benefit:wait,cost:val};
+            const [x,y,cost]=tr.advance(h0,h1,c),val=cost+atProgress(A+b,x,y),otherVal=otherCost(c.f+c.x),net=wait-val+(otherWait-otherVal);
+            if(net>1e-9&&(!result||net>result.net))result={kind:'review',j:c.j,x:c.x,net,benefit:wait+otherWait,cost:val+otherVal};
         }
         return result;
     }};
@@ -215,6 +229,13 @@ export function repeatedReview(W:number,p:Config,T:number,startT:number,A:number
         // Quantize the observed estimate to 64 numerical intervals for reusable tables.
         // This is independent of work-item boundaries and review policy.
         const grid=Math.max(1,startT/64),total=Math.max(grid,Math.ceil(T/grid)*grid);
-        const choices=[0,3].map(j=>repeatedTimingPlan(p,total,j).choice(A,W,H[j],H[j+1],step)).filter((x):x is Candidate=>!!x);
+        const plans=[0,3].map(j=>repeatedTimingPlan(p,total,j));
+        const choices=[0,3].map((j,i)=>{
+            const k=j===0?3:0, other=plans[1-i];
+            // Independent timing tables are an approximation; score live
+            // decisions across both pairs, including the other pair's decay.
+            const otherCost=other.waitCost(A,W,H[k],H[k+1],step);
+            return plans[i].choice(A,W,H[j],H[j+1],step,otherCost);
+        }).filter((x):x is Candidate=>!!x);
         return best(choices,c=>[c.net]);
     }
