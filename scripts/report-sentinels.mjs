@@ -29,7 +29,7 @@ if(wants('release-panic')){
  check(rows[0].panic>rows[1].panic&&rows[1].panic>rows[2].panic,'Release panic ordering '+rows.map(r=>fmt(r.panic)).join(' / '));
  const audit=d['release-panic-audit'],map={};for(const n of ['Waterfall','Agile','Economic Agile','CA']){const r=audit.results.find(x=>x.name===n);map[n]=full(cell(r.config,audit.job.seed,r.attempted,audit.job.expenditure_multiplier),'Release audit '+n,r);}
  pair(map['Economic Agile'],map.CA,'panic','Improved capabilities reduce late work');
- if(map['Economic Agile'].panic>map.Agile.panic)pair(map.Agile,map['Economic Agile'],'adjusted','Economic Agile total-work advantage');
+ pair(map['Economic Agile'],map.Agile,'panic','On-demand alone increases late work');
 }
 if(wants('illusion-of-progress')){
  const a=d['illusion-of-progress'],j=jobOf(a),r=j.scenarios.map(s=>full(cell(scenarioConfig(j,s),j.seed,j.runs,j.expenditure_multiplier,(e,c)=>{const p=e.T>0?100*(e.I+(Number(e.P)||0))/e.T:100;for(const level of [90,100])if(c[level]===undefined&&p>=level-1e-7)c[level]=e.E;}),'Progress '+s.name));
@@ -56,6 +56,7 @@ if(wants('economics-of-batching')){
   for(const [family,g] of Object.entries(s.byFamily)){
    const v=g.validation.find(r=>r.interval===g.selectedInterval),r=full(cell(v.config,a.validationSeed,a.validationN,a.limit),'Batching stage '+i+' '+family,v);
    if(i===0){const p=pairedDifference(r.rows,e.rows,x=>x.adjusted);check(p.lo<=0&&p.hi>=0,'High-cost '+family+' paired interval ['+fmt(p.lo)+', '+fmt(p.hi)+']');}
+   else if(i===1)pair(r,e,'adjusted','Intermediate-cost '+family+' observed difference (not a dominance claim)',false);
    else pair(r,e,'adjusted','Lower-cost '+family+' advantage');
   }
  }

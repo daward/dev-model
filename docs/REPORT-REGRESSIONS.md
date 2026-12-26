@@ -325,3 +325,7 @@ to 15.53 person-days). Storage and presentation checks pass 11/11.
 The new evidence is for development review only, not authorization to
 deploy; the two report failures and independent high-decay benchmark
 remain open.
+
+### v0.26 claim review (approved)
+
+On-demand detection alone at unchanged Senior capabilities increased release panic by 4.03 elapsed days (96 matched seeds; paired interval 2.54 to 5.55). The total-work advantage was inconclusive. Release Panic now asserts the late-work result and retains the improved-capabilities comparison. Batching establishes on-demand cost advantage at two person-hours and the two cheaper/more effective settings; one person-day is inconclusive, not a required win. Original sample sizes and results are unchanged. Saved claims pass 5/5, storage/rendering and swipe checks pass 6/6. The independent high-decay timing benchmark remains unresolved; no deployment authorization follows from the report checks alone.

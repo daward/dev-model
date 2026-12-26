@@ -41,8 +41,8 @@ reportTest('release-panic','Release panic: growing Waterfall projects encounter 
  all(rows,a.job.runs);
  const [w,ag,e,c]=rows;
  assert.ok(w.ci<.9&&ag.ci<.9&&c.ci>Math.max(w.ci,ag.ci),'existing confidence at first completion');
- // Economic timing minimizes expenditure, not specifically late work.
- if(e.mean>ag.mean)positive(ag.runs,e.runs,r=>r.effort+r.qa,'cost advantage despite additional late work');
+ // Changing policy alone does not improve release readiness at these capabilities.
+ positive(e.runs,ag.runs,r=>r.panic,'on-demand detection alone increases late work at unchanged capabilities');
  positive(e.runs,c.runs,r=>r.panic,'improved capabilities with same examination rule');
  const strict=d.scale.find(g=>g[0].size===400)[0],permissive=d.permissive[0];
  assert.ok(permissive.panicDays<strict.panicDays&&permissive.open>0,'permissive release trades unresolved known uncertainty for less panic');
@@ -135,7 +135,8 @@ reportTest('economics-of-batching','Economics of batching: isolate schedule, cos
   const optimum=best(baseline,'adjusted');assert.ok(optimum!==baseline[0]&&optimum!==baseline.at(-1),'expensive scheduled examination has an interior minimum');
   const atHighCost=pairedDifference(chosen(a).runs,a.economic.runs,metric);
   assert.ok(atHighCost.lo<=0&&atHighCost.hi>=0,'high-cost comparison has no clear advantage');
-  for(const s of [b,c,e,f])positive(chosen(s).runs,s.economic.runs,metric,'lower-cost on-demand wins against separately selected '+family);
+  // At one person-day the observed advantage is inconclusive; cheaper settings establish it.
+  for(const s of [c,e,f])positive(chosen(s).runs,s.economic.runs,metric,'cheap on-demand wins against separately selected '+family);
  }
  assert.ok(d.stages.every((s,i)=>i===0||s.economic.meanGap<d.stages[i-1].economic.meanGap),'emergent batch sizes decrease');
 });
