@@ -1,59 +1,39 @@
-.report-frame{background:#fff;border:1px solid #d4ded7;border-radius:12px;overflow:hidden;min-height: min(720px,calc(100vh - 120px));display:flex;flex-direction:column}.report-top,.report-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px}.report-top{border-bottom:1px solid #e2e8e4}.report-bottom{border-top:1px solid #e2e8e4;margin-top:auto}.report-progress{height:3px;background:#edf2ef}.report-progress i{display:block;height:100%;background:var(--report-gold)}.report-slide{padding:clamp(18px,3vw,40px);flex:1;min-width:0}.report-slide h1{font-size:clamp(28px,4vw,45px);letter-spacing:-.04em;line-height:1.12;margin:0 0 12px}.report-slide p{max-width:none;margin:0 0 16px;font-size:16px}.report-slide .intro{max-width:none;font-size:20px;line-height:1.65}.report-slide .hint{font-size:12px;margin:10px 0 0;color:#60746e}.report-slide svg{display:block;width:100%;height:auto;max-height:420px;overflow:visible}.report-slide .legend{justify-content:center;margin:10px 0}.report-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.report-tabs button{background:#fff;color:#244a43;border:1px solid #c9d8d0}.report-tabs button[aria-selected=true]{background:#155c51;color:white;border-color:#155c51}.report-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.report-controls label{display:flex;flex-direction:row;align-items:center}.report-controls input{width:auto}.report-dots{display:flex;gap:4px;align-items:center}.report-dots button{padding:8px;border:none;background:none;color:#60746e;font-size:12px}.report-dots button[aria-current=step]{color:#155c51;font-weight:800;text-decoration:underline}.report-slide select{width:auto;max-width:100%}.report-slide .metric{font-size:30px;font-weight:700;letter-spacing:-.04em}.report-slide .formula{font-size:18px;text-align:center;padding:15px;border-top:1px solid #dce4df;border-bottom:1px solid #dce4df;margin:12px 0}.report-link{display:block;max-width:650px;color:inherit}.report-link:hover{border-color:#176a60;text-decoration:none}.report-link span{color:#176a60;font-weight:650}.report-frame:fullscreen{border:0;border-radius:0;overflow:auto}.report-frame:fullscreen .report-slide{max-width:1200px;width:100%;margin:auto}@media(max-width:650px){.report-top,.report-bottom{padding:10px}.report-dots{gap:0}.report-dots button{padding:4px}.report-bottom button{padding:8px}.report-slide .intro{font-size:17px}.report-slide svg{max-height:none}.report-slide p{font-size:14px}}
-/* Stable presentation viewport and carousel navigation. Content scrolls independently. */
-.report-frame{position:relative;height:clamp(480px,calc(100dvh - 110px),900px);min-height:0;overflow:hidden}
-.report-top,.report-bottom,.report-progress{flex:none}
-.report-slide{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:clamp(18px,3vw,40px) clamp(50px,6vw,76px);overscroll-behavior:contain}
-.report-bottom{justify-content:center;margin-top:0}
+.report-frame{
+ --report-gold:#f59e0b;--story-dark:#102f30;--story-teal:#14534b;--story-result:#bdf6b7;--story-gutter:clamp(24px,3vw,40px);
+ background:#fff;border:1px solid #d4ded7;border-radius:12px;position:relative;
+ display:flex;flex-direction:column;height:auto;min-height:clamp(420px,calc(100dvh - 118px),900px);overflow:visible
+}
+.report-top,.report-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px var(--story-gutter);flex:none}.report-top{border-bottom:1px solid #e2e8e4}.report-bottom{border-top:1px solid #e2e8e4;justify-content:center;margin-top:0;position:sticky;bottom:0;background:#fff;z-index:3;border-radius:0 0 12px 12px}.report-progress{height:3px;background:#edf2ef}.report-progress i{display:block;height:100%;background:var(--report-gold)}.report-slide{flex:1 0 auto;min-width:0;min-height:0;overflow:visible;overflow-anchor:none;overscroll-behavior:contain;padding:0 var(--story-gutter) 14px;font-size:16px;line-height:1.5}.story-frame .report-slide p{max-width:none;margin:0 0 16px;font-size:16px;line-height:1.5}.report-slide .intro{max-width:none}.report-slide .hint{font-size:12px;line-height:1.4;margin:8px 0 0;color:#60746e}.report-slide svg{display:block;width:100%;height:auto;max-height:420px;overflow:visible}.report-slide .legend{justify-content:center;margin:5px 0 8px;gap:6px 10px}.report-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0;flex-shrink:0}.report-tabs button{background:#fff;color:#244a43;border:1px solid #c9d8d0}.report-tabs button[aria-selected=true]{background:#155c51;color:white;border-color:#155c51}.report-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.report-controls label{display:flex;flex-direction:row;align-items:center}.report-controls input{width:auto}.report-dots{display:flex;gap:4px;align-items:center}.report-dots button{padding:8px;border:none;background:none;color:#60746e;font-size:12px}.report-dots button[aria-current=step]{color:#155c51;font-weight:800;text-decoration:underline}.report-slide select{width:auto;max-width:100%}.report-slide .metric{font-size:30px;font-weight:700;letter-spacing:-.04em}.report-slide .formula{font-size:18px;text-align:center;padding:9px;border-top:1px solid #dce4df;border-bottom:1px solid #dce4df;margin:8px 0}
+/* Shared frame: normal document scrolling and fullscreen. */
+
+.report-progress{flex:none}
 
 .report-arrow:hover:not(:disabled){background:#155c51;color:white;border-color:#155c51}
 .report-arrow:focus-visible{outline:3px solid #176a60;outline-offset:2px}
 .report-arrow:disabled{opacity:.25;box-shadow:none}
 
-#report:fullscreen{width:100%;height:100%;background:#fff}
-#report:fullscreen .report-frame{height:100dvh;max-height:none;width:100%;border:0;border-radius:0}
-#report:fullscreen .report-slide{width:100%;max-width:1280px;margin:0 auto;padding-inline:76px}
-
-@media(max-width:650px){.report-frame{height:clamp(380px,calc(100dvh - 85px),900px)}.report-slide,#report:fullscreen .report-slide{padding:16px 42px}.report-top{gap:5px}.report-top .eyebrow{font-size:9px}.report-top button{padding:6px 8px}}
-
-/* Keep the slide canvas visually clean without disabling access to overflowing content. */
-.report-slide::-webkit-scrollbar{display:none}
+#report:fullscreen{width:100%;height:100%;background:#fff;overflow:auto}
+#report:fullscreen .report-frame{height:auto;min-height:100dvh;max-height:none;width:100%;border:0;border-radius:0;--story-gutter:max(40px,calc((100vw - var(--site-width))/2 + 40px))}
+#report:fullscreen .report-slide{width:100%;margin:0 auto;max-width:none}
 
 /* Reserve the tallest impact paragraph across tabs, and keep chart and table aligned. */
 .sensitivity-impact{display:grid;grid-template-columns:minmax(0,1fr);margin:0 0 16px}
 .sensitivity-impact p{grid-area:1/1;margin:0}
 .sensitivity-impact .impact-hidden{visibility:hidden;pointer-events:none}
-.sensitivity-table{min-height:226px}
 
-.milestone-label{letter-spacing:0;text-transform:none;font-size:13px;color:#425e58}.milestone-label+.report-tabs{margin-top:6px}
-
-/* Conceptual report illustrations, not experimental charts. */
-.report-link.panel{display:grid;grid-template-columns:minmax(0,1fr) 132px;align-items:center;gap:24px}.report-link-copy{min-width:0}.report-link .report-illustration{display:block;width:100%;height:auto}.report-link:focus-visible{outline:3px solid #176a60;outline-offset:3px}@media(max-width:480px){.report-link.panel{grid-template-columns:minmax(0,1fr) 88px;gap:12px;padding:14px}.report-link h2{font-size:20px}}
+.milestone-label{letter-spacing:0;text-transform:none;font-size:13px;color:#425e58}
 
 /* Comparison controls retain their position and focus; disable scroll anchoring during data updates. */
-.report-slide{overflow-anchor:none}
-.report-slide .report-tabs{flex-shrink:0}
+
 .report-slide .tablewrap table{table-layout:fixed;width:100%}
-.report-slide .sensitivity-table{min-height:226px}
 
 .report-provenance{font-size:11px;text-align:center;color:#60746e;padding:6px 0;line-height:1.4}
-.report-shell:has(.report-provenance) .report-frame{height:clamp(380px,calc(100dvh - 142px),900px)}
-#report:fullscreen .report-frame{height:100dvh}
 
-/* Two-column report catalog, with equal-height cards. */
+/* Report catalog and glossary; cards use the common site CSS. */
 .report-catalog{padding-bottom:24px}
-.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
-.report-grid .report-link.panel{max-width:none;width:100%;margin:0;padding:20px;grid-template-columns:minmax(0,1fr) 108px;gap:16px}
-.report-grid .report-link h2{font-size:21px;line-height:1.2;margin:6px 0}
-.report-grid .report-link p{font-size:14px;margin:6px 0 10px}
-.report-grid .report-link span{font-size:13px}
-.report-top,.report-bottom{padding-block:8px}
-.report-slide h1{font-size:clamp(25px,3vw,36px);margin-bottom:10px}
-.report-shell:has(.report-provenance) .report-frame{height:clamp(380px,calc(100dvh - 118px),900px)}
-#report:fullscreen .report-frame{height:100dvh}
-@media(max-width:720px){.report-grid{grid-template-columns:1fr;gap:12px}.report-grid .report-link.panel{padding:16px;grid-template-columns:minmax(0,1fr) 90px}}
+.glossary-list{display:grid;gap:14px;max-width:820px;margin-block:20px}.glossary-list h2{font-size:21px;margin:0 0 8px}.glossary-list p{line-height:1.5;margin:0 0 10px}.glossary-list .hint{margin:0}
 
 .report-slide svg[aria-label='Release panic by examination channel'],.report-slide svg[aria-label='CA outlier trajectory: remaining work and confidence']{max-height:350px}
-
 
 /* Mobile charts use the available width and real-size labels instead of miniature desktop SVGs. */
 .compact-chart{margin-block:14px}
@@ -69,17 +49,15 @@
 .mobile-bar-track i{height:100%;flex:none}
 .mobile-bar-note{font-size:12px;color:#425e58;text-align:right;font-variant-numeric:tabular-nums;min-width:87px}
 @media(max-width:800px){
- .report-slide,#report:fullscreen .report-slide{padding:16px}
- .report-slide p{font-size:15px}
- .report-slide .hint{font-size:13px}
- .report-slide .legend{justify-content:flex-start;gap:6px 12px;font-size:13px}
+
+ .report-slide .legend{justify-content:flex-start;font-size:13px}
  .report-slide .tablewrap table{table-layout:auto;width:100%}
  .report-slide .tablewrap th,.report-slide .tablewrap td{white-space:normal;overflow-wrap:anywhere;padding:8px 5px}
  .report-slide .tablewrap th{font-size:12px}
  .report-slide .tablewrap td{font-size:12px}
- .report-slide .sensitivity-table{min-height:0}
+
  .report-slide svg{max-height:none}
- .report-bottom{min-height:48px;padding:5px 12px}
+ .report-bottom{min-height:48px;padding-block:5px}
  
  
  
@@ -91,48 +69,29 @@
 .report-slide .mobile-heat th,.report-slide .mobile-heat td{text-align:center;padding:8px 2px;line-height:1.25;vertical-align:middle;font-size:12px}
 .report-slide .mobile-heat td{border:2px solid white}
 
-/* A presentation can grow to fit its evidence. Never hide a table or note
-   inside a fixed-height slide; the document scrolls on small screens. */
-.report-shell:has(.report-provenance) .report-frame,.report-frame{height:auto;min-height:clamp(420px,calc(100dvh - 118px),900px);overflow:visible}
-.report-slide{flex:1 0 auto;overflow:visible;min-height:0;padding:18px clamp(34px,5vw,60px);font-size:15px}
-.report-slide h1{margin:0 0 8px;line-height:1.13}
-.report-slide p{font-size:15px;line-height:1.45;margin:0 0 10px}
-.report-slide .intro p{font-size:17px;line-height:1.5;margin-bottom:12px}
-.report-slide .hint{font-size:12px;line-height:1.4;margin:8px 0 0}
-.report-slide .report-tabs{margin:7px 0 10px;gap:5px}
+/* Common controls and supporting tables. */
+
 .report-slide .report-tabs button{padding:6px 10px}
 .report-slide .sensitivity-impact{margin-bottom:8px}
-.report-slide .legend{margin:5px 0 8px;gap:6px 10px}
+
 .report-slide .tablewrap th,.report-slide .tablewrap td{padding:6px 9px;white-space:normal;overflow-wrap:break-word}
-.report-slide .sensitivity-table{min-height:0}
-.report-slide>svg{max-height:clamp(255px,38vh,340px)}
-.report-slide:has(>.tablewrap)>svg{max-height:clamp(240px,32vh,290px)}
-.report-slide .formula{padding:9px;margin:8px 0}
+
 .report-slide .release-rule-table{font-variant-numeric:tabular-nums}
 .report-slide .release-rule-table tbody tr:nth-child(2n){background:#f5f8f6}
-.report-frame .report-bottom{position:sticky;bottom:0;background:#fff;z-index:3;border-radius:0 0 12px 12px}
 
-
-#report:fullscreen{overflow:auto}
-#report:fullscreen .report-frame{height:auto;min-height:100dvh}
-@media(max-width:800px){.report-slide{padding:16px}.report-slide>svg,.report-slide:has(>.tablewrap)>svg{max-height:none}.report-frame .report-bottom{padding-block:5px;position:sticky;bottom:0}.report-slide .intro p{font-size:16px}.report-slide .tablewrap th,.report-slide .tablewrap td{padding:5px}.report-slide .release-rule-table th,.report-slide .release-rule-table td{font-size:11px}.report-slide .mobile-bars{gap:8px;margin-block:10px}.report-slide .mobile-bar-heading{font-size:13px}}
-
+@media(max-width:800px){.report-slide .tablewrap th,.report-slide .tablewrap td{padding:5px}.report-slide .release-rule-table th,.report-slide .release-rule-table td{font-size:11px}.report-slide .mobile-bars{gap:8px;margin-block:10px}.report-slide .mobile-bar-heading{font-size:13px}}
 
 /* Release comparison controls sit above the full-width chart. */
 .release-comparison-layout{display:block}
 .release-comparison-chart{min-width:0}.release-comparison-chart svg{width:100%;max-height:none}
 .release-comparison-controls .report-tabs{margin-top:5px}
 @media(min-width:1100px) and (max-height:850px){
- .report-shell:has(.report-provenance) .report-frame{min-height:calc(100dvh - 96px)}
- .report-slide{padding:12px 48px}
- .report-slide h1{font-size:30px;margin-bottom:8px}
+ .report-frame{min-height:calc(100dvh - 96px)}
+
  .report-top,.report-bottom{padding-block:5px}
- .report-slide p{line-height:1.4;margin-bottom:8px}
- .report-slide .intro p{font-size:16px;line-height:1.4;margin-bottom:10px}
- .report-slide .hint{margin-top:5px;line-height:1.35}
- .report-slide>svg{max-height:255px}
+
  .report-slide .legend{margin:4px 0 6px}
- .report-slide .report-tabs{margin:4px 0 7px}
+
  .report-slide .report-tabs button{padding:5px 9px}
  .report-slide .tablewrap th,.report-slide .tablewrap td{padding:5px 8px}
  .report-slide .sensitivity-impact{margin-bottom:5px}
@@ -143,11 +102,7 @@
    chart to make room for data. Long slides use normal page scrolling. */
 .report-slide>svg,.report-slide:has(>.tablewrap)>svg{width:100%;height:auto;max-height:none}
 .report-data{margin:6px 0 8px}
-.report-data summary{display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:6px 12px;border:1px solid #c9d8d0;border-radius:6px;color:#155c51;background:#fff;font-size:13px;font-weight:650;list-style:none}
-.report-data summary::-webkit-details-marker{display:none}
-.report-data summary::before{content:"+";font-size:16px;line-height:1}
-.report-data[open] summary::before{content:"−"}
-.report-data summary:focus-visible{outline:2px solid #176a60;outline-offset:2px}
+
 .report-data .tablewrap{margin-top:8px;max-width:100%;min-width:0;overflow-x:auto}
 
 /* Inline vocabulary help is deliberately quiet: no extra icons or layout. */
@@ -163,23 +118,21 @@ svg text.report-term:hover{fill:#155c51}
 .report-vocabulary .report-vocab-close{display:block;margin-left:auto}
 
 /* Report chart contract: a title is not an axis label. Keep both axes adjacent to the plot. */
-.report-slide .batching-chart{margin:16px 0 8px;max-width:820px}
-.report-slide .batching-chart .chart-title{font-size:clamp(15px,2vw,19px);font-weight:700;line-height:1.3;color:#193b36;margin:0 0 6px}
-.report-slide .batching-chart .chart-scale-note{font-size:12px;font-weight:650;color:#425e58;margin:0 0 3px}
-.report-slide .batching-chart .chart-x-title{font-size:14px;font-weight:650;text-align:center;line-height:1.35;max-width:100%;margin:0 0 8px;padding-inline:4px}
+.batching-chart{margin:8px 0 5px;max-width:none}
+
+.batching-chart .chart-scale-note{font-size:11px;font-weight:650;line-height:1.3;color:#425e58;margin:0}
+.batching-chart .chart-x-title{font-size:13px;font-weight:650;text-align:center;line-height:1.35;max-width:100%;margin:0;padding-inline:4px}
 
 /* Separate a chart's series dimension from its axes. */
-.report-slide .batching-legend{border-top:1px solid #dce6e2;padding-top:9px;margin:10px 0 12px}
-.report-slide .batching-legend .chart-legend-title{font-size:13px;font-weight:700;line-height:1.35;color:#29433e;margin-bottom:5px}
-.report-slide .batching-legend .legend{margin:0;gap:5px 12px}
+.report-slide .batching-legend{border-top:1px solid #dce6e2;padding-top:6px;margin:5px 0 12px}
+.report-slide .batching-legend .chart-legend-title{font-size:12px;font-weight:700;line-height:1.35;color:#29433e;margin-bottom:4px}
+.report-slide .batching-legend .legend{margin:0;font-size:12px;line-height:1.3;gap:4px 10px}
 
 /* Shared editorial report layout. All report viewers use this frame. */
-.report-frame{--report-gold:#f59e0b;--story-dark:#102f30;--story-teal:#14534b;--story-result:#bdf6b7}
+
 .story-frame .story-report-name{font-size:13px;font-weight:600;color:#36564e;line-height:1.3}
-.story-frame .report-top{gap:10px}
+
 .story-frame .report-top button{font-size:13px;padding:6px 10px}
-.story-frame .report-slide{font-size:16px;line-height:1.5}
-.story-frame .report-slide p{font-size:16px;line-height:1.5;margin:0 0 16px}
 
 .story-frame .story-hero h1{color:#fff;font-size:clamp(25px,3vw,38px);line-height:1.12;letter-spacing:-.035em;margin:0;max-width:none}
 .story-frame .story-focal{display:flex;align-items:center;gap:16px;border-bottom:1px solid #dce6e2;padding:4px 0 16px;margin:0 0 16px}
@@ -189,11 +142,9 @@ svg text.report-term:hover{fill:#155c51}
 .story-frame .story-focal p{font-size:14px;color:#526c65;line-height:1.4;margin:4px 0 0}
 .story-frame .story-experiment{border-top:1px solid #dce6e2;padding-top:14px;margin:20px 0}
 .story-frame .story-experiment h2{font-size:20px;text-align:left;line-height:1.3;margin:0 0 10px;color:#123e39}
-.story-frame .story-question{border-left:3px solid #087c62;background:#e9f5ef;border-radius:5px;padding:15px 16px;color:#145747;margin:16px 0;font-size:16px;line-height:1.4}
-.story-frame .story-method{border:1px solid #dce6e2;border-radius:8px;padding:10px 12px;margin:14px 0;color:#36564e}
-.story-frame .story-method summary{font-weight:650;font-size:14px;cursor:pointer}
+
 .story-frame .story-method p{margin:10px 0 0;font-size:14px;line-height:1.45;color:#526c65}
-.story-frame .chart-title{font-size:19px;line-height:1.3}
+
 @media(max-width:650px){
  .story-frame .story-focal{gap:12px;flex-wrap:wrap}
  .story-frame .story-focal>div{min-width:140px}
@@ -204,8 +155,6 @@ svg text.report-term:hover{fill:#155c51}
 }
 
 /* Evidence-first editorial slides: one integrated finding, then its evidence. */
-
-
 
 .story-frame .story-hero .story-focal{margin:14px 0 0;padding:14px 0 0;border:0;border-top:1px solid #ffffff33;gap:18px;align-items:center}
 .story-frame .story-hero .story-number{font-size:clamp(36px,6vw,62px);color:var(--story-result);letter-spacing:-.055em;line-height:1;white-space:normal}
@@ -222,29 +171,21 @@ svg text.report-term:hover{fill:#155c51}
 .story-frame .story-comparison p{font-size:13px;color:#c9e5da;margin:10px 0 0}
 .story-frame .story-comparison p strong{color:var(--story-result)}
 .story-frame .story-setup{font-size:14px;line-height:1.4;color:#36564e;margin-bottom:10px}
-.story-frame .batching-chart{margin:8px 0 5px;max-width:none}
-.story-frame .batching-chart .chart-title{font-size:16px;line-height:1.25;margin-bottom:4px}
-.story-frame .batching-chart .chart-scale-note{font-size:11px;line-height:1.3;margin-bottom:0}
-.story-frame .batching-chart .chart-x-title{font-size:13px;margin-bottom:0}
-.story-frame .batching-legend{margin:5px 0 12px;padding-top:6px}
-.story-frame .batching-legend .chart-legend-title{font-size:12px;margin-bottom:4px}
-.story-frame .batching-legend .legend{font-size:12px;line-height:1.3;gap:4px 10px}
+
 .story-frame .report-slide .story-takeaway{background:#eaf6ed;border-left:3px solid #168768;border-radius:0 7px 7px 0;color:#184c3d;font-size:15px;line-height:1.43;padding:13px 14px;margin:12px 0}
-.story-frame .story-question{background:transparent;border:none;border-top:1px solid #dce6e2;border-radius:0;padding:12px 0 0;margin:12px 0;font-size:15px}
+.story-frame .story-question{background:transparent;border:none;border-top:1px solid #dce6e2;border-radius:0;padding:12px 0 0;margin:12px 0;font-size:15px;line-height:1.4;color:#145747}
 .story-frame .story-question::after{content:" →";color:#168768}
 .story-frame .story-disclosures{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
 .story-frame .story-disclosures>details{margin:0;min-width:0;max-width:100%}
 .story-frame .story-disclosures>details[open]{flex-basis:100%}
-.story-frame .story-method{padding:6px 10px}
-.story-frame .story-method summary{font-size:13px}
-.story-frame .report-tabs{margin:8px 0}
+
 @media(max-width:650px){
  .story-frame .story-hero h1{font-size:25px;line-height:1.12}
  .story-frame .story-hero .story-focal{margin-top:11px;padding-top:11px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
  .story-frame .story-hero .story-number,.story-frame .story-comparison-baseline>strong{font-size:clamp(36px,10vw,48px)}
 
  .story-frame .story-setup{font-size:13px}
- .story-frame .batching-chart .chart-title{font-size:15px}
+
  .story-frame .report-slide .story-takeaway{font-size:14px}
 }
 
@@ -255,35 +196,28 @@ svg text.report-term:hover{fill:#155c51}
  .story-frame .story-hero .story-focal>div>strong{font-size:13px;line-height:1.2}
 }
 
-
 /* The headline is a full-bleed band directly below the progress bar.
    Keep the evidence inset and make the headline text follow that same gutter. */
-.story-frame{--story-gutter:clamp(24px,3vw,40px)}
-.story-frame .report-slide{padding:0 var(--story-gutter) 14px}
-.story-frame .report-top,.story-frame .report-bottom{padding-inline:var(--story-gutter)}
+
 .story-frame .story-hero{
  background:linear-gradient(125deg,var(--story-dark),var(--story-teal));color:white;
  margin:0 calc(-1 * var(--story-gutter)) 14px;
  border-radius:0;
  padding:24px var(--story-gutter) 20px;
 }
-#report:fullscreen .story-frame{--story-gutter:max(40px,calc((100vw - var(--site-width))/2 + 40px))}
-#report:fullscreen .story-frame .report-slide{
- max-width:none;
- padding:0 var(--story-gutter) 14px;
-}
+
 @media(max-width:800px){
- .story-frame,#report:fullscreen .story-frame{--story-gutter:var(--site-gutter)}
+ .report-frame,#report:fullscreen .report-frame{--story-gutter:var(--site-gutter)}
 }
 @media(max-width:650px){
  .story-frame .story-hero{padding:16px var(--story-gutter) 14px;margin-bottom:12px}
 }
 
-
 /* Shared Cartesian chart layout: titles above evidence, y axis on the left,
    x axis below the tick labels. Native SVG marks and HTML bar variants share it. */
 .report-slide .axis-chart{margin:14px 0 10px;min-width:0;max-width:100%}
-.axis-chart .chart-title{font-size:16px;line-height:1.3;font-weight:700;color:#193b36;margin:0 0 8px}
+.story-frame .chart-title{font-size:16px;line-height:1.3;font-weight:700;color:#193b36;margin:0 0 8px;text-align:center}
+.story-frame .batching-chart .chart-title{line-height:1.25;margin-bottom:4px}
 .axis-chart .chart-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:8px;row-gap:4px;align-items:center}
 .axis-chart .chart-y-title{grid-column:1;grid-row:1;writing-mode:vertical-rl;transform:rotate(180deg);justify-self:center;font-size:13px;line-height:1.25;font-weight:650;color:#425e58;text-align:center}
 .axis-chart .chart-plot{grid-column:2;grid-row:1;min-width:0;max-width:100%}
@@ -293,7 +227,7 @@ svg text.report-term:hover{fill:#155c51}
 .mobile-bar-ticks{display:flex;justify-content:space-between;font-size:11px;line-height:1.2;color:#425e58;font-variant-numeric:tabular-nums}
 @media(max-width:650px){
  .axis-chart .chart-grid{column-gap:4px}
- .axis-chart .chart-title{font-size:15px}
+ .story-frame .chart-title{font-size:15px}
  .axis-chart .chart-y-title,.axis-chart .chart-x-title{font-size:12px}
  .axis-chart .mobile-bar-heading>span{white-space:normal;text-align:right;flex-shrink:0;max-width:43%}
  .axis-chart .mobile-bar-heading strong{overflow-wrap:anywhere}
@@ -302,7 +236,7 @@ svg text.report-term:hover{fill:#155c51}
 
 /* Shared reading layout. Keep controls visibly separate from evidence and
    keep navigation in the dark heading, outside every chart's content area. */
-.story-frame .report-top{align-items:center;gap:12px}
+
 .story-report-name{min-width:0;flex:1}
 .report-toolbar{display:flex;align-items:center;gap:8px;flex:none}
 .report-step{font-size:13px;color:#60746e;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -314,19 +248,20 @@ svg text.report-term:hover{fill:#155c51}
 .story-heading h1{min-width:0}
 .story-heading #prev{justify-self:start}
 .story-heading #next{justify-self:end}
-.story-frame .story-introduction p{font-size:16px;line-height:1.5}
+
 .experiment-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:10px 12px;border:1px solid #dce6e2;border-radius:7px;background:#f5f8f6;margin:16px 0 20px}
 .experiment-controls .milestone-label{font-size:13px;line-height:1.35;font-weight:650;color:#36564e}
 .story-frame .experiment-controls .report-tabs{margin:0;gap:6px}
-.story-frame .chart-title{text-align:center}
+
 .story-frame .report-slide .chart-qualification{font-size:13px;line-height:1.4;color:#526a65;margin:8px 0 12px}
 .story-frame .story-disclosures{border-top:1px solid #dce6e2;padding-top:10px;margin:18px 0 0}
 .story-frame .story-disclosures summary{margin:0}
-.story-frame .story-method,.story-frame .report-data{border:1px solid #dce6e2;border-radius:8px;background:#fff;padding:0}
+.story-frame .story-method,.story-frame .report-data{border:1px solid #dce6e2;border-radius:8px;background:#fff;padding:0;color:#36564e}
 .story-frame .story-method summary,.story-frame .report-data summary{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:8px;padding:8px 12px;color:#155c51;font-weight:650;background:transparent;cursor:pointer;list-style:none;font-size:13px}
-.story-frame .story-method summary::-webkit-details-marker{display:none}
-.story-frame .story-method summary::before{content:"+";font-size:16px;line-height:1}
-.story-frame .story-method[open] summary::before{content:"−"}
+.story-frame :is(.story-method,.report-data) summary::-webkit-details-marker{display:none}
+.story-frame :is(.story-method,.report-data) summary::before{content:"+";font-size:16px;line-height:1}
+.story-frame :is(.story-method,.report-data)[open] summary::before{content:"−"}
+.story-frame :is(.story-method,.report-data) summary:focus-visible{outline:2px solid #176a60;outline-offset:2px}
 .story-frame .story-method[open],.story-frame .report-data[open]{flex-basis:100%;padding-bottom:10px}
 .story-frame .story-method[open]>p{margin:8px 12px 0;max-width:none;line-height:1.5}
 .story-frame .report-data[open]>.tablewrap{margin:8px 12px 0;max-width:calc(100% - 24px)}
