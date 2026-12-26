@@ -16,9 +16,9 @@ for(const timingAnalytic of [true,'resolution-aware','repeated']){
  test('perfect understanding requires no deliberate examination: '+timingAnalytic,()=>{
   const p=config({T0:70,CI0:1,CF0:1,confidence_decay:0,betaB:0,kB:1});
   const r=simulate(p,42,{timingAnalytic,budget:3500});
-  assert.equal(r.building_units,70);
+  assert.ok(Math.abs(r.building_units-70)<1e-8);
   assert.equal(r.detect_I+r.detect_F,0);
-  assert.equal(r.effort,70);
+  assert.ok(Math.abs(r.effort-70)<1e-8);
  });
 }
 
@@ -47,3 +47,4 @@ test('v0.24 default economic timing matches the validated repeated policy',()=>{
   assert.deepEqual(simulate(q,115000,{budget:3500}),simulate(q,115000,{budget:3500,timingAnalytic:'repeated'}));
  }
 });
+

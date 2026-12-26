@@ -5,6 +5,7 @@ on:
     paths:
       - 'research/**'
       - 'model.ts'
+      - 'model/**'
       - 'ui/configuration.ts'
       - 'ui/activity.ts'
       - 'package*.json'
@@ -96,3 +97,4 @@ jobs:
           jq -e 'has("FunctionError")|not' invoke.json >/dev/null
           jq -e '.ok == true and .tools == 2 and .completed == 1' probe.json >/dev/null
           echo "Live Lambda MCP tools and simulation verified."
+

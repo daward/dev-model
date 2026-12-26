@@ -1,20 +1,22 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync, readdirSync, cpSync, rmSync } from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import { createHash } from 'node:crypto';
+import {engineFiles,engineHash} from './engine-provenance.mjs';
 mkdirSync('dist', { recursive: true });
 const hash=createHash('sha256');
-const inputs=['dist/model.js',...readdirSync('dist/ui',{recursive:true}).filter(f=>f.endsWith('.js')).sort().map(f=>'dist/ui/'+f),'ui/index.html','ui/style.css'];
+const inputs=[...engineFiles(),...readdirSync('dist/ui',{recursive:true}).filter(f=>f.endsWith('.js')).sort().map(f=>'dist/ui/'+f),'ui/index.html','ui/style.css'];
 for(const f of inputs)hash.update(f).update(readFileSync(f));
 const version=hash.digest('hex').slice(0,16);
 const root='dist/assets/'+version;
 rmSync('dist/assets',{recursive:true,force:true});
 mkdirSync(root,{recursive:true});
 copyFileSync('dist/model.js',root+'/model.js');
+cpSync('dist/model',root+'/model',{recursive:true});
 cpSync('dist/ui',root+'/ui',{recursive:true});
 copyFileSync('ui/style.css',root+'/style.css');
 const modelVersion=JSON.parse(readFileSync('package.json','utf8')).version;
 const sourceCommit=process.env.GITHUB_SHA||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
-const provenance={modelVersion,sourceCommit,engineHash:createHash('sha256').update(readFileSync('dist/model.js')).digest('hex'),generatedAt:new Date().toISOString()};
+const provenance={modelVersion,sourceCommit,engineHash:engineHash(),generatedAt:new Date().toISOString()};
 const stamp=s=>s.replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit).replaceAll('__GENERATED_DATE__',provenance.generatedAt.slice(0,10));
 const html=readFileSync('ui/index.html','utf8').replace(/\.\/ui\/main\.js(?:\?[^"]*)?/,'./assets/'+version+'/ui/main.js').replace('./style.css','./assets/'+version+'/style.css').replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit);
 
@@ -22,7 +24,7 @@ const regenerate=process.argv.includes('--regenerate')||process.argv.includes('-
 const save=process.argv.includes('--save-results');
 const resultDir='report-results';
 const results=['default-experiment','release-panic','release-panic-audit','illusion-of-progress','economics-of-listening','when-waterfall-wins','economics-of-batching'];
-const inputFiles=["model.ts","tsconfig.json","package-lock.json","ui/configuration.ts","ui/presets.ts","ui/experiment.ts","ui/activity.ts","ui/forecast-charts.ts","scripts/report-configuration.mjs","scripts/listening-experiment.mjs","scripts/paired-statistics.mjs","scripts/release-panic-report.mjs","scripts/release-panic-audit.mjs","scripts/illusion-of-progress-report.mjs","scripts/economics-of-listening-report.mjs","scripts/when-waterfall-wins-report.mjs","scripts/economics-of-batching-report.mjs"];
+const inputFiles=["model.ts","model","scripts/engine-provenance.mjs","tsconfig.json","package-lock.json","ui/configuration.ts","ui/presets.ts","ui/experiment.ts","ui/activity.ts","ui/forecast-charts.ts","scripts/report-configuration.mjs","scripts/listening-experiment.mjs","scripts/paired-statistics.mjs","scripts/release-panic-report.mjs","scripts/release-panic-audit.mjs","scripts/illusion-of-progress-report.mjs","scripts/economics-of-listening-report.mjs","scripts/when-waterfall-wins-report.mjs","scripts/economics-of-batching-report.mjs"];
 // A release must never silently use experimental results for a different model.
 const digest=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
 const git=commit=>execFileSync('git',['diff','--name-only',commit,'--',...inputFiles],{encoding:'utf8'}).trim();
@@ -100,4 +102,5 @@ for(const name of results.filter(n=>n!=='default-experiment'&&n!=='release-panic
  const footer='<footer class="report-provenance">Model v'+p.modelVersion+' · '+(name==='economics-of-listening'?'On-demand detection':'Scheduled and on-demand detection')+' · '+(['release-panic','when-waterfall-wins'].includes(name)?'Strict release and permissive controls':'Strict release')+' · '+p.simulations+' simulations · Generated '+p.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+p.sourceCommit+'">Source '+p.sourceCommit.slice(0,7)+'</a> · <a href="'+p.reproduction+'">Reproduce</a></footer>';
  const html='dist/reports/'+name+'.html';writeFileSync(html,readFileSync(html,'utf8').replace('</main>',footer+'</main>'));
 }
+
 

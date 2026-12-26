@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc && node scripts/build.mjs",
-    "test": "tsc && node --test tests/model.test.mjs",
+    "test": "tsc && node --test tests/model*.test.mjs",
     "test:economics": "tsc && node --test tests/examination-economics.test.mjs",
     "mcp": "tsc && node research/server.mjs",
     "test:research": "tsc && node --test tests/research.test.mjs tests/remote.test.mjs",

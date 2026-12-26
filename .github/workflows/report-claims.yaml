@@ -1,7 +1,7 @@
 name: Report conclusions
 on:
   pull_request:
-    paths: ['model.ts', 'tsconfig.json', 'package-lock.json', 'ui/configuration.ts', 'ui/presets.ts', 'ui/experiment.ts', 'ui/activity.ts', 'ui/forecast-charts.ts', 'scripts/*-report.mjs', 'scripts/release-panic-audit.mjs', 'scripts/report-configuration.mjs', 'scripts/listening-experiment.mjs', 'scripts/paired-statistics.mjs', 'tests/report-claims.test.mjs', '.github/workflows/report-claims.yaml']
+    paths: ['model.ts', 'model/**', 'scripts/engine-provenance.mjs', 'tsconfig.json', 'package-lock.json', 'ui/configuration.ts', 'ui/presets.ts', 'ui/experiment.ts', 'ui/activity.ts', 'ui/forecast-charts.ts', 'scripts/*-report.mjs', 'scripts/release-panic-audit.mjs', 'scripts/report-configuration.mjs', 'scripts/listening-experiment.mjs', 'scripts/paired-statistics.mjs', 'tests/report-claims.test.mjs', '.github/workflows/report-claims.yaml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,3 +16,4 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run test:reports
       - run: node --test tests/batching-presentation.test.mjs
+

@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {engineHash as hashEngine} from '../scripts/engine-provenance.mjs';
 import {pairedDifference} from '../scripts/paired-statistics.mjs';
 import {simulate} from '../dist/model.js';
 
@@ -9,7 +10,7 @@ import {simulate} from '../dist/model.js';
 // Run on the freshly generated report data, with the published matched seeds.
 // A failure requires investigating the model or revising the claim and test
 // explicitly; don't retune parameters or thresholds just to keep a report green.
-const engineHash=createHash('sha256').update(readFileSync(new URL('../dist/model.js',import.meta.url))).digest('hex');
+const engineHash=hashEngine(fileURLToPath(new URL('../dist',import.meta.url)));
 const read=name=>{const d=JSON.parse(readFileSync(new URL('../dist/reports/'+name+'.json',import.meta.url),'utf8'));assert.equal(d.provenance?.engineHash,engineHash,'regenerate '+name+' against current engine');assert.equal(d.provenance?.worldModel,'fixed_scope','report must use current default world');return d;};
 const all=(rows,n)=>{for(const r of rows)assert.equal(r.completed,n,r.name??JSON.stringify([r.cost,r.existing,r.future,r.decay]));};
 const spread=(rows,key='effort')=>Math.max(...rows.map(r=>r[key]))-Math.min(...rows.map(r=>r[key]));
@@ -115,3 +116,4 @@ test('Economics of batching: isolate schedule, cost, effectiveness and economica
  }
  assert.ok(d.stages.every((s,i)=>i===0||s.economic.meanGap<d.stages[i-1].economic.meanGap),'emergent batch sizes decrease');
 });
+

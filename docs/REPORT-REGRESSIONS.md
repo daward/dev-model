@@ -81,3 +81,51 @@ unless explicitly permissive.
 The audit adjustment accounts for estimated remaining building, not the
 full cost of discovering and resolving remaining issues or customer impact.
 Do not infer equivalent quality from that metric.
+
+
+## v0.26 development: module extraction review (2026-12-26)
+
+The refactor is based on development commit `b9d29fe` (alignment-need
+accounting and fixed randomized implementation extents), not deployed
+v0.25. No economic rule, parameter, random draw, or report claim was changed
+in the extraction. The public entry point remains compatible. Browser
+assets, research packaging and evidence provenance include the new modules.
+
+Full `test:reports` regenerated all five experiments and the preview.
+The v0.26 before/after release-panic data, release audit, listening data,
+Waterfall data, batching data and preview rows agree exactly (excluding
+generation provenance). The 240-run Illusion of Progress experiment reproduces
+the prior development probe (80/80 delivered per process; mean expenditure
+1050.40 / 872.13 / 603.51 person-days for Waterfall / Agile / CA).
+The tiny floating-point roundoff in three perfect-understanding assertions
+reproduced on the unchanged development engine; the assertions now use the
+existing numerical tolerance convention. Model, timing and research tests
+otherwise passed; the expensive-examination holdout expected 48 completions
+but sees 37 at priority 5, on both versions.
+
+Two report-claim checks pass (Release Panic and Illusion of Progress); three
+fail on existing v0.26 behavior:
+
+- **Economics of detection:** 12/16 complete at fixed cost 4, priority 5,
+  normal decay; 10/16 at priority 10; 10/16 at cost 4, priority 2, decay .05.
+  Cost comparisons conditional on completion cannot establish the full
+  original claim for these settings.
+- **When Waterfall wins:** the expensive/stable 400-unit counterexample
+  remains supported. The 200-unit independent holdout (96/96 per process)
+  gives 364.22 vs 360.42 person-days (Waterfall vs Agile);
+  paired difference +3.81, interval -0.02 to +7.61. The previous clear Agile
+  advantage at this size no longer meets the specified criterion. The
+  untouched development engine gives exactly the same holdout results.
+- **Batching:** fixed setup cost 4, 64/64 per policy: selected progress
+  schedule 374.55, selected time schedule 380.43, on-demand 370.05
+  person-days. The paired selected time minus on-demand difference is
+  +10.38 (interval +1.05 to +19.70); selected progress minus on-demand is
+  +4.51 (interval -4.84 to +13.26). The previous no-clear-advantage claim
+  no longer holds for both comparators. At the cheapest/most effective
+  setting the selected progress/time/on-demand costs are 329.07/326.71/307.07,
+  respectively. All these numbers precede the refactor.
+
+No report thresholds, preset values, report arguments or saved evidence
+were changed to hide these regressions. Stop before additional behavioral
+changes or refreshing committed evidence; decide how to handle the
+existing v0.26 findings explicitly.

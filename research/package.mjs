@@ -7,6 +7,7 @@ rmSync(dest,{recursive:true,force:true});mkdirSync(dest,{recursive:true});
 for(const path of ['dist/model.js','dist/ui/configuration.js','dist/ui/parameter-definitions.js','dist/ui/activity.js','research/tools.mjs','research/mcp.mjs','research/worker.mjs','research/bounded.mjs','research/http.mjs']){
  const dir=path.slice(0,path.lastIndexOf('/'));mkdirSync(join(dest,dir),{recursive:true});cpSync(path,join(dest,path));
 }
+cpSync('dist/model',join(dest,'dist/model'),{recursive:true});
 const p=JSON.parse(readFileSync('package.json','utf8'));writeFileSync(join(dest,'package.json'),JSON.stringify({private:true,type:'module',dependencies:p.dependencies}));
 if(existsSync('package-lock.json')){
  // Preserve the original lockfile and let npm reconcile the reduced manifest.
@@ -24,3 +25,4 @@ try{
  cpSync(dest,isolated,{recursive:true});
  execFileSync(process.execPath,['--input-type=module','-e',`import {handler} from './research/http.mjs'; const token='a'.repeat(64); process.env.MCP_ACCESS_TOKEN=token; const r=await handler({rawPath:'/mcp/'+token,headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},requestContext:{http:{method:'POST'}},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params:{}})}); if(r.statusCode!==200||!JSON.parse(r.body).result?.tools?.some(t=>t.name==='research_json'&&t.inputSchema?.properties?.request_json?.type==='string'))throw Error('Artifact MCP smoke test failed'); console.log('Isolated Lambda artifact smoke test passed');`],{cwd:isolated,stdio:'inherit'});
 }finally{rmSync(isolated,{recursive:true,force:true});}
+

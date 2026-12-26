@@ -17,6 +17,25 @@ When creating or revising a report, follow [the permanent report presentation st
 For changes to model behavior, also follow [report regression requirements](docs/REPORT-REGRESSIONS.md).
 
 
+## Model code map
+
+Read the relevant implementation and targeted tests first; do not load the whole engine by default. `model.ts` is the stable public entry point, not the implementation.
+
+| Task | Implementation | Tests |
+| --- | --- | --- |
+| Inputs/defaults | `model/config.ts`, validation in `model/engine.ts` | `tests/model-configuration.test.mjs`, `tests/research.test.mjs` |
+| Confidence, decay, detection and resolution costs | `model/economics.ts` | `tests/model-confidence.test.mjs`, `tests/model.test.mjs`, `tests/examination-economics.test.mjs` |
+| RNG, priors, discovery draws | `model/random.ts` | `tests/model.test.mjs` (determinism, scope) |
+| Implementation needs and review | `model/build-queue.ts`, review transitions in `model/engine.ts` | `tests/model-review.test.mjs` |
+| Economic timing | `model/timing.ts` | `tests/timing-analytic.test.mjs`, `tests/economic-timing.test.mjs` |
+| Release acceptance | `model/acceptance.ts` | `tests/model.test.mjs` (release) |
+| Forecast branches | `model/forecast.ts`, `model/types.ts` | `tests/model-forecast.test.mjs` |
+| Audit and accounting | `model/result.ts` | `tests/model.test.mjs` (accounting, release) |
+| Main state transitions and scheduled detection | `model/engine.ts` | `tests/model-scheduling.test.mjs`, `tests/model-confidence.test.mjs` |
+| Saved evidence and packaging | `scripts/engine-provenance.mjs`, `scripts/build.mjs`, `research/package.mjs` | `tests/saved-results.test.mjs`, `tests/report-claims.test.mjs` |
+
+Use Node's `--test-name-pattern` to target a named behavior while iterating. Run all relevant suites and the qualitative report claims for model changes. Do not create seeded-output snapshots or characterization tests.
+
 ## Branch management
 
 Keep `main` as the validated deployment branch and `development` as the single integration branch for model, UI, and research work. Avoid additional long-lived branches; temporary branches are exceptional and must be removed after their work is integrated or explicitly superseded. Do not deploy unvalidated development changes.
