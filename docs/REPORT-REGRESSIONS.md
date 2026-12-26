@@ -129,3 +129,65 @@ No report thresholds, preset values, report arguments or saved evidence
 were changed to hide these regressions. Stop before additional behavioral
 changes or refreshing committed evidence; decide how to handle the
 existing v0.26 findings explicitly.
+
+## Combined-confidence acceptance allocation (development)
+Release still requires the configured aggregate existing and future confidence,
+with the existing strict/permissive known-question rule. Within each confidence
+pair, the release detection calculation now considers leaving either channel
+untouched or allocating the remaining hazard to equalize marginal investigation
+effort above the decay floors. Candidate orders account for subsequent decay;
+the engine recomputes after discoveries. The incremental fallback evaluates
+the reduction of the combined confidence deficits per unit of detection effort.
+There is no independent half-hazard target imposed at actual release. The
+historical analytical timing projection remains unchanged in this patch;
+the change is confined to release acceptance.
+
+### Evaluation on identical experiment inputs (2026-12-26)
+
+- All 114 model, research and timing tests pass, including three new
+  acceptance tests. No new policy parameter or preset change.
+- Release panic at 400 units, 16/16 per preset: Waterfall 35.10 -> 34.52
+  elapsed days, Agile 7.82 -> 7.40, CA 0.62 -> 0.73.
+- Illusion of progress at 90% known implementation, median remaining
+  person-days: 390.34/120.20/46.41 -> 386.29/112.76/46.13
+  (Waterfall/Agile/CA, 80/80 per preset).
+- Detection economics: the same 560/576 runs complete. All 16 resource-limit
+  failures have exactly the same recorded partial expenditures before and
+  after this change; five did not reach first implementation completion.
+  The remaining failures also consume overwhelmingly detection effort.
+  The combined acceptance fix does not account for this regression.
+- Independent economics: cost 4, priority 5 still completes 37/48;
+  cost 1 passes both endpoint comparisons. Three of four neutrality
+  regimes pass. At cost 4, decay .025, requirements/code complexity .5,
+  the training-selected challenger (existing sensitivity 1, future .5)
+  now saves 4.90 person-days on the 96-seed holdout against neutral
+  (400.56 vs 405.46, paired interval 0.94 to 8.61). This is a new
+  failed neutrality assertion, not grounds to tune sensitivities or
+  weaken the acceptance criteria. The original analytical timing
+  projection still uses the previous partition approximation, which
+  should be considered independently when evaluating this result.
+- Waterfall: the expensive/stable 200- and 400-unit benchmark means are
+  unchanged (366.68 vs 361.60, and 734.22 vs 780.56 respectively, 16/16).
+  The 96-seed 200-unit holdout paired difference is exactly unchanged
+  (+3.8074, interval -0.0165 to +7.6130). The claim fails as before.
+  The number of credible scheduled Waterfall wins in the 25-cell grid
+  rises from three to four.
+- Batching: the expensive setting's selected progress/time/on-demand
+  means are now 371.97/372.77/366.96 person-days (64/64 each);
+  scheduled minus on-demand paired intervals are -3.94 to 13.40 and
+  -3.70 to 14.94, restoring the high-cost no-clear-advantage result.
+  Selected intervals are 25% and 10 days. At the cheapest and most
+  effective setting, means are 329.07/326.71/306.60, with both
+  paired intervals positive (14.32 to 30.89 and 12.06 to 28.38).
+  Mean building between economically triggered detection sessions
+  falls from 73.88 to 3.08 units across the stages. All original
+  batching claim assertions pass.
+
+The complete canonical regeneration finished, and its claim suite passed
+three of five checks (Release Panic, Illusion of Progress, Batching);
+Detection Economics and When Waterfall Wins still fail. Independent
+economics/neutrality checks pass six of eight including nested tests.
+The new neutrality failure prevents treating this patch as a fully
+validated replacement. Neither prior saved evidence nor report claims
+have been edited; no deployment. The acceptance correction is separate
+from the behavior-preserving refactor and can be reviewed independently.
