@@ -1,6 +1,6 @@
 # Alignment needs and implementation
 
-Development revision; not released. The initial estimate of understood scope is a scalar quantity, not an enumerated backlog. A new project begins with zero identified alignment needs, irrespective of that estimate.
+Introduced in v0.26. The experimental results and regression status below are historical development notes, not the release validation status. The initial estimate of understood scope is a scalar quantity, not an enumerated backlog. A new project begins with zero identified alignment needs, irrespective of that estimate.
 
 - Detection creates a known question. Resolving the question closes it; positive net additional building effort is identified as implementation needs.
 - When a team selects building and no identified implementation need is waiting, it identifies a new implementation need from the understood remaining work. The internal nominal size is three implementation units. Each newly identified implementation need independently draws a uniform size from 1.5 to 4.5 units, clipped to the available work. The same convention splits newly identified corrective implementation work. A separate deterministic seed stream keeps size draws independent of examination discoveries. This is a fixed convention, not a new configurable parameter or a calibrated distribution. At identification, the need receives each overall complexity multiplied by its size divided by the then-understood project scope. Those complexity shares travel with the need into code review.
@@ -10,14 +10,14 @@ Development revision; not released. The initial estimate of understood scope is 
 - Old saved playground links discard story size; the research API does not accept it. Arbitrary external snapshots must be captured between partially built implementation needs; engine-internal forecasts preserve the full queue state.
 - The approximation used in economic timing estimates review costs with the nominal three-unit extent and its proportional complexity. Numerical cache bins use 64 intervals over the initial understood estimate, no longer the removed story-size parameter. This is an approximation adjustment, not a new process rule.
 
-## Initial experiment
+## Historical initial experiment
 
 80 matched seeds per process, 400 units, 10 people, strict release, the Illusion of Progress report input configuration with the story-size field removed. All 240 delivered. Mean expenditure (person-days): Waterfall 1050.40 (previously 1164.41); Agile 872.13 (911.40); CA 603.51 (643.49). All fresh runs began with zero identified and open alignment needs and ended with zero open needs. Mean cumulative identified needs at delivery: 179.60, 166.21, 161.68 respectively. These counts depend on the fixed stochastic size convention above; they are not calibrated empirical claims.
 
-The entire report suite must be regenerated and independently assessed before release. Prior CESAW/TSP calibration is not valid by default after this change.
+At this development stage the report suite still required regeneration and independent assessment. Prior CESAW/TSP calibration is not valid by default after this change.
 
-## Regression status
+## Historical development regression status
 
-Current model tests: 60/60. In the preceding locality-based development revision, the research and remote API tests passed 37/37, six economic timing comparisons and eight analytic timing tests passed, and the independent expensive-detection regression failed: at fixed cost 4, priority 2, three of 48 training seeds reached the expenditure limit (95001, 95002, 95003), while the cost-1 interior-optimum test passed. The failed runs were close to completing understood implementation but continued to alternate costly detection rather than building the remaining fraction. The neutrality sweep was stopped after 45 seconds. These broader economics tests have not been rerun for the fixed stochastic size revision. The full report suite has not been regenerated. Neither the failed regression nor the delivery threshold was weakened. This is a development branch, not a deployable model release.
+Current model tests: 60/60. In the preceding locality-based development revision, the research and remote API tests passed 37/37, six economic timing comparisons and eight analytic timing tests passed, and the independent expensive-detection regression failed: at fixed cost 4, priority 2, three of 48 training seeds reached the expenditure limit (95001, 95002, 95003), while the cost-1 interior-optimum test passed. The failed runs were close to completing understood implementation but continued to alternate costly detection rather than building the remaining fraction. The neutrality sweep was stopped after 45 seconds. These broader economics tests have not been rerun for the fixed stochastic size revision. The full report suite has not been regenerated. Neither the failed regression nor the delivery threshold was weakened. At that point the development branch was not a deployable model release.
 
 Controlled perfect-understanding experiment (400 units, seed 42): requirements complexity 0, 0.5, and 1 all produce the same 129 implementation needs and reviews; their aggregate assigned requirements complexity is 0, 0.5, and 1, respectively. Review effort rises from 42.98 to 43.12 to 43.26 person-days with all else unchanged.

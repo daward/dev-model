@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {engineFiles,engineHash} from './engine-provenance.mjs';
 import {readEvidence,names as results} from './report-evidence.mjs';
+import {reportTitles} from '../ui/reports/report-titles.js';
 mkdirSync('dist', { recursive: true });
 const hash=createHash('sha256');
 const inputs=[...engineFiles(),...readdirSync('dist/ui',{recursive:true}).filter(f=>f.endsWith('.js')).sort().map(f=>'dist/ui/'+f),'ui/index.html','ui/style.css'];
@@ -18,11 +19,12 @@ copyFileSync('ui/style.css',root+'/style.css');
 const modelVersion=JSON.parse(readFileSync('package.json','utf8')).version;
 const sourceCommit=process.env.GITHUB_SHA||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const provenance={modelVersion,sourceCommit,engineHash:engineHash(),generatedAt:new Date().toISOString()};
-const stamp=s=>s.replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit).replaceAll('__GENERATED_DATE__',provenance.generatedAt.slice(0,10));
 const html=readFileSync('ui/index.html','utf8').replace(/\.\/ui\/main\.js(?:\?[^"]*)?/,'./assets/'+version+'/ui/main.js').replace('./style.css','./assets/'+version+'/style.css').replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit);
 
 if(process.argv.includes('--regenerate')||process.argv.includes('--save-results'))throw Error('Use npm run validate:full, then npm run refresh:reports. Presentation builds never generate experiments.');
 const {manifest:saved,data}=readEvidence();
+const reportIndexSource=data['economics-of-batching'].provenance;
+const stamp=s=>s.replaceAll('__MODEL_VERSION__','v'+modelVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit).replaceAll('__EXPERIMENT_COMMIT__',saved.sourceCommit).replaceAll('__GENERATED_DATE__',reportIndexSource.generatedAt.slice(0,10));
 if(saved.engineHash!==provenance.engineHash)throw Error('Saved results do not match compiled engine.');
 mkdirSync('dist/reports',{recursive:true});
 for(const name of results){
@@ -31,14 +33,17 @@ for(const name of results){
 }
 console.log('Reused checked-in results from '+saved.sourceCommit.slice(0,7)+'; zero simulations.');
 writeFileSync('dist/playground.html',html);
+mkdirSync('dist/playground',{recursive:true});
+copyFileSync('ui/playground-redirect.html','dist/playground/index.html');
 writeFileSync('dist/index.html',stamp(readFileSync('ui/home.html','utf8').replace('./style.css','./assets/'+version+'/style.css')));
 copyFileSync('ui/style.css','dist/style.css');
 
 
 mkdirSync('dist/reports',{recursive:true});
 cpSync('ui/reports','dist/reports',{recursive:true});
-const reportIndexSource=JSON.parse(readFileSync('dist/reports/economics-of-batching.json','utf8')).provenance;
-writeFileSync('dist/reports/index.html',readFileSync('ui/reports/index.html','utf8').replaceAll('__MODEL_VERSION__','v'+reportIndexSource.modelVersion).replaceAll('__SOURCE_COMMIT__',reportIndexSource.sourceCommit).replaceAll('__GENERATED_DATE__',reportIndexSource.generatedAt.slice(0,10)));
+let reportIndex=stamp(readFileSync('ui/reports/index.html','utf8'));
+for(const [name,titles] of Object.entries(reportTitles))reportIndex=reportIndex.replaceAll('__SLIDES_'+name+'__',String(titles.length));
+writeFileSync('dist/reports/index.html',reportIndex);
 // Keep the original generation date and source revision on reused experiments.
 for(const name of results.filter(n=>n!=='default-experiment'&&n!=='release-panic-audit')){
  const d=JSON.parse(readFileSync('dist/reports/'+name+'.json','utf8'));
@@ -46,7 +51,7 @@ for(const name of results.filter(n=>n!=='default-experiment'&&n!=='release-panic
  const viewer={'release-panic':'viewer.js','illusion-of-progress':'progress-viewer.js','economics-of-listening':'listening-viewer.js','when-waterfall-wins':'waterfall-viewer.js','economics-of-batching':'batching-viewer.js'}[name];
  const js='dist/reports/'+viewer;
  writeFileSync(js,readFileSync(js,'utf8').replaceAll('https://github.com/daward/dev-model/blob/main/scripts/','https://github.com/daward/dev-model/blob/'+p.sourceCommit+'/scripts/'));
- const footer='<footer class="report-provenance">Model v'+p.modelVersion+' · '+(name==='economics-of-listening'?'On-demand detection':'Scheduled and on-demand detection')+' · '+(['release-panic','when-waterfall-wins'].includes(name)?'Strict release and permissive controls':'Strict release')+' · '+p.simulations+' simulations · Generated '+p.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+p.sourceCommit+'">Source '+p.sourceCommit.slice(0,7)+'</a> · <a href="'+p.reproduction+'">Reproduce</a></footer>';
+ const footer='<footer class="report-provenance">Model v'+p.modelVersion+' · '+(name==='economics-of-listening'?'On-demand: repeated economic timing':'Scheduled detection · On-demand: repeated economic timing')+' · '+(['release-panic','when-waterfall-wins'].includes(name)?'Strict release and permissive controls':'Strict release')+' · '+p.simulations+' simulations · Generated '+p.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+p.sourceCommit+'">Experiment source '+p.sourceCommit.slice(0,7)+'</a> · <a href="https://github.com/daward/dev-model/commit/'+sourceCommit+'">Website revision '+sourceCommit.slice(0,7)+'</a> · <a href="'+p.reproduction+'">Reproduce</a></footer>';
  const html='dist/reports/'+name+'.html';writeFileSync(html,readFileSync(html,'utf8').replace('</main>',footer+'</main>'));
 }
 

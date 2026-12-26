@@ -1,6 +1,7 @@
 import {reportTabs,storyMethod,reportFrame,storyFocal,storyQuestion,installReportSwipe,decorateVocabulary,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
-const titles=['Batching is rational when detection is expensive.','Smaller batches help — until they don’t.','More frequent detection isn’t always better.','Cheaper detection changes the optimal batch.','Better detection makes smaller batches viable.','On demand wins when detection is cheap.','Continuous detection emerges on its own.','What did we learn?'];
+import {reportTitles} from './report-titles.js';
+const titles=reportTitles['economics-of-batching'];
 const stageColors=['#677d91','#ba7843','#397eb2','#247d70','#7855a2'];
 const policyColors=['#397eb2','#ba7843','#247d70'];
 const fmt=(v,d=0)=>v==null?'—':Number(v).toFixed(d);

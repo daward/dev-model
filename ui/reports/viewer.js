@@ -1,6 +1,7 @@
 import {storyMethod,axisChart,reportFrame,storyFocal,storyEvidence,installReportSwipe,decorateVocabulary,updateComparison,comparisonImpact,compactChart,mobileBars,evidenceLayout} from './comparison-layout.js';
 const root=document.querySelector('#report');
-const titles=['Why does the end of a project feel like an emergency?','When building stops but the project does not','Release panic grows with project size','The cost of finding out late','What if detection became cheaper?','What we learned'];
+import {reportTitles} from './report-titles.js';
+const titles=reportTitles['release-panic'];
 const sc=['#2563eb','#ea580c','#059669'],ac=['#2563eb','#f59e0b','#9333ea','#c4b5fd','#ea580c','#047857','#5eead4','#9ca3af','#475569'];
 const fmt=(v,d=1)=>v==null?'—':v.toFixed(d);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

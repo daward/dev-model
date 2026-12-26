@@ -185,6 +185,6 @@ export function storyEvidence(body,takeaway,question,qualification=''){
  // limitations are kept in the main prose or in a chart caption.
  const suffix=body.match(/(?:<p class="hint">(?:(?!<\/p>)[\s\S])*<\/p>\s*)+$/)?.[0]??'';
  if(suffix){methods.push(suffix.replaceAll('class="hint"',''));body=body.slice(0,-suffix.length);}
- if(methods.length)disclosures.push(storyMethod(methods.join('')));
+ if(methods.length)disclosures.push(storyMethod(methods.join('')+'<p>On-demand detection in the fixed-scope model with the legacy decision policy uses repeated economic timing, comparing detection now with building and detecting later, including possible subsequent detection. Scheduled detection is mandatory at its checkpoints.</p>'));
  return body+(qualification?'<p class="chart-qualification">'+esc(qualification)+'</p>':'')+(takeaway?storyTakeaway(takeaway):'')+(question?storyQuestion(question):'')+(disclosures.length?'<div class="story-disclosures">'+disclosures.join('')+'</div>':'');
 }

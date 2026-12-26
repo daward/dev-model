@@ -243,7 +243,7 @@ function renderEvolution(){
   }
  }
  $('evolving-finish').innerHTML=svg(a)+legend;$('evolving-deadline').innerHTML=svg(b)+legend;
- $('evolution-note').textContent='Matched seed '+j.seed+' · '+j.branches+' continuations per forecast · deadline day '+deadline+' · requested active-work interval '+(j.forecastInterval??1)+' day(s). Forecasts use effort checkpoints and actual elapsed observation times, including review waits, with an adaptive minimum interval for long projects (at most 121 scheduled samples per scenario, plus the explicit checkpoint). Curves end at actual delivery or the last observed forecast.';
+ $('evolution-note').textContent='Matched seed '+j.seed+' · '+j.branches+' continuations per forecast · deadline day '+deadline+' · requested active-work interval '+(j.forecastInterval??1)+((j.forecastInterval??1)===1?' day.':' days.')+' Forecasts use effort checkpoints and actual elapsed observation times, including review waits, with an adaptive minimum interval for long projects (at most 121 scheduled samples per scenario, plus the explicit checkpoint). Curves end at actual delivery or the last observed forecast.';
 }
 const activityLabel=(name:string)=>({'Existing what':'Detection: existing requirements','Existing how':'Detection: existing implementation','Future what':'Detection: future requirements','Future how':'Detection: future design'} as Record<string,string>)[name]??name;
 function renderActivity(){
