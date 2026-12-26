@@ -233,3 +233,28 @@ running the model. `npm run compact:reports` migrates checked-in evidence
 without simulation and preserves its generating version and revision.
 `npm run test:report-storage` checks the cache and codec. Regeneration and
 claim tests still use the full experiment output before compaction.
+
+### Efficient report work
+
+Treat report data as machine-readable evidence, not model-context input.
+Use `npm run report:summary` for a bounded inventory and query only the
+specific statistics needed for the current question. Do not print raw JSON,
+per-seed arrays, traces, entire generated HTML, or full simulation logs into
+an assistant's context. Redirect large logs to files; report concise test
+results and failure locations. Tests comparing large objects should identify
+the failed file or assertion, not dump the entire payload.
+
+For presentation changes, run storage and presentation checks against saved
+results; do not invoke the model. For changed model behavior, generate the
+experiments once at the approved sample sizes. After `npm run refresh:reports`,
+use `npm run test:report-claims` to test the already generated result (including
+the independent holdout simulations), rather than `npm run test:reports` again.
+The latter is for cases where fresh experiments are actually needed.
+Do not reduce sample sizes, alter seeds or weaken claims simply to save time.
+
+Individual outcomes are not retained when no consumer needs them: keep
+aggregate statistics, completion counts, reproducible configuration and
+seed ranges, plus the specific seed-level measurements needed for current
+claim checks. Discard unused prediction observations after fitting and unused
+paired outcomes after computing the intervals. Raw experiments remain
+reproducible at their recorded generating revision.

@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import vm from 'node:vm';
+import {isDeepStrictEqual} from 'node:util';
+import {pairedDifference} from '../scripts/paired-statistics.mjs';
 import * as layout from '../ui/reports/comparison-layout.js';
 import {compactResult,packResult,unpackResult} from '../scripts/compact-report-results.mjs';
 
@@ -21,10 +23,10 @@ test('storage codec preserves all JSON fields and values',()=>{
 test('saved evidence retains hashes, provenance, and stable compact representation',()=>{
  for(const [f,hash] of Object.entries(manifest.files)){
   const bytes=readFileSync(join(dir,f));assert.equal(createHash('sha256').update(bytes).digest('hex'),hash,f);
-  const d=fixtures[f];assert.deepEqual(compactResult(f.replace(/\.json$/,''),d),d,f);
-  assert.deepEqual(unpackResult(JSON.parse(JSON.stringify(packResult(d)))),d,f);
+  const d=fixtures[f];assert.ok(isDeepStrictEqual(compactResult(f.replace(/\.json$/,''),d),d),'noncanonical storage: '+f);
+  assert.ok(isDeepStrictEqual(unpackResult(JSON.parse(JSON.stringify(packResult(d)))),d),'codec mismatch: '+f);
   if(d.provenance){assert.equal(d.provenance.modelVersion,manifest.modelVersion);assert.equal(d.provenance.sourceCommit,manifest.sourceCommit);}
-  if(rawDir)assert.deepEqual(compactResult(f.replace(/\.json$/,''),read(rawDir,f)),d,f);
+  if(rawDir)assert.ok(isDeepStrictEqual(compactResult(f.replace(/\.json$/,''),read(rawDir,f)),d),'migration mismatch: '+f);
  }
 });
 async function viewer(file,width,data){
@@ -35,9 +37,28 @@ async function viewer(file,width,data){
  assert.equal(root.textContent,'',file);
  return Array.from({length:ctx.pages},(_,p)=>{ctx.draw(p);return root.innerHTML;});
 }
-if(rawDir)for(const width of [370,1100])test('all report slides render identically with compact data at '+width,async()=>{
- const raw=Object.fromEntries(Object.keys(manifest.files).map(f=>[f,read(rawDir,f)]));
+for(const width of [370,1100])test('compact data renders every report slide at '+width,async()=>{
+ const raw=rawDir?Object.fromEntries(Object.keys(manifest.files).map(f=>[f,read(rawDir,f)])):null;
  for(const file of ['viewer.js','progress-viewer.js','listening-viewer.js','waterfall-viewer.js','batching-viewer.js']){
-  assert.deepEqual(await viewer(file,width,fixtures),await viewer(file,width,raw),file);
+  const slides=await viewer(file,width,fixtures);
+  for(const [i,slide] of slides.entries())assert.ok(slide.length>0&&!/NaN|undefined/.test(slide),'invalid slide: '+file+' '+i);
+  if(raw)assert.ok(isDeepStrictEqual(slides,await viewer(file,width,raw)),'render mismatch: '+file);
+ }
+});
+
+test('paired comparison evidence is retained without redundant telemetry',()=>{
+ const audit=fixtures['release-panic-audit.json'];
+ const byName=(d,n)=>d.results.find(r=>r.name===n).runs;
+ const metrics=[['Agile','Economic Agile',r=>r.effort+r.qa],['Economic Agile','CA',r=>r.panic]];
+ for(const [a,b,measure] of metrics){
+  const difference=pairedDifference(byName(audit,a),byName(audit,b),measure);
+  assert.ok(difference.n>1);
+  if(rawDir){const original=read(rawDir,'release-panic-audit.json');assert.ok(isDeepStrictEqual(difference,pairedDifference(byName(original,a),byName(original,b),measure)));}
+ }
+ const batching=fixtures['economics-of-batching.json'];
+ for(const stage of batching.stages)for(const [family,g] of Object.entries(stage.byFamily)){
+  const pair=pairedDifference(g.validation.find(r=>r.interval===g.selectedInterval).runs,stage.economic.runs,r=>r.adjusted);
+  assert.ok(pair.n>1);
+  if(rawDir){const original=read(rawDir,'economics-of-batching.json').stages.find(s=>s.cost===stage.cost&&s.rate===stage.rate);assert.ok(isDeepStrictEqual(pair,pairedDifference(original.byFamily[family].selected.runs,original.economic.runs,r=>r.adjusted)));}
  }
 });

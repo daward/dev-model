@@ -13,7 +13,7 @@ function walk(obj,visit){
  if(Array.isArray(obj)){for(const x of obj)walk(x,visit);}
  else if(obj&&typeof obj==='object'){visit(obj);for(const x of Object.values(obj))walk(x,visit);}
 }
-const projectRuns=(d,keys)=>walk(d,r=>{if(Array.isArray(r.runs))r.runs=r.runs.map(x=>pick(x,[...outcome,...keys]));});
+const discardRuns=d=>walk(d,r=>{if(Array.isArray(r.runs))delete r.runs;});
 function prunePairs(d){walk(d,r=>{
  // Bootstrap samples/differences are deterministically recoverable from seed outcomes.
  if(Array.isArray(r.differences)&&Object.hasOwn(r,'lo')&&Object.hasOwn(r,'hi'))delete r.differences;
@@ -33,26 +33,33 @@ export function compactResult(name,data){
    }
    break;
   case 'release-panic':
-   // All plotted aggregates remain; retain outcomes supporting them but not
-   // empty trace arrays (the activity chart is already bucketed).
+   // All plotted aggregates remain; paired outcome evidence lives in the audit.
    walk(d,r=>{if(Array.isArray(r.traces))delete r.traces;});
-   projectRuns(d,['days','effort','panic','panicDays','panicEffort','first','ci','cf','qa','open']);
+   discardRuns(d);
    break;
   case 'release-panic-audit':
    // The tail and detailed trajectories were exploratory/debug telemetry.
    // Retain numerical outcomes for matched-seed comparisons and audit counts.
-   projectRuns(d,['panic','panicEffort','effort','qa','ci','cf','post','postDiscoveries']);
+   for(const r of d.results){
+    if(['Waterfall','Agile','Economic Agile','CA'].includes(r.name))r.runs=r.runs.map(x=>pick(x,[...outcome,'panic','effort','qa']));
+    else delete r.runs;
+   }
    break;
   case 'illusion-of-progress':
-   // Keep the exact checkpoint variables used in the fitted prediction models
-   // and the confidence and effort summaries; other state is diagnostic only.
-   d.runs=d.runs.map(r=>({...pick(r,[...outcome,'scenario','days','effort']),checkpoints:r.checkpoints.map(c=>c?pick(c,['progress','effort','day','ci','cf','remaining','remainingDays']):null)}));
+   // Prediction fits, examples, and milestone summaries are already computed.
+   // Reproduce the underlying observations with the recorded experiment inputs.
+   delete d.runs;
    break;
   case 'economics-of-listening':
-   projectRuns(d,['effort','build','examination','resolution','review','repair','panic','rework','scope']);
+   discardRuns(d);
    break;
   case 'when-waterfall-wins':
-   projectRuns(d,['effort','repair','scope','open','CI','CF']);
+   // Keep the strict-release per-seed gate evidence; the other comparisons
+   // consume their already-computed matched-seed intervals.
+   for(const group of d.releaseComparison)for(const r of group.results.filter(r=>r.release==='strict')){
+    r.runs=r.runs.map(x=>pick(x,[...outcome,'open']));
+   }
+   walk(d,r=>{if(Array.isArray(r.runs)&&r.release!=='strict')delete r.runs;});
    prunePairs(d);
    break;
   case 'economics-of-batching':
@@ -78,7 +85,7 @@ export function compactResult(name,data){
       }
       if(!Number.isFinite(gapSum)||Math.abs(gapSum-run.build)>=1e-6||!Number.isInteger(gapCount)||gapCount<0||(gapCount>0&&!(gapMin>0)))
        throw Error('Invalid gross building gap accounting for seed '+run.seed);
-      return {...pick(run,[...outcome,'periods','emptyPeriods','examinationEffort','adjusted','effort','repair','build','examinations']),gapSum,gapMin,gapCount};
+      return {...pick(run,[...outcome,'periods','emptyPeriods','adjusted','build','examinations']),gapSum,gapMin,gapCount};
      });
     }
    }

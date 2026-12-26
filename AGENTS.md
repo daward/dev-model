@@ -39,3 +39,10 @@ Use Node's `--test-name-pattern` to target a named behavior while iterating. Run
 ## Branch management
 
 Keep `main` as the validated deployment branch and `development` as the single integration branch for model, UI, and research work. Avoid additional long-lived branches; temporary branches are exceptional and must be removed after their work is integrated or explicitly superseded. Do not deploy unvalidated development changes.
+
+## Report data and execution budget
+
+- Never load raw report JSON, whole per-seed result arrays, telemetry, entire generated HTML, or long simulation logs into the conversation context. Use `npm run report:summary` and targeted queries that return only needed statistics and concise failures.
+- Store only chart statistics, completion counts, reproducibility inputs, and individual outcomes required by current claim checks. Do not check in unused raw observations or redundant derived data.
+- Do not repeat simulations for presentation work. For model changes, generate once at the approved sample sizes; after `npm run refresh:reports`, run `npm run test:report-claims` against the existing output rather than regenerating it. Independent holdouts are still required. Never shrink sample sizes or weaken claims just to make a run faster.
+- Keep output bounded: redirect verbose logs to files and inspect specific failures rather than streaming all results. Run `npm run test:report-storage` for cache and rendering changes.
