@@ -3,7 +3,7 @@
 ## Task checklists
 
 - Report changes: familiar graph-free introduction; each slide advances the argument; conclusion introduces nothing new; shared frame and CSS, arrows at opposite ends of the green heading; centered chart title, ascending numeric x-axis, explicit quantity and units on both axes, rotated y-axis label; explicit final "What did we learn?"; mobile/desktop audit of all five reports before deploy. Approved feedback becomes a permanent cross-report rule unless report-specific. Use `validate:presentation` and saved evidence, never regenerate for copy or layout. See [report design standards](docs/REPORT-DESIGN.md) when editing presentation.
-- Model changes: targeted behavior tests, then `validate:fast` against the nearest relevant base; full validation and review of magnitude/completion changes before merge/deploy. Preserve statistical claims. See [report regression requirements](docs/REPORT-REGRESSIONS.md) for investigation, not routine reading.
+- Model changes: targeted behavior tests, then `validate:fast` against the nearest relevant base; full validation and review of magnitude/completion changes before promoting refreshed evidence. Preserve statistical claims. See [report regression requirements](docs/REPORT-REGRESSIONS.md) for investigation, not routine reading.
 - Evidence refresh: committed inputs, matching passing full-validation receipt, `refresh:reports`, review summary and deltas; explicit approval for baseline changes.
 
 ## Task routing
@@ -47,7 +47,7 @@ Keep `main` as the validated deployment branch and `development` as the single i
 
 ## Report data and execution budget
 
-Follow [Validation workflow](docs/VALIDATION.md). For ordinary model changes, use `npm run validate:fast -- --base <ref>` with the nearest relevant base. For a specific report use `npm run validate:report -- <name>`; full report validation is a merge/deploy gate, not an exploratory command.
+Follow [Validation workflow](docs/VALIDATION.md). For ordinary model changes, use `npm run validate:fast -- --base <ref>` with the nearest relevant base. For a specific report use `npm run validate:report -- <name>`; full report validation is an evidence-refresh gate, not an exploratory command. Deployment is a separate build from checked-in evidence, with a hard two-minute job timeout. Never add simulation, holdout, or browser-suite runs to the deployment workflow; use independent release validation. This rule takes precedence over earlier deploy-gate guidance.
 
 - Never load raw report JSON, whole per-seed arrays, telemetry, long simulation logs, generated HTML, or raw evidence diffs into conversation context. Read only `.validation/summary.md` and specific named failure excerpts. Use `git diff --stat` or `--numstat` for evidence.
 - Use `validate:evidence` for saved claims (no simulation or dist requirement), and `validate:presentation` for viewer/copy/layout changes (no simulations).

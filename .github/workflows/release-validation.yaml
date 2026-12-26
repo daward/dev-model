@@ -1,0 +1,90 @@
+name: Release validation (independent of deployment)
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: release-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pinned TypeScript
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Build from saved results (no simulations)
+        run: npm run build
+      - name: Test model
+        run: npm test
+      - name: Check examination economics
+        run: npm run test:economics
+      - name: Check economic timing and sensitivity
+        run: npm run test:decision-rule
+      - name: Check report conclusions and independent holdouts
+        run: node --test tests/report-claims.test.mjs
+      - name: Check report presentation
+        run: node --test tests/saved-results.test.mjs tests/batching-presentation.test.mjs tests/report-swipe.test.mjs
+      - name: Browser startup smoke test
+        run: |
+          python3 -m http.server 8080 --directory dist >/tmp/playground-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in {1..20}; do curl -fs http://localhost:8080/ >/dev/null && break; sleep 1; done
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://localhost:8080/playground.html > /tmp/playground-dom.html
+          grep -q 'aria-label="Scenario name"' /tmp/playground-dom.html
+          grep -q '<option>TSP</option>' /tmp/playground-dom.html
+          grep -q 'aria-label="Environment preset"' /tmp/playground-dom.html
+          grep -q 'aria-label="Codebase preset"' /tmp/playground-dom.html
+          grep -q 'aria-label="Capabilities preset"' /tmp/playground-dom.html
+          grep -q 'Custom…' /tmp/playground-dom.html
+          # The report discovery cards belong only to the separate homepage.
+          if grep -Eq 'class="home-(reports|report-grid)"' /tmp/playground-dom.html; then
+            echo "Report cards must not appear in the playground"
+            exit 1
+          fi
+          curl -fs http://localhost:8080/ > /tmp/home-dom.html
+          grep -q 'href="./playground.html"' /tmp/home-dom.html
+          grep -q 'class="home-report-grid"' /tmp/home-dom.html
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom 'http://localhost:8080/#%7B%22scenarios%22%3A%5B%5D%7D' > /tmp/legacy-share-dom.html
+          grep -q 'aria-label="Scenario name"' /tmp/legacy-share-dom.html
+          # Exercise the actual drawer interaction in a real browser, not just static startup markup.
+          cat > dist/drawer-smoke.html <<'EOF'
+          <!doctype html><html><head><meta charset="utf-8"></head><body><iframe id="app" src="./playground.html"></iframe><div id="result">PENDING</div><script>
+          const frame=document.getElementById('app'), result=document.getElementById('result');
+          frame.onload=()=>{
+            try {
+              const d=frame.contentDocument,w=frame.contentWindow;
+              const select=d.querySelector('[aria-label="Codebase preset"]');
+              const custom=Array.from(select.options).at(-1);
+              if(!custom||!custom.textContent.startsWith('Custom'))throw Error('Custom option missing');
+              select.value=custom.value;
+              select.dispatchEvent(new w.Event('change',{bubbles:true}));
+              const drawer=d.querySelector('dialog[open]');
+              if(!drawer)throw Error('Custom did not open drawer');
+              const name=drawer.querySelector('input[required]');
+              name.value='Smoke test codebase';
+              drawer.querySelector('form').requestSubmit();
+              if(d.querySelector('dialog[open]'))throw Error('Drawer did not close');
+              if(d.querySelector('[aria-label="Codebase preset"]').value!=='Smoke test codebase')throw Error('Preset not selected');
+              if(!Array.from(d.querySelectorAll('[aria-label="Codebase preset"]')).every(s=>Array.from(s.options).some(o=>o.textContent==='Smoke test codebase')))throw Error('Preset not reusable');
+              w.localStorage.removeItem('ca-custom-presets-v1');
+              result.textContent='DRAWER_PASS';
+            }catch(e){result.textContent='DRAWER_FAIL: '+e.message;}
+          };
+          </script></body></html>
+          EOF
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://localhost:8080/drawer-smoke.html > /tmp/drawer-dom.html
+          grep -q 'id="result">DRAWER_PASS<' /tmp/drawer-dom.html || { cat /tmp/drawer-dom.html; exit 1; }
+          rm dist/drawer-smoke.html
+          cp tests/report-browser-smoke.html dist/report-browser-smoke.html
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=120000 --dump-dom http://localhost:8080/report-browser-smoke.html > /tmp/report-dom.html
+          grep -q 'id="result">REPORT_PASS<' /tmp/report-dom.html || { cat /tmp/report-dom.html; exit 1; }
+          rm dist/report-browser-smoke.html
