@@ -1,0 +1,470 @@
+{
+  "modelVersion": "0.26.0",
+  "sourceCommit": "02842ebff8f191a7c7f242af4c9f1cec40cc62a3",
+  "engineHash": "a51a07bb5625c654a01f9e84f0d4a301f029cf175523062c2222722cad0f5181",
+  "referenceStatus": "observed evidence; not a passing-claims certificate",
+  "reports": {
+    "default-experiment": {
+      "simulations": 72,
+      "evidenceBytes": 815290,
+      "hash": "559f8e50f79e8543cf362969f80511527e5bb780f2c8569e37df778125708567",
+      "coverage": {
+        "completed": 72,
+        "attempted": 72
+      },
+      "metrics": {
+        "Waterfall": {
+          "completed": 24,
+          "attempted": 24,
+          "effort": 438.8497270170713,
+          "days": 43.88497270170723
+        },
+        "Agile": {
+          "completed": 24,
+          "attempted": 24,
+          "effort": 374.0685428538423,
+          "days": 37.406854285384334
+        },
+        "CA": {
+          "completed": 24,
+          "attempted": 24,
+          "effort": 276.65467982663944,
+          "days": 27.665467982664
+        }
+      }
+    },
+    "release-panic": {
+      "simulations": 2284,
+      "evidenceBytes": 133059,
+      "hash": "91a54ce1c496d051a407df3050365c51e5ddd16cbf6de75ce8c92b19fac8597c",
+      "coverage": {
+        "completed": 2284,
+        "attempted": 2284
+      },
+      "metrics": {
+        "Waterfall 100": {
+          "panicDays": 2.2980647176143503,
+          "completed": 16,
+          "effort": 200.81715051557174
+        },
+        "Agile 100": {
+          "panicDays": 2.2276891144332613,
+          "completed": 16,
+          "effort": 176.6918813625385
+        },
+        "CA 100": {
+          "panicDays": 0.22653798552707738,
+          "completed": 16,
+          "effort": 129.12988909644446
+        },
+        "Waterfall 200": {
+          "panicDays": 8.936323501198446,
+          "completed": 16,
+          "effort": 443.30539340959047
+        },
+        "Agile 200": {
+          "panicDays": 3.4766220539261896,
+          "completed": 16,
+          "effort": 375.21409375655975
+        },
+        "CA 200": {
+          "panicDays": 0.4123377872645424,
+          "completed": 16,
+          "effort": 275.1629564483907
+        },
+        "Waterfall 400": {
+          "panicDays": 34.51541832863323,
+          "completed": 16,
+          "effort": 1034.0122996764417
+        },
+        "Agile 400": {
+          "panicDays": 7.403244674231122,
+          "completed": 16,
+          "effort": 909.3784715331731
+        },
+        "CA 400": {
+          "panicDays": 1.09881383164329,
+          "completed": 16,
+          "effort": 614.3775362651497
+        },
+        "Waterfall 800": {
+          "panicDays": 172.56114783102385,
+          "completed": 16,
+          "effort": 2866.6917876833277
+        },
+        "Agile 800": {
+          "panicDays": 4.7935994180960915,
+          "completed": 16,
+          "effort": 2081.5720842345495
+        },
+        "CA 800": {
+          "panicDays": 1.459274848768561,
+          "completed": 16,
+          "effort": 1349.6659187300938
+        }
+      }
+    },
+    "release-panic-audit": {
+      "simulations": 1248,
+      "evidenceBytes": 49222,
+      "hash": "f730180acc0d7f2995cd269db2f3c718e12c391641860a71289d944c0ad3f221",
+      "coverage": {
+        "completed": 1248,
+        "attempted": 1248
+      },
+      "metrics": {
+        "Economic Waterfall": {
+          "panicDays": 30.517522361829247,
+          "effort": 1028.0518234258086,
+          "ci": 0.3649799298653315,
+          "completed": 96
+        },
+        "Economic Agile": {
+          "panicDays": 8.98774158582977,
+          "effort": 855.6506436981141,
+          "ci": 0.2493032044352033,
+          "completed": 96
+        },
+        "CA": {
+          "panicDays": 0.9693778532289018,
+          "effort": 602.0153138655736,
+          "ci": 0.6417543930503863,
+          "completed": 96
+        },
+        "Waterfall": {
+          "panicDays": 31.76682756655329,
+          "effort": 1010.2512266395621,
+          "ci": 0.36957515935118984,
+          "completed": 96
+        },
+        "Agile": {
+          "panicDays": 4.960387282679977,
+          "effort": 860.3834366560454,
+          "ci": 0.48306725602902767,
+          "completed": 96
+        },
+        "Expensive existing what": {
+          "panicDays": 4.28107046111648,
+          "effort": 617.4647086616048,
+          "ci": 0.2712846491152154,
+          "completed": 96
+        },
+        "Expensive future what": {
+          "panicDays": 1.6504097527265376,
+          "effort": 617.8525654531768,
+          "ci": 0.6245198627885103,
+          "completed": 96
+        },
+        "Expensive existing how": {
+          "panicDays": 1.9990579303241824,
+          "effort": 611.313607617317,
+          "ci": 0.5700346442210111,
+          "completed": 96
+        },
+        "Expensive future how": {
+          "panicDays": 1.2996500999814347,
+          "effort": 605.1091694030495,
+          "ci": 0.5860530320681232,
+          "completed": 96
+        },
+        "Expensive existing": {
+          "panicDays": 5.505094023972876,
+          "effort": 631.0435631655517,
+          "ci": 0.26232997928709817,
+          "completed": 96
+        },
+        "Expensive future": {
+          "panicDays": 1.8788529403138596,
+          "effort": 634.9326743189899,
+          "ci": 0.5183777875334927,
+          "completed": 96
+        },
+        "Expensive all": {
+          "panicDays": 7.345696546497621,
+          "effort": 653.5039093208999,
+          "ci": 0.16234227231583495,
+          "completed": 96
+        },
+        "CA, five-day review wait": {
+          "panicDays": 9.59964361409598,
+          "effort": 609.6362824423528,
+          "ci": 0.6413467796778904,
+          "completed": 96
+        },
+        "costAdvantage": {
+          "mean": 4.570114382170362,
+          "lo": -13.001160471296723,
+          "hi": 22.329350225848227,
+          "n": 96
+        },
+        "panicAdvantage": {
+          "mean": 8.018363732600859,
+          "lo": 6.923047186169023,
+          "hi": 9.100974301331318,
+          "n": 96
+        }
+      }
+    },
+    "illusion-of-progress": {
+      "simulations": 240,
+      "evidenceBytes": 10354,
+      "hash": "1ba4fed4bf07f7bbd9ac3c82e9de4155e43a8d6c1caa74bfe36aae80502cf659",
+      "coverage": {
+        "completed": 240,
+        "attempted": 240
+      },
+      "metrics": {
+        "90": {
+          "Waterfall": {
+            "median": 386.28810767745483,
+            "p10": 221.51837564191422,
+            "p90": 596.5523754304587,
+            "delivered": 80,
+            "attempted": 80
+          },
+          "Agile": {
+            "median": 112.75639404551384,
+            "p10": 57.615065142629746,
+            "p90": 188.81309401423334,
+            "delivered": 80,
+            "attempted": 80
+          },
+          "CA": {
+            "median": 51.45606498716563,
+            "p10": 44.80725130042468,
+            "p90": 96.98614135061165,
+            "delivered": 80,
+            "attempted": 80
+          }
+        },
+        "100": {
+          "Waterfall": {
+            "median": 331.6618235502927,
+            "p10": 170.241003215259,
+            "p90": 542.3804176795101,
+            "delivered": 80,
+            "attempted": 80
+          },
+          "Agile": {
+            "median": 41.74262112019619,
+            "p10": 9.70837585084331,
+            "p90": 104.2375954883266,
+            "delivered": 80,
+            "attempted": 80
+          },
+          "CA": {
+            "median": 1.3209874773366437,
+            "p10": 0.8574004123953273,
+            "p90": 32.324471004251315,
+            "delivered": 80,
+            "attempted": 80
+          }
+        }
+      }
+    },
+    "economics-of-listening": {
+      "simulations": 576,
+      "evidenceBytes": 78412,
+      "hash": "dfc5a72e810830ec6d16b2524d31456b9146d9efb2219abc9db1a3292ae2f161",
+      "coverage": {
+        "completed": 576,
+        "attempted": 576
+      },
+      "metrics": {
+        "1": {
+          "lowestEffort": 335.44084635831285,
+          "lowestPriority": 2
+        },
+        "4": {
+          "lowestEffort": 392.50587271613506,
+          "lowestPriority": 1
+        },
+        "0.25": {
+          "lowestEffort": 317.4680861422277,
+          "lowestPriority": 1
+        },
+        "normalPrioritySpread": [
+          20.877575234510573,
+          20.073579662704162
+        ],
+        "environmentSavings": [
+          27.21036927952241,
+          105.14803588633987,
+          137.6110329126659
+        ]
+      }
+    },
+    "when-waterfall-wins": {
+      "simulations": 2880,
+      "evidenceBytes": 371639,
+      "hash": "14afc19c4de612dccb86ba6767b72e822bb46aeb570785d74ed2b138e9b1039f",
+      "coverage": {
+        "completed": 2810,
+        "attempted": 2880
+      },
+      "metrics": {
+        "completeGridCells": 24,
+        "waterfallWins": 4,
+        "stable400": [
+          {
+            "completed": 16,
+            "effort": 728.0304626190484,
+            "adjusted": 734.2179626190484
+          },
+          {
+            "completed": 16,
+            "effort": 774.3728755934083,
+            "adjusted": 780.5603755934084
+          }
+        ],
+        "stable400Paired": {
+          "mean": -46.34241297435996,
+          "lo": -59.32466312336505,
+          "hi": -33.76043815480054,
+          "n": 16
+        }
+      }
+    },
+    "economics-of-batching": {
+      "simulations": 6480,
+      "evidenceBytes": 725303,
+      "hash": "12785a92d42895227ca4540c0324e003230220c2545f6e3095e82df5b7de815c",
+      "coverage": {
+        "completed": 6480,
+        "attempted": 6480
+      },
+      "metrics": {
+        "4/50": {
+          "onDemand": 380.3835728942038,
+          "meanGap": 50.371997542380505,
+          "selected": {
+            "progress": {
+              "interval": 25,
+              "adjusted": 371.9713778288517,
+              "paired": {
+                "mean": -8.412195065352158,
+                "lo": -20.422976728035472,
+                "hi": 3.2810226456655647,
+                "n": 64
+              }
+            },
+            "time": {
+              "interval": 10,
+              "adjusted": 372.76877628222496,
+              "paired": {
+                "mean": -7.614796611978939,
+                "lo": -21.112277308061696,
+                "hi": 5.370796111402166,
+                "n": 64
+              }
+            }
+          }
+        },
+        "1/50": {
+          "onDemand": 337.2545468097544,
+          "meanGap": 29.56151050028067,
+          "selected": {
+            "progress": {
+              "interval": 25,
+              "adjusted": 344.82519716633846,
+              "paired": {
+                "mean": 7.570650356584011,
+                "lo": -0.8333509295127506,
+                "hi": 15.534192894877615,
+                "n": 64
+              }
+            },
+            "time": {
+              "interval": 5,
+              "adjusted": 343.64176995393103,
+              "paired": {
+                "mean": 6.387223144176683,
+                "lo": -2.2575948625174007,
+                "hi": 14.851244162051648,
+                "n": 64
+              }
+            }
+          }
+        },
+        "0.25/50": {
+          "onDemand": 319.81353693152477,
+          "meanGap": 13.414009402396806,
+          "selected": {
+            "progress": {
+              "interval": 5,
+              "adjusted": 339.42230230688943,
+              "paired": {
+                "mean": 19.6087653753649,
+                "lo": 11.557026637740957,
+                "hi": 28.108235729714067,
+                "n": 64
+              }
+            },
+            "time": {
+              "interval": 1,
+              "adjusted": 340.2897833685018,
+              "paired": {
+                "mean": 20.476246436977235,
+                "lo": 11.06166783312492,
+                "hi": 29.788570872401944,
+                "n": 64
+              }
+            }
+          }
+        },
+        "0.25/100": {
+          "onDemand": 314.37913696906935,
+          "meanGap": 11.548572133492392,
+          "selected": {
+            "progress": {
+              "interval": 5,
+              "adjusted": 333.92249065885727,
+              "paired": {
+                "mean": 19.543353689787864,
+                "lo": 10.71727817100092,
+                "hi": 28.759418884668133,
+                "n": 64
+              }
+            },
+            "time": {
+              "interval": 0.5,
+              "adjusted": 340.57931146291537,
+              "paired": {
+                "mean": 26.200174493846006,
+                "lo": 17.12691311365252,
+                "hi": 35.91176567960834,
+                "n": 64
+              }
+            }
+          }
+        },
+        "0.015625/100": {
+          "onDemand": 305.59096267065394,
+          "meanGap": 3.5368599341850158,
+          "selected": {
+            "progress": {
+              "interval": 1,
+              "adjusted": 329.0685408544415,
+              "paired": {
+                "mean": 23.477578183787436,
+                "lo": 14.622013098972037,
+                "hi": 32.40521919668499,
+                "n": 64
+              }
+            },
+            "time": {
+              "interval": 0.5,
+              "adjusted": 326.7052127933843,
+              "paired": {
+                "mean": 21.11425012273027,
+                "lo": 12.470561267456834,
+                "hi": 29.792199411809115,
+                "n": 64
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

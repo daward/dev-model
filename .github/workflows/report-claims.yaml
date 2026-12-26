@@ -2,9 +2,9 @@ name: Report conclusions
 on:
   push:
     branches: [development]
-    paths: ['report-results/manifest.json', 'scripts/validate-reports.mjs', '.github/workflows/report-claims.yaml']
+    paths: ['report-results/manifest.json', 'scripts/validate-reports.mjs', 'scripts/validation.mjs', 'scripts/report-evidence.mjs', 'scripts/report-generation.mjs', 'scripts/generate-report.mjs', 'tests/validation-tooling.test.mjs', '.github/workflows/report-claims.yaml']
   pull_request:
-    paths: ['model.ts', 'model/**', 'scripts/engine-provenance.mjs', 'tsconfig.json', 'package-lock.json', 'ui/configuration.ts', 'ui/presets.ts', 'ui/experiment.ts', 'ui/activity.ts', 'ui/forecast-charts.ts', 'scripts/*-report.mjs', 'scripts/release-panic-audit.mjs', 'scripts/report-configuration.mjs', 'scripts/listening-experiment.mjs', 'scripts/paired-statistics.mjs', 'scripts/validate-reports.mjs', 'tests/report-claims.test.mjs', 'report-results/**', '.github/workflows/report-claims.yaml']
+    paths: ['model.ts', 'model/**', 'scripts/engine-provenance.mjs', 'tsconfig.json', 'package-lock.json', 'ui/configuration.ts', 'ui/presets.ts', 'ui/experiment.ts', 'ui/activity.ts', 'ui/forecast-charts.ts', 'scripts/*-report.mjs', 'scripts/release-panic-audit.mjs', 'scripts/report-configuration.mjs', 'scripts/listening-experiment.mjs', 'scripts/paired-statistics.mjs', 'scripts/validate-reports.mjs', 'scripts/validation.mjs', 'scripts/report-evidence.mjs', 'scripts/report-generation.mjs', 'scripts/generate-report.mjs', 'tests/validation-tooling.test.mjs', 'tests/report-claims.test.mjs', 'report-results/**', '.github/workflows/report-claims.yaml']
   workflow_dispatch:
     inputs:
       refresh:
@@ -30,9 +30,9 @@ jobs:
       - name: Validate reports (cached unless explicitly refreshed)
         run: |
           if [ "${{ inputs.refresh }}" = "true" ]; then
-            npm run validate:reports -- --refresh
+            npm run validate:full
           else
-            npm run validate:reports
+            npm run validate:evidence -- --holdouts
           fi
       - name: Retain validation logs and report evidence
         if: always()
@@ -40,6 +40,9 @@ jobs:
         with:
           name: report-validation-${{ github.sha }}
           path: |
-            .validation/reports/
+            .validation/summary.md
+            .validation/summary.json
+            .validation/logs/
+            .validation/candidate/
             report-results/
           include-hidden-files: true

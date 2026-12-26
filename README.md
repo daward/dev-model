@@ -136,6 +136,6 @@ can exhaust their expenditure limit under either policy.
 
 ### Report-level model regression checks
 
-All new and revised reports must follow the [permanent report presentation standards](docs/REPORT-DESIGN.md). See also [the economics of batching experiment](docs/ECONOMICS-OF-BATCHING.md). Run `npm run test:reports` to regenerate every report and check its central qualitative conclusions. Use `npm run refresh:reports` after committing model or experiment-input changes, then commit the reviewed `report-results/`. Ordinary `npm run build` uses these checked-in results without simulations. Review changes in the magnitudes and any failed claims before deploying model changes, rather than silently changing assertions or preserving a desired result. See [report regression process and fixed-scope comparison](docs/REPORT-REGRESSIONS.md) and the [fixed-scope model semantics](docs/FIXED-SCOPE.md).
+All reports follow the [permanent report presentation standards](docs/REPORT-DESIGN.md). See [the validation workflow](docs/VALIDATION.md) for targeted tests, independent report validation, direct saved-evidence checks, full validation, and zero-simulation evidence refresh. Ordinary builds use checked-in results. A model or experiment change requires passing full report validation and review of claim and magnitude changes before release; do not tune assertions to preserve a desired result. See [report regressions](docs/REPORT-REGRESSIONS.md) and [fixed-scope semantics](docs/FIXED-SCOPE.md).
 
 

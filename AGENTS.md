@@ -42,9 +42,10 @@ Keep `main` as the validated deployment branch and `development` as the single i
 
 ## Report data and execution budget
 
-- Never load raw report JSON, whole per-seed result arrays, telemetry, entire generated HTML, or long simulation logs into the conversation context. Use `npm run report:summary` and targeted queries that return only needed statistics and concise failures.
-- Store only chart statistics, completion counts, reproducibility inputs, and individual outcomes required by current claim checks. Do not check in unused raw observations or redundant derived data.
-- Do not repeat simulations for presentation work. For model changes, generate once at the approved sample sizes; after `npm run refresh:reports`, run `npm run test:report-claims` against the existing output rather than regenerating it. Independent holdouts are still required. Never shrink sample sizes or weaken claims just to make a run faster.
-- Keep output bounded: redirect verbose logs to files and inspect specific failures rather than streaming all results. Run `npm run test:report-storage` for cache and rendering changes.
+Follow [Validation workflow](docs/VALIDATION.md). For ordinary model changes, use `npm run validate:fast -- --base <ref>` with the nearest relevant base. For a specific report use `npm run validate:report -- <name>`; full report validation is a merge/deploy gate, not an exploratory command.
 
-- Use `npm run validate:reports` for the bounded report validation summary; pass `-- --refresh` only for explicitly needed fresh evidence. Prefer the unattended GitHub Report conclusions workflow for full report validation. Never sit in a long-running conversation polling or streaming validation output. Start once, retain logs/results, and review the bounded summary once the job finishes. A failed report claim remains a release blocker unless explicitly resolved or accepted.
+- Never load raw report JSON, whole per-seed arrays, telemetry, long simulation logs, generated HTML, or raw evidence diffs into conversation context. Read only `.validation/summary.md` and specific named failure excerpts. Use `git diff --stat` or `--numstat` for evidence.
+- Use `validate:evidence` for saved claims (no simulation or dist requirement), and `validate:presentation` for viewer/copy/layout changes (no simulations).
+- Use `validate:full` once for changed model or experiment inputs. It checkpoints reports and records a passing receipt only if all claim checks pass. Use `refresh:reports` to promote that validated cache after committing inputs; do not regenerate to save evidence.
+- Do not supervise unattended validation by polling continuously. Keep detailed logs in files, consult the bounded summary when needed, and do not repeat experiments merely to recover output.
+- Store only chart statistics, completion counts, configurations and per-seed outcomes needed by claim checks. Baseline updates require explicit review and approval. Never shrink approved full sample sizes or weaken a claim to make validation pass. Failed validation prevents deployment unless explicitly resolved or accepted.

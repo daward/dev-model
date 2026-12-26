@@ -10,14 +10,19 @@
     "mcp": "tsc && node research/server.mjs",
     "test:research": "tsc && node --test tests/research.test.mjs tests/remote.test.mjs",
     "package:research": "tsc && node research/package.mjs",
-    "test:reports": "tsc && node scripts/build.mjs --regenerate && node --test tests/report-claims.test.mjs",
+    "test:reports": "npm run validate:full",
     "test:decision-rule": "tsc && node --test tests/economic-neutrality.test.mjs tests/economic-timing.test.mjs tests/timing-analytic.test.mjs",
     "compact:reports": "node scripts/compact-report-results.mjs",
     "report:summary": "node scripts/report-summary.mjs",
     "test:report-claims": "node --test tests/report-claims.test.mjs",
     "validate:reports": "node scripts/validate-reports.mjs",
     "test:report-storage": "node --test tests/report-storage.test.mjs",
-    "refresh:reports": "tsc && node scripts/build.mjs --save-results"
+    "refresh:reports": "node scripts/validation.mjs refresh",
+    "validate:fast": "node scripts/validation.mjs fast",
+    "validate:report": "node scripts/validation.mjs report",
+    "validate:evidence": "node scripts/validation.mjs evidence",
+    "validate:full": "node scripts/validation.mjs full",
+    "validate:presentation": "node scripts/validation.mjs presentation"
   },
   "devDependencies": {
     "typescript": "5.8.3"
@@ -27,4 +32,3 @@
     "zod": "3.25.76"
   }
 }
-

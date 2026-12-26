@@ -28,8 +28,8 @@ function run(name,command,argv,{test=false}={}){
 }
 
 const built=args.includes('--built'),refresh=args.includes('--refresh');
-const ready=built||run(refresh?'refresh':'build','npm',['run',refresh?'refresh:reports':'build']);
-if(ready){
+const ready=built||run(refresh?'refresh':'build','npm',['run',refresh?'validate:full':'build']);
+if(ready&&!refresh){
  run('claims',process.execPath,['--test','--test-reporter=tap','tests/report-claims.test.mjs'],{test:true});
  run('storage-and-presentation',process.execPath,['--test','--test-reporter=tap','tests/report-storage.test.mjs','tests/saved-results.test.mjs','tests/batching-presentation.test.mjs','tests/report-swipe.test.mjs'],{test:true});
 }

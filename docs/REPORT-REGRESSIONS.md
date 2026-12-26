@@ -2,13 +2,13 @@
 
 Every report must also follow the [permanent report presentation standards](REPORT-DESIGN.md). Verify desktop and mobile presentation before release.
 
-Reports are executable experiments as well as explanations. For each proposed
+The current command and cache contract is [Validation workflow](VALIDATION.md); it supersedes older command sequences below. Reports are executable experiments as well as explanations. For each proposed
 model change:
 
 1. Run the unit and research tests and the independent economics regression.
 2. Retain the preceding committed report evidence. Commit changed simulation
-   inputs, then regenerate once with `npm run refresh:reports` and run
-   `npm run test:report-claims` against the generated results. Both the
+   inputs, then validate once with `npm run validate:full`; promote the
+   passing candidate with `npm run refresh:reports`. Both the
    current engine provenance and independent holdouts are required.
    Use `npm run test:reports` for exploratory runs that should not be saved.
 3. Compare magnitudes, completion counts, and any changed directions with the

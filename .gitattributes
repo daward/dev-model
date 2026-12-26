@@ -1,0 +1,4 @@
+# Generated experiment payloads are one-line records; never dump them in diffs.
+report-results/*.json linguist-generated=true -diff
+report-results/manifest.json diff
+report-results/claim-baseline.json diff

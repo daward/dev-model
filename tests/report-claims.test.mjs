@@ -4,14 +4,21 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {engineHash as hashEngine} from '../scripts/engine-provenance.mjs';
 import {pairedDifference} from '../scripts/paired-statistics.mjs';
-import {simulate} from '../dist/model.js';
+import {join} from 'node:path';
+import {unpackResult} from '../scripts/compact-report-results.mjs';
+import {readEvidence} from '../scripts/report-evidence.mjs';
 
 // These are the qualitative claims printed in the reports, not golden numbers.
 // Run on the freshly generated report data, with the published matched seeds.
 // A failure requires investigating the model or revising the claim and test
 // explicitly; don't retune parameters or thresholds just to keep a report green.
-const engineHash=hashEngine(fileURLToPath(new URL('../dist',import.meta.url)));
-const read=name=>{const d=JSON.parse(readFileSync(new URL('../dist/reports/'+name+'.json',import.meta.url),'utf8'));assert.equal(d.provenance?.engineHash,engineHash,'regenerate '+name+' against current engine');assert.equal(d.provenance?.worldModel,'fixed_scope','report must use current default world');return d;};
+const evidenceOnly=process.env.CA_REPORT_EVIDENCE_ONLY==='1';
+const sourceDir=process.env.CA_REPORT_TEST_DIR;
+const evidence=evidenceOnly?readEvidence(sourceDir??'report-results',{current:process.env.CA_REPORT_HISTORICAL!=='1'}):null;
+const engineHash=evidenceOnly?evidence.manifest.engineHash:hashEngine(fileURLToPath(new URL('../dist',import.meta.url)));
+const simulate=evidenceOnly?null:(await import('../dist/model.js')).simulate;
+const read=name=>{const d=evidence?evidence.data[name]:unpackResult(JSON.parse(readFileSync(sourceDir?join(sourceDir,name+'.json'):new URL('../dist/reports/'+name+'.json',import.meta.url),'utf8')));assert.equal(d.provenance?.engineHash,engineHash,'regenerate '+name+' against current engine');assert.equal(d.provenance?.worldModel,'fixed_scope','report must use current default world');return d;};
+const reportTest=(id,title,fn)=>test(title,{skip:!!process.env.CA_REPORT_NAME&&process.env.CA_REPORT_NAME!==id},fn);
 const all=(rows,n)=>{for(const r of rows)assert.equal(r.completed,n,r.name??JSON.stringify([r.cost,r.existing,r.future,r.decay]));};
 const spread=(rows,key='effort')=>Math.max(...rows.map(r=>r[key]))-Math.min(...rows.map(r=>r[key]));
 const best=(rows,key)=>rows.reduce((a,b)=>b[key]<a[key]?b:a);
@@ -24,7 +31,7 @@ const checkGaps=run=>{
  assert.ok(run.gaps?run.gaps.every(x=>x>0):Number.isInteger(run.gapCount)&&run.gapCount>=0&&(run.gapCount===0||run.gapMin>0));
 };
 const positive=(a,b,measure,msg)=>{const d=pairedDifference(a,b,measure);assert.ok(d.n>1&&d.lo>0,msg+' '+JSON.stringify({n:d.n,mean:d.mean,lo:d.lo,hi:d.hi}));};
-test('Release panic: growing Waterfall projects encounter late work; CA has substantially less late work',()=>{
+reportTest('release-panic','Release panic: growing Waterfall projects encounter late work; CA has substantially less late work',()=>{
  const d=read('release-panic'),a=read('release-panic-audit');
  for(const g of d.scale)all(g,16);
  for(let i=1;i<d.scale.length;i++)assert.ok(d.scale[i][0].panicDays>d.scale[i-1][0].panicDays,'Waterfall scale');
@@ -40,7 +47,7 @@ test('Release panic: growing Waterfall projects encounter late work; CA has subs
  const strict=d.scale.find(g=>g[0].size===400)[0],permissive=d.permissive[0];
  assert.ok(permissive.panicDays<strict.panicDays&&permissive.open>0,'permissive release trades unresolved known uncertainty for less panic');
 });
-test('Illusion of progress: equivalent apparent progress does not imply equivalent remaining work',()=>{
+reportTest('illusion-of-progress','Illusion of progress: equivalent apparent progress does not imply equivalent remaining work',()=>{
  const d=read('illusion-of-progress');
  for(const group of d.summaries)for(const r of group)assert.equal(r.delivered,d.n,r.scenario);
  const ninety=d.summaries[d.levels.indexOf(90)],hundred=d.summaries[d.levels.indexOf(100)];
@@ -51,7 +58,7 @@ test('Illusion of progress: equivalent apparent progress does not imply equivale
  assert.ok(hundred[0].median>0&&hundred[1].median>0,'known implementation completion is not release');
  assert.ok(d.examples[d.levels.indexOf(90)][1].remaining>d.examples[d.levels.indexOf(90)][0].remaining);
 });
-test('Economics of examination: interior minima, cheaper examination reduces the cost of choosing priorities',()=>{
+reportTest('economics-of-listening','Economics of examination: interior minima, cheaper examination reduces the cost of choosing priorities',()=>{
  const d=read('economics-of-listening');all([...d.sweep.flat(),...d.focus.flat(2)],d.n);
  for(const g of d.sweep)for(const metric of ['effort','adjusted']){
   const m=best(g,metric);
@@ -65,26 +72,31 @@ test('Economics of examination: interior minima, cheaper examination reduces the
  // The historical claim that the tested optimum shifts from 2x to .25x is
  // not supported by fixed scope; there is no prescribed optimal priority.
 });
-test('When Waterfall wins: a credible strict-release cost advantage exists; permissive release is a different outcome',()=>{
+reportTest('when-waterfall-wins','When Waterfall wins: a credible strict-release cost advantage exists; permissive release is a different outcome',()=>{
  const d=read('when-waterfall-wins');
  const wins=d.grid.flat().filter(p=>p.results.every(r=>r.completed===d.n)&&p.paired.adjusted.hi!=null&&p.paired.adjusted.hi<0);
  assert.ok(wins.length>0,'no scheduled Waterfall wins on delivery + estimated corrective building');
  // Confirm a concrete expensive/stable counterexample on independent seeds.
+ if(!evidenceOnly){
+ let holdoutCount=0;
+ try{
  const benchmark=d.sizeGrid[d.sizes.indexOf(400)][d.costs.indexOf(16)];
- const holdout=benchmark.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.effort+x.qa_build_effort};}));
+ const holdout=benchmark.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;holdoutCount++;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.effort+x.qa_build_effort};}));
  positive(holdout[1],holdout[0],r=>r.adjusted,'Waterfall advantage in independent expensive/stable 400-unit holdout');
  const smaller=d.grid[d.costs.indexOf(16)][d.decays.indexOf(0)];
- const smallHoldout=smaller.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.effort+x.qa_build_effort};}));
+ const smallHoldout=smaller.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;holdoutCount++;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.effort+x.qa_build_effort};}));
  // The 200-unit outcome is inconclusive in v0.26. Test the size effect,
  // rather than demanding a particular winner in both sizes.
  const contrast=rows=>rows[0].map((w,i)=>({seed:w.seed,complete:true,adjusted:w.adjusted-rows[1][i].adjusted}));
  positive(contrast(smallHoldout),contrast(holdout),r=>r.adjusted,'expensive/stable Waterfall relative cost decreases as project size increases');
+ }finally{console.log('Independent holdout simulations: '+holdoutCount);}
+ }
  const q=d.releaseComparison.find(x=>x.size===400);
  for(const r of q.results.filter(r=>r.release==='strict'))for(const run of r.runs.filter(r=>r.complete))assert.equal(run.open,0);
  const w=q.results.find(r=>r.name==='Economic Waterfall'&&r.release==='permissive'),s=q.results.find(r=>r.name===w.name&&r.release==='strict');
  assert.ok(w.completed===d.n&&s.completed===d.n&&w.effort<s.effort&&w.open>0,'permissive economic Waterfall trade-off');
 });
-test('Economics of batching: isolate schedule, cost, effectiveness and economically triggered examination',()=>{
+reportTest('economics-of-batching','Economics of batching: isolate schedule, cost, effectiveness and economically triggered examination',()=>{
  const d=read('economics-of-batching');
  assert.deepEqual(d.stages.map(s=>[s.cost,s.rate]),[[4,50],[1,50],[.25,50],[.25,100],[.015625,100]]);
  const [a,b,c,e,f]=d.stages, metric=r=>r.adjusted;
