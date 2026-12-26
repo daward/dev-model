@@ -220,3 +220,16 @@ Three regression cases pin formerly noncompleting seeds. All 27 targeted
 model/acceptance/analytic timing tests pass. Full report regeneration
 and independent neutrality/endpoint comparisons remain pending; the
 earlier report results are not evidence for this new timing change.
+
+### Saved report evidence
+
+Report caches retain exact chart aggregates, reproduction configurations,
+seed-level outcomes needed for statistical checks, and completion counts.
+Do not check in unused event telemetry, repeated validation rows, or full
+building-gap sequences when their exact count, sum and minimum suffice.
+The compact storage format removes repeated configurations and record keys;
+the presentation build decodes it into normal named-field JSON without
+running the model. `npm run compact:reports` migrates checked-in evidence
+without simulation and preserves its generating version and revision.
+`npm run test:report-storage` checks the cache and codec. Regeneration and
+claim tests still use the full experiment output before compaction.

@@ -15,6 +15,14 @@ const read=name=>{const d=JSON.parse(readFileSync(new URL('../dist/reports/'+nam
 const all=(rows,n)=>{for(const r of rows)assert.equal(r.completed,n,r.name??JSON.stringify([r.cost,r.existing,r.future,r.decay]));};
 const spread=(rows,key='effort')=>Math.max(...rows.map(r=>r[key]))-Math.min(...rows.map(r=>r[key]));
 const best=(rows,key)=>rows.reduce((a,b)=>b[key]<a[key]?b:a);
+const selected=g=>g.validation.find(r=>r.interval===g.selectedInterval);
+const checkGaps=run=>{
+ const sum=run.gaps?run.gaps.reduce((a,b)=>a+b,0):run.gapSum;
+ assert.ok(Math.abs(sum-run.build)<1e-6,'gross batch accounting');
+ // Compact evidence records the original positive-gap check and exact sum
+ // during generation, before discarding the individual intervals.
+ assert.ok(run.gaps?run.gaps.every(x=>x>0):Number.isInteger(run.gapCount)&&run.gapCount>=0&&(run.gapCount===0||run.gapMin>0));
+};
 const positive=(a,b,measure,msg)=>{const d=pairedDifference(a,b,measure);assert.ok(d.n>1&&d.lo>0,msg+' '+JSON.stringify({n:d.n,mean:d.mean,lo:d.lo,hi:d.hi}));};
 test('Release panic: growing Waterfall projects encounter late work; CA has substantially less late work',()=>{
  const d=read('release-panic'),a=read('release-panic-audit');
@@ -87,32 +95,32 @@ test('Economics of batching: isolate schedule, cost, effectiveness and economica
    all(g.train,d.trainingN);all(g.validation,d.validationN);
    assert.ok(g.train.every(r=>r.seed===d.trainingSeed)&&g.validation.every(r=>r.seed===d.validationSeed));
    assert.equal(g.selectedInterval,best(g.train,'adjusted').interval,'select on training only');
-   assert.deepEqual(g.selected,g.validation.find(r=>r.interval===g.selectedInterval));
-   for(const r of [...g.train,...g.validation]){for(const run of r.runs){assert.equal(run.emptyPeriods,0,'all checkpoints execute examinations');assert.ok(run.examinations>=run.periods);assert.ok(Math.abs(run.gaps.reduce((a,b)=>a+b,0)-run.build)<1e-6);}}
+   if(g.selected.runs)assert.deepEqual(g.selected,selected(g));
+   for(const field of ['interval','attempted','completed','adjusted'])assert.equal(g.selected[field],selected(g)[field],'selected validation summary');
+   for(const r of [...g.train,...g.validation]){for(const run of r.runs){assert.equal(run.emptyPeriods,0,'all checkpoints execute examinations');assert.ok(run.examinations>=run.periods);checkGaps(run);}}
    configs.push(...g.validation.map(r=>r.config));
   }
   configs.push(s.economic.config);
   for(const run of s.economic.runs){
-   assert.ok(Math.abs(run.gaps.reduce((a,b)=>a+b,0)-run.build)<1e-6,'gross batch accounting');
-   assert.ok(run.gaps.every(x=>x>0));
+   checkGaps(run);
   }
  }
  // Verify the isolated intervention rather than silently altering model parameters.
  const constant=p=>{const {channels,examination_trigger,examination_interval,...rest}=p;return rest;};
  for(const p of configs)assert.deepEqual(constant(p),constant(configs[0]));
  for(const family of Object.keys(d.families)){
-  const selected=s=>s.byFamily[family].selected;
+  const chosen=s=>selected(s.byFamily[family]);
   const baseline=a.byFamily[family].validation;
   assert.ok(baseline.at(-1).adjusted>1.5*baseline[0].adjusted,'excessively frequent mandatory examinations consume effort');
   assert.ok(baseline.at(-1).examinations>5*baseline[0].examinations,'the schedule must actually change examination behavior');
   assert.ok(baseline.at(-1).examinationEffort>baseline[0].examinationEffort,'additional examination expenditure explains cost');
   assert.ok(best(c.byFamily[family].validation,'adjusted').interval<best(baseline,'adjusted').interval,'cheaper examination favors a smaller observed batch');
-  assert.ok(selected(a).adjusted>selected(b).adjusted&&selected(b).adjusted>selected(c).adjusted,'cheaper acquisition reduces measured cost');
+  assert.ok(chosen(a).adjusted>chosen(b).adjusted&&chosen(b).adjusted>chosen(c).adjusted,'cheaper acquisition reduces measured cost');
   assert.ok(best(c.byFamily[family].validation,'adjusted').adjusted>best(e.byFamily[family].validation,'adjusted').adjusted&&best(e.byFamily[family].validation,'adjusted').adjusted>best(f.byFamily[family].validation,'adjusted').adjusted,'more effective and further cheaper acquisition reduce lowest observed mean');
   const optimum=best(baseline,'adjusted');assert.ok(optimum!==baseline[0]&&optimum!==baseline.at(-1),'expensive scheduled examination has an interior minimum');
-  const atHighCost=pairedDifference(selected(a).runs,a.economic.runs,metric);
+  const atHighCost=pairedDifference(chosen(a).runs,a.economic.runs,metric);
   assert.ok(atHighCost.lo<=0&&atHighCost.hi>=0,'high-cost comparison has no clear advantage');
-  for(const s of [b,c,e,f])positive(selected(s).runs,s.economic.runs,metric,'lower-cost on-demand wins against separately selected '+family);
+  for(const s of [b,c,e,f])positive(chosen(s).runs,s.economic.runs,metric,'lower-cost on-demand wins against separately selected '+family);
  }
  assert.ok(d.stages.every((s,i)=>i===0||s.economic.meanGap<d.stages[i-1].economic.meanGap),'emergent batch sizes decrease');
 });

@@ -12,6 +12,8 @@
     "package:research": "tsc && node research/package.mjs",
     "test:reports": "tsc && node scripts/build.mjs --regenerate && node --test tests/report-claims.test.mjs",
     "test:decision-rule": "tsc && node --test tests/economic-neutrality.test.mjs tests/economic-timing.test.mjs tests/timing-analytic.test.mjs",
+    "compact:reports": "node scripts/compact-report-results.mjs",
+    "test:report-storage": "node --test tests/report-storage.test.mjs",
     "refresh:reports": "tsc && node scripts/build.mjs --save-results"
   },
   "devDependencies": {

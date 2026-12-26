@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync, readdirSync, cpSy
 import {execFileSync} from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {engineFiles,engineHash} from './engine-provenance.mjs';
+import {compactResult,packResult,unpackResult} from './compact-report-results.mjs';
 mkdirSync('dist', { recursive: true });
 const hash=createHash('sha256');
 const inputs=[...engineFiles(),...readdirSync('dist/ui',{recursive:true}).filter(f=>f.endsWith('.js')).sort().map(f=>'dist/ui/'+f),'ui/index.html','ui/style.css'];
@@ -36,13 +37,16 @@ if(!regenerate){
   const p=resultDir+'/'+name+'.json';
   if(digest(p)!==saved.files[name+'.json'])throw Error('Saved result digest mismatch: '+name);
   if(name!=='default-experiment'){
-   const d=JSON.parse(readFileSync(p,'utf8'));
+   const d=unpackResult(JSON.parse(readFileSync(p,'utf8')));
    if(d.provenance?.sourceCommit!==saved.sourceCommit||d.provenance?.engineHash!==saved.engineHash||d.provenance?.modelVersion!==saved.modelVersion||d.provenance?.worldModel!=='fixed_scope')throw Error('Saved report provenance mismatch: '+name);
   }
  }
- copyFileSync(resultDir+'/default-experiment.json',root+'/default-experiment.json');
  mkdirSync('dist/reports',{recursive:true});
- for(const name of results.slice(1))copyFileSync(resultDir+'/'+name+'.json','dist/reports/'+name+'.json');
+ for(const name of results){
+  const data=unpackResult(JSON.parse(readFileSync(resultDir+'/'+name+'.json','utf8')));
+  const dest=(name==='default-experiment'?root:'dist/reports')+'/'+name+'.json';
+  writeFileSync(dest,JSON.stringify(data));
+ }
  console.log('Reused checked-in results from '+saved.sourceCommit.slice(0,7)+'; zero simulations.');
 }
 if(regenerate){
@@ -73,11 +77,16 @@ await import('./economics-of-batching-report.mjs');
 const reports=[['release-panic',d=>audit.provenance.simulations+(d.permissive??[]).reduce((s,r)=>s+r.attempted,0)+(d.mechanism??[]).reduce((s,r)=>s+r.attempted,0)+d.scale.flat().reduce((s,r)=>s+r.attempted,0)+d.qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+d.cheaper.flat().reduce((s,r)=>s+r.attempted,0)],['illusion-of-progress',d=>d.runs.length],['economics-of-listening',d=>(d.sweep.flat().length+d.focus.flat(2).length)*d.n],['when-waterfall-wins',d=>d.simulations],['economics-of-batching',d=>d.simulations]];
 for(const [name,count] of reports){const p='dist/reports/'+name,d=JSON.parse(readFileSync(p+'.json','utf8'));d.provenance={...reportProvenance,...(name==='economics-of-batching'?{modelConfiguration:'Fixed scope; strict release; identical Agile work organization and Senior build/review/resolution capabilities; neutral examination priority; mandatory one-examination scheduled checkpoints; staged cost and effectiveness sweeps; independently selected schedules and validation runs'}:{}),simulations:count(d),reproduction:'https://github.com/daward/dev-model/blob/'+sourceCommit+'/scripts/'+name+'-report.mjs'};writeFileSync(p+'.json',JSON.stringify(d));}
 
+ if(save)for(const name of results){
+  const path=(name==='default-experiment'?root:'dist/reports')+'/'+name+'.json';
+  writeFileSync(path,JSON.stringify(compactResult(name,JSON.parse(readFileSync(path,'utf8')))));
+ }
  if(save){
   mkdirSync(resultDir,{recursive:true});const files={};
   for(const name of results){
    const path=resultDir+'/'+name+'.json';
-   copyFileSync((name==='default-experiment'?root:'dist/reports')+'/'+name+'.json',path);
+   const data=JSON.parse(readFileSync((name==='default-experiment'?root:'dist/reports')+'/'+name+'.json','utf8'));
+   writeFileSync(path,JSON.stringify(packResult(data)));
    files[name+'.json']=digest(path);
   }
   writeFileSync(resultDir+'/manifest.json',JSON.stringify({modelVersion,sourceCommit,engineHash:provenance.engineHash,files},null,2)+'\n');
