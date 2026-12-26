@@ -6,10 +6,11 @@ Reports are executable experiments as well as explanations. For each proposed
 model change:
 
 1. Run the unit and research tests and the independent economics regression.
-2. Retain the preceding report JSON and regenerate every report using
-   `npm run test:reports`. This runs the full report experiments and checks
-   their qualitative conclusions against the actual generated data. It
-   requires current engine provenance, not previously generated JSON.
+2. Retain the preceding committed report evidence. Commit changed simulation
+   inputs, then regenerate once with `npm run refresh:reports` and run
+   `npm run test:report-claims` against the generated results. Both the
+   current engine provenance and independent holdouts are required.
+   Use `npm run test:reports` for exploratory runs that should not be saved.
 3. Compare magnitudes, completion counts, and any changed directions with the
    previous reports. A passing test does not obviate this review: a changed
    magnitude or narrower conclusion may still warrant a report edit.
@@ -17,8 +18,8 @@ model change:
    move the test's goalposts, or silently rewrite the conclusion. Record why
    a mechanism is broken or why the evidence no longer supports a claim.
    Retain a useful prior result as a historical observation if needed.
-5. Commit the model/experiment input changes, run `npm run refresh:reports`,
-   review the new results, and commit `report-results/` before deploying.
+5. Commit the reviewed `report-results/` and report changes before deploying.
+   Do not regenerate the same experiments again solely to save the results.
    CI checks conclusions on model-related PRs and changes.
 
 ## Saved evidence and inexpensive presentation builds
@@ -258,3 +259,69 @@ seed ranges, plus the specific seed-level measurements needed for current
 claim checks. Discard unused prediction observations after fitting and unused
 paired outcomes after computing the intervals. Raw experiments remain
 reproducible at their recorded generating revision.
+
+### v0.26 release validation (2026-12-26)
+
+After correcting the detection loop, the complete model/research/analytic
+timing suite passes (111 tests). The two inexpensive/expensive endpoint
+experiments pass (6 tests); the four neutral-sensitivity regimes pass,
+using the original training and independent holdout sizes and seeds. In
+the previously failing cost-4 normal-decay regime, the neutral holdout
+mean is 413.15 person-days and the training-selected challenger is
+412.94 (paired difference -0.21; interval -5.62 to +5.06).
+
+The independent expensive/stable size comparison (96 matched seeds per
+policy and size) estimates Waterfall minus Agile as +3.81 person-days
+at 200 units (interval -0.02 to +7.61), and -47.64 at 400 units
+(interval -52.49 to -42.85). The small-project outcome is inconclusive.
+The qualitative report test now checks that the relative cost of
+Waterfall decreases with size, while retaining the original requirement
+that Waterfall win the 400-unit holdout. It no longer requires a
+statistically clear Agile win at 200 units.
+
+Five of six independent economic timing comparisons pass. The Senior
+high-decay case (decay .05, 200 units, 96 seeds) is an important
+remaining limitation: on-demand neutral adjusted expenditure 504.35,
+mandatory progress-based detection every 10% 478.69, paired difference
+(scheduled minus economic) -25.67, interval -43.28 to -8.41.
+The progress-based result is identical with neutral and screened
+sensitivities. Mean detection effort is 51.85 versus 68.66 person-days,
+respectively: the economic policy investigates too little in this
+case. Doubling economic sensitivity improves the holdout to 492.51
+but does not close the gap. This is a diagnostic, not a basis for
+retuning the default or hiding the failing benchmark.
+
+The economic policy is a separable approximation, not a proof of
+global optimality. This benchmark remains a failed validation check.
+Do not promote to main until the limitation has been addressed or
+explicitly accepted as a release exception.
+
+### Unattended validation
+
+Use `npm run validate:reports` as the normal release report check. It builds
+from the saved cache (no experiment regeneration), runs the claim checks
+including their independent holdouts, and checks storage and presentation.
+Use `npm run validate:reports -- --refresh` only when a fresh experiment
+set is necessary, or `--built` to check results already built in the same
+checkout. Full logs are file-backed under `.validation/reports/`; the only
+console output is a bounded pass/fail summary and short failure messages.
+The command exits nonzero on any failed check.
+
+GitHub's Report conclusions workflow runs the same command using checked-in
+evidence; a manually dispatched refresh explicitly generates new results.
+Its job summary provides the findings and its artifact retains results
+and complete logs. Do not supervise the workflow in the conversation:
+start it once, let it finish independently, and consult the summary when
+a decision is needed. Do not repeat validation merely to retrieve results.
+
+The completed v0.26 report refresh has 576/576 detection economics
+completions. Three of five qualitative claims pass: Illusion of Progress,
+Economics of Detection and When Waterfall Wins. Release Panic's adjusted
+cost advantage for economic Agile over scheduled Agile is inconclusive
+(mean 4.57, paired interval -13.00 to 22.33 person-days). The lower-cost
+on-demand versus separately selected progress schedule in Batching is
+also inconclusive for one tested capability (mean 7.57, interval -0.83
+to 15.53 person-days). Storage and presentation checks pass 11/11.
+The new evidence is for development review only, not authorization to
+deploy; the two report failures and independent high-decay benchmark
+remain open.

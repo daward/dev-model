@@ -15,6 +15,7 @@
     "compact:reports": "node scripts/compact-report-results.mjs",
     "report:summary": "node scripts/report-summary.mjs",
     "test:report-claims": "node --test tests/report-claims.test.mjs",
+    "validate:reports": "node scripts/validate-reports.mjs",
     "test:report-storage": "node --test tests/report-storage.test.mjs",
     "refresh:reports": "tsc && node scripts/build.mjs --save-results"
   },

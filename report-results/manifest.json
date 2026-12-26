@@ -1,14 +1,14 @@
 {
-  "modelVersion": "0.25.0",
-  "sourceCommit": "b4c3e23b04ddf5763fe1d84825cda30777d0ee3d",
-  "engineHash": "3ceeab3d7525a5b17616d7e8f772f37f673dc698273473095eede72d632b800e",
+  "modelVersion": "0.26.0",
+  "sourceCommit": "02842ebff8f191a7c7f242af4c9f1cec40cc62a3",
+  "engineHash": "a51a07bb5625c654a01f9e84f0d4a301f029cf175523062c2222722cad0f5181",
   "files": {
-    "default-experiment.json": "967f817ec64c0472fb8b475ccfd3d16cb44b3a89cb3347f0e7173d89d925d9d7",
-    "economics-of-batching.json": "71991bc83d52b05ff313ab5ced15759db31dfedfce2edd2639197dbc03c84891",
-    "economics-of-listening.json": "a85e828f46f71a9f412994f8e5106f8cd8c24d45977675d9737dd635c712f57f",
-    "illusion-of-progress.json": "e1bd44c49010100c974d6296dae845b0f1cccd43d21aaab3ef92bffbbcdf930f",
-    "release-panic-audit.json": "09e40ebe4a017b5e33d1d400153168637223939caa9fc11f9ce627f9b6c17ae6",
-    "release-panic.json": "239728cc9d5179599622110efe649705ed20f94c6e4523da8568b3a72fc30251",
-    "when-waterfall-wins.json": "29c59bcc9157b32e4f7905bbbb952d6782f60b2a2ad84bd69f110712dd448f1e"
+    "default-experiment.json": "559f8e50f79e8543cf362969f80511527e5bb780f2c8569e37df778125708567",
+    "release-panic.json": "91a54ce1c496d051a407df3050365c51e5ddd16cbf6de75ce8c92b19fac8597c",
+    "release-panic-audit.json": "f730180acc0d7f2995cd269db2f3c718e12c391641860a71289d944c0ad3f221",
+    "illusion-of-progress.json": "1ba4fed4bf07f7bbd9ac3c82e9de4155e43a8d6c1caa74bfe36aae80502cf659",
+    "economics-of-listening.json": "dfc5a72e810830ec6d16b2524d31456b9146d9efb2219abc9db1a3292ae2f161",
+    "when-waterfall-wins.json": "14afc19c4de612dccb86ba6767b72e822bb46aeb570785d74ed2b138e9b1039f",
+    "economics-of-batching.json": "12785a92d42895227ca4540c0324e003230220c2545f6e3095e82df5b7de815c"
   }
 }
