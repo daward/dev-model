@@ -15,3 +15,8 @@ When creating or revising a report, follow [the permanent report presentation st
 - Check chart labels and layout on mobile and desktop; use existing data for fast presentation-only checks, and do not weaken report claims to make tests pass.
 
 For changes to model behavior, also follow [report regression requirements](docs/REPORT-REGRESSIONS.md).
+
+
+## Branch management
+
+Keep `main` as the validated deployment branch and `development` as the single integration branch for model, UI, and research work. Avoid additional long-lived branches; temporary branches are exceptional and must be removed after their work is integrated or explicitly superseded. Do not deploy unvalidated development changes.
