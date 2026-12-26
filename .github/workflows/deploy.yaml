@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 24
       - name: Install pinned TypeScript
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Build from saved results (no simulations)
         run: npm run build
       - name: Classify changes
@@ -30,7 +30,7 @@ jobs:
         run: |
           if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             echo "model=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BEFORE" HEAD | grep -Eq '^(model\.ts|tsconfig\.json|package-lock\.json|ui/(configuration|presets|experiment|activity|forecast-charts)\.ts|scripts/(report-configuration|listening-experiment|paired-statistics|release-panic-report|release-panic-audit|illusion-of-progress-report|economics-of-listening-report|when-waterfall-wins-report|economics-of-batching-report)\.mjs|tests/(model|examination-economics|economic-neutrality|economic-timing|timing-analytic|report-claims)\.test\.mjs)$'; then
+          elif git diff --name-only "$BEFORE" HEAD | grep -Eq '^(\.github/workflows/deploy\.yaml|model/.*|model\.ts|tsconfig\.json|package-lock\.json|ui/(configuration|presets|experiment|activity|forecast-charts)\.ts|scripts/(report-configuration|listening-experiment|paired-statistics|release-panic-report|release-panic-audit|illusion-of-progress-report|economics-of-listening-report|when-waterfall-wins-report|economics-of-batching-report)\.mjs|tests/(model|examination-economics|economic-neutrality|economic-timing|timing-analytic|report-claims)\.test\.mjs)$'; then
             echo "model=true" >> "$GITHUB_OUTPUT"
           elif git cat-file -e "$BEFORE:report-results/manifest.json" 2>/dev/null && ! git diff --quiet "$BEFORE" HEAD -- report-results/manifest.json; then
             echo "model=true" >> "$GITHUB_OUTPUT"
