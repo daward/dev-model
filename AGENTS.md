@@ -2,6 +2,7 @@
 
 ## Task checklists
 
+- Layout: the shared site width, outer gutter and top offset in `ui/style.css` apply to the header and every main page, including reports. Use one report content gutter in `ui/reports/viewer.css`; never set page-specific widths or height-dependent horizontal padding. Reserve scrollbar space so navigation cannot shift the grid.
 - Report changes: familiar graph-free introduction; each slide advances the argument; conclusion introduces nothing new; shared frame and CSS, arrows at opposite ends of the green heading; centered chart title, ascending numeric x-axis, explicit quantity and units on both axes, rotated y-axis label; explicit final "What did we learn?"; mobile/desktop audit of all five reports before deploy. Approved feedback becomes a permanent cross-report rule unless report-specific. Use `validate:presentation` and saved evidence, never regenerate for copy or layout. See [report design standards](docs/REPORT-DESIGN.md) when editing presentation.
 - Model changes: targeted behavior tests, then `validate:fast` against the nearest relevant base; full validation and review of magnitude/completion changes before promoting refreshed evidence. Preserve statistical claims. See [report regression requirements](docs/REPORT-REGRESSIONS.md) for investigation, not routine reading.
 - Evidence refresh: committed inputs, matching passing full-validation receipt, `refresh:reports`, review summary and deltas; explicit approval for baseline changes.

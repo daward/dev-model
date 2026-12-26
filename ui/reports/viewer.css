@@ -1,4 +1,4 @@
-.report-shell{width:min(1120px,calc(100% - 40px));margin:24px auto}.report-frame{background:#fff;border:1px solid #d4ded7;border-radius:12px;overflow:hidden;min-height: min(720px,calc(100vh - 120px));display:flex;flex-direction:column}.report-top,.report-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px}.report-top{border-bottom:1px solid #e2e8e4}.report-bottom{border-top:1px solid #e2e8e4;margin-top:auto}.report-progress{height:3px;background:#edf2ef}.report-progress i{display:block;height:100%;background:var(--report-gold)}.report-slide{padding:clamp(18px,3vw,40px);flex:1;min-width:0}.report-slide h1{font-size:clamp(28px,4vw,45px);letter-spacing:-.04em;line-height:1.12;margin:0 0 12px}.report-slide p{max-width:none;margin:0 0 16px;font-size:16px}.report-slide .intro{max-width:none;font-size:20px;line-height:1.65}.report-slide .hint{font-size:12px;margin:10px 0 0;color:#60746e}.report-slide svg{display:block;width:100%;height:auto;max-height:420px;overflow:visible}.report-slide .legend{justify-content:center;margin:10px 0}.report-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.report-tabs button{background:#fff;color:#244a43;border:1px solid #c9d8d0}.report-tabs button[aria-selected=true]{background:#155c51;color:white;border-color:#155c51}.report-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.report-controls label{display:flex;flex-direction:row;align-items:center}.report-controls input{width:auto}.report-dots{display:flex;gap:4px;align-items:center}.report-dots button{padding:8px;border:none;background:none;color:#60746e;font-size:12px}.report-dots button[aria-current=step]{color:#155c51;font-weight:800;text-decoration:underline}.report-slide select{width:auto;max-width:100%}.report-slide .metric{font-size:30px;font-weight:700;letter-spacing:-.04em}.report-slide .formula{font-size:18px;text-align:center;padding:15px;border-top:1px solid #dce4df;border-bottom:1px solid #dce4df;margin:12px 0}.report-link{display:block;max-width:650px;color:inherit}.report-link:hover{border-color:#176a60;text-decoration:none}.report-link span{color:#176a60;font-weight:650}.report-frame:fullscreen{border:0;border-radius:0;overflow:auto}.report-frame:fullscreen .report-slide{max-width:1200px;width:100%;margin:auto}@media(max-width:650px){.report-shell{width:calc(100% - 20px);margin:10px auto}.report-top,.report-bottom{padding:10px}.report-dots{gap:0}.report-dots button{padding:4px}.report-bottom button{padding:8px}.report-slide .intro{font-size:17px}.report-slide svg{max-height:none}.report-slide p{font-size:14px}}
+.report-frame{background:#fff;border:1px solid #d4ded7;border-radius:12px;overflow:hidden;min-height: min(720px,calc(100vh - 120px));display:flex;flex-direction:column}.report-top,.report-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px}.report-top{border-bottom:1px solid #e2e8e4}.report-bottom{border-top:1px solid #e2e8e4;margin-top:auto}.report-progress{height:3px;background:#edf2ef}.report-progress i{display:block;height:100%;background:var(--report-gold)}.report-slide{padding:clamp(18px,3vw,40px);flex:1;min-width:0}.report-slide h1{font-size:clamp(28px,4vw,45px);letter-spacing:-.04em;line-height:1.12;margin:0 0 12px}.report-slide p{max-width:none;margin:0 0 16px;font-size:16px}.report-slide .intro{max-width:none;font-size:20px;line-height:1.65}.report-slide .hint{font-size:12px;margin:10px 0 0;color:#60746e}.report-slide svg{display:block;width:100%;height:auto;max-height:420px;overflow:visible}.report-slide .legend{justify-content:center;margin:10px 0}.report-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.report-tabs button{background:#fff;color:#244a43;border:1px solid #c9d8d0}.report-tabs button[aria-selected=true]{background:#155c51;color:white;border-color:#155c51}.report-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.report-controls label{display:flex;flex-direction:row;align-items:center}.report-controls input{width:auto}.report-dots{display:flex;gap:4px;align-items:center}.report-dots button{padding:8px;border:none;background:none;color:#60746e;font-size:12px}.report-dots button[aria-current=step]{color:#155c51;font-weight:800;text-decoration:underline}.report-slide select{width:auto;max-width:100%}.report-slide .metric{font-size:30px;font-weight:700;letter-spacing:-.04em}.report-slide .formula{font-size:18px;text-align:center;padding:15px;border-top:1px solid #dce4df;border-bottom:1px solid #dce4df;margin:12px 0}.report-link{display:block;max-width:650px;color:inherit}.report-link:hover{border-color:#176a60;text-decoration:none}.report-link span{color:#176a60;font-weight:650}.report-frame:fullscreen{border:0;border-radius:0;overflow:auto}.report-frame:fullscreen .report-slide{max-width:1200px;width:100%;margin:auto}@media(max-width:650px){.report-top,.report-bottom{padding:10px}.report-dots{gap:0}.report-dots button{padding:4px}.report-bottom button{padding:8px}.report-slide .intro{font-size:17px}.report-slide svg{max-height:none}.report-slide p{font-size:14px}}
 /* Stable presentation viewport and carousel navigation. Content scrolls independently. */
 .report-frame{position:relative;height:clamp(480px,calc(100dvh - 110px),900px);min-height:0;overflow:hidden}
 .report-top,.report-bottom,.report-progress{flex:none}
@@ -46,12 +46,11 @@
 .report-grid .report-link h2{font-size:21px;line-height:1.2;margin:6px 0}
 .report-grid .report-link p{font-size:14px;margin:6px 0 10px}
 .report-grid .report-link span{font-size:13px}
-.report-shell{margin-block:16px}
 .report-top,.report-bottom{padding-block:8px}
 .report-slide h1{font-size:clamp(25px,3vw,36px);margin-bottom:10px}
 .report-shell:has(.report-provenance) .report-frame{height:clamp(380px,calc(100dvh - 118px),900px)}
 #report:fullscreen .report-frame{height:100dvh}
-@media(max-width:720px){.report-grid{grid-template-columns:1fr;gap:12px}.report-grid .report-link.panel{padding:16px;grid-template-columns:minmax(0,1fr) 90px}.report-shell{margin-block:10px}}
+@media(max-width:720px){.report-grid{grid-template-columns:1fr;gap:12px}.report-grid .report-link.panel{padding:16px;grid-template-columns:minmax(0,1fr) 90px}}
 
 .report-slide svg[aria-label='Release panic by examination channel'],.report-slide svg[aria-label='CA outlier trajectory: remaining work and confidence']{max-height:350px}
 
@@ -116,7 +115,7 @@
 
 #report:fullscreen{overflow:auto}
 #report:fullscreen .report-frame{height:auto;min-height:100dvh}
-@media(max-width:800px){.report-slide{padding:16px}.report-slide>svg,.report-slide:has(>.tablewrap)>svg{max-height:none}.report-frame .report-bottom{padding:5px 12px;position:sticky;bottom:0}.report-slide .intro p{font-size:16px}.report-slide .tablewrap th,.report-slide .tablewrap td{padding:5px}.report-slide .release-rule-table th,.report-slide .release-rule-table td{font-size:11px}.report-slide .mobile-bars{gap:8px;margin-block:10px}.report-slide .mobile-bar-heading{font-size:13px}}
+@media(max-width:800px){.report-slide{padding:16px}.report-slide>svg,.report-slide:has(>.tablewrap)>svg{max-height:none}.report-frame .report-bottom{padding-block:5px;position:sticky;bottom:0}.report-slide .intro p{font-size:16px}.report-slide .tablewrap th,.report-slide .tablewrap td{padding:5px}.report-slide .release-rule-table th,.report-slide .release-rule-table td{font-size:11px}.report-slide .mobile-bars{gap:8px;margin-block:10px}.report-slide .mobile-bar-heading{font-size:13px}}
 
 
 /* Release comparison controls sit above the full-width chart. */
@@ -124,7 +123,6 @@
 .release-comparison-chart{min-width:0}.release-comparison-chart svg{width:100%;max-height:none}
 .release-comparison-controls .report-tabs{margin-top:5px}
 @media(min-width:1100px) and (max-height:850px){
- .report-shell{margin-block:8px}
  .report-shell:has(.report-provenance) .report-frame{min-height:calc(100dvh - 96px)}
  .report-slide{padding:12px 48px}
  .report-slide h1{font-size:30px;margin-bottom:8px}
@@ -260,29 +258,24 @@ svg text.report-term:hover{fill:#155c51}
 
 /* The headline is a full-bleed band directly below the progress bar.
    Keep the evidence inset and make the headline text follow that same gutter. */
-.story-frame .report-slide{
- --story-gutter:clamp(34px,5vw,60px);
- padding:0 var(--story-gutter) 14px;
-}
+.story-frame{--story-gutter:clamp(24px,3vw,40px)}
+.story-frame .report-slide{padding:0 var(--story-gutter) 14px}
+.story-frame .report-top,.story-frame .report-bottom{padding-inline:var(--story-gutter)}
 .story-frame .story-hero{
  background:linear-gradient(125deg,var(--story-dark),var(--story-teal));color:white;
  margin:0 calc(-1 * var(--story-gutter)) 14px;
  border-radius:0;
  padding:24px var(--story-gutter) 20px;
 }
+#report:fullscreen .story-frame{--story-gutter:max(40px,calc((100vw - var(--site-width))/2 + 40px))}
 #report:fullscreen .story-frame .report-slide{
- --story-gutter:max(76px,calc((100vw - 1128px)/2));
  max-width:none;
  padding:0 var(--story-gutter) 14px;
 }
-@media(min-width:1100px) and (max-height:850px){
- .story-frame .report-slide{--story-gutter:48px}
-}
 @media(max-width:800px){
- .story-frame .report-slide,#report:fullscreen .story-frame .report-slide{--story-gutter:16px}
+ .story-frame,#report:fullscreen .story-frame{--story-gutter:var(--site-gutter)}
 }
 @media(max-width:650px){
- .story-frame .report-slide,#report:fullscreen .story-frame .report-slide{--story-gutter:12px}
  .story-frame .story-hero{padding:16px var(--story-gutter) 14px;margin-bottom:12px}
 }
 
@@ -338,7 +331,7 @@ svg text.report-term:hover{fill:#155c51}
 .story-frame .story-method[open]>p{margin:8px 12px 0;max-width:none;line-height:1.5}
 .story-frame .report-data[open]>.tablewrap{margin:8px 12px 0;max-width:calc(100% - 24px)}
 @media(max-width:650px){
- .story-frame .report-top{padding:10px;gap:8px}
+ .story-frame .report-top{padding-block:10px;gap:8px}
  .report-toolbar{gap:5px}
  .story-heading{grid-template-columns:31px minmax(0,1fr) 31px;gap:8px}
  .story-frame .story-heading .report-arrow{width:31px;height:34px;font-size:25px}
