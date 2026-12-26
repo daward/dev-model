@@ -22,7 +22,8 @@
     "validate:report": "node scripts/validation.mjs report",
     "validate:evidence": "node scripts/validation.mjs evidence",
     "validate:full": "node scripts/validation.mjs full",
-    "validate:presentation": "node scripts/validation.mjs presentation"
+    "validate:presentation": "node scripts/validation.mjs presentation",
+    "experiment": "node scripts/quiet-experiment.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"

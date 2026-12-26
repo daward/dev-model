@@ -1,21 +1,26 @@
 # Continuous Alignment repository instructions
 
-When creating or revising a report, follow [the permanent report presentation standards](docs/REPORT-DESIGN.md) as requirements, not suggestions.
+## Task checklists
 
-- Treat approved report feedback as a permanent cross-report requirement unless explicitly report-specific. Update the specification and applicable tests in the same change.
-- Every report begins with a dedicated, graph-free introduction: a familiar problem, a question, then the experimental setup. Every report ends with what was learned. Every intermediate slide must advance the argument; remove redundant comparisons. Conclusions synthesize only concepts and evidence established earlier in that report.
-- Use the shared report frame and stylesheet; previous/next controls belong at opposite outer edges of the dark green headline with the title between them, never beside charts or in the white toolbar.
-- Audit all five rendered reports at mobile and desktop widths before deployment; editorial quality requires human-readable review as well as automated checks.
-- Presentation-only changes use checked-in simulation results; do not regenerate them or run model sweeps.
-- Give each chart a clear, descriptive title.
-- Put the y-axis quantity and units beside the vertical axis, rotated 90 degrees.
-- Numerical x axes increase left to right; keep the ticks and data aligned.
-- Put the x-axis quantity and units directly beneath the tick labels.
-- End every report with an explicit "What did we learn?" slide.
-- Check chart labels and layout on mobile and desktop; use existing data for fast presentation-only checks, and do not weaken report claims to make tests pass.
+- Report changes: familiar graph-free introduction; each slide advances the argument; conclusion introduces nothing new; shared frame and CSS, arrows at opposite ends of the green heading; centered chart title, ascending numeric x-axis, explicit quantity and units on both axes, rotated y-axis label; explicit final "What did we learn?"; mobile/desktop audit of all five reports before deploy. Approved feedback becomes a permanent cross-report rule unless report-specific. Use `validate:presentation` and saved evidence, never regenerate for copy or layout. See [report design standards](docs/REPORT-DESIGN.md) when editing presentation.
+- Model changes: targeted behavior tests, then `validate:fast` against the nearest relevant base; full validation and review of magnitude/completion changes before merge/deploy. Preserve statistical claims. See [report regression requirements](docs/REPORT-REGRESSIONS.md) for investigation, not routine reading.
+- Evidence refresh: committed inputs, matching passing full-validation receipt, `refresh:reports`, review summary and deltas; explicit approval for baseline changes.
 
-For changes to model behavior, also follow [report regression requirements](docs/REPORT-REGRESSIONS.md).
+## Task routing
 
+Open only the named slice first; search within that path for the function or symbol. Do not load adjacent surfaces or historical specifications by default.
+
+| Task | Read first | Targeted check |
+| --- | --- | --- |
+| Playground controls/presets | `ui/configuration.ts`, `ui/presets.ts`, relevant section of `ui/main.ts` | Configuration tests / presentation |
+| Playground results/charts | Relevant section of `ui/main.ts`; `ui/experiment.ts`, `ui/activity.ts` or `ui/forecast-charts.ts` as needed | Targeted model/UI check |
+| One report | Its viewer: `viewer.js` (panic), `progress-viewer.js`, `listening-viewer.js`, `waterfall-viewer.js`, or `batching-viewer.js` in `ui/reports/`; named helper in `comparison-layout.js` or rule in `viewer.css` | `validate:presentation` |
+| Report experiment | Matching `scripts/*-report.mjs` and named section of `tests/report-claims.test.mjs` | `validate:report -- <name>` |
+| Research/MCP | Relevant tool/schema/handler section of `research/tools.mjs` or `research/server.mjs` | Named research test |
+| Build/deploy | `scripts/build.mjs`, relevant workflow and bounded CI summary | Saved evidence/presentation |
+| Current model specification | `docs/MODEL-v22.md`, applicable fixed-scope/economic-timing amendments and alignment-needs spec | Named model test |
+
+Historical specifications are for explicit archaeology. Search results omit generated evidence; use targeted programmatic queries for needed statistics. Use `npm run experiment -- <script-name.mjs> [args]` for direct exploratory scripts; default output is one bounded status line and file-backed logs. Set `CA_VERBOSE=1` only when detailed live output is needed. Do not invoke noisy legacy script entry points directly in chat.
 
 ## Model code map
 

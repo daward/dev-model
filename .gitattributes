@@ -2,3 +2,4 @@
 report-results/*.json linguist-generated=true -diff
 report-results/manifest.json diff
 report-results/claim-baseline.json diff
+/docs/alignment-needs-probe*.json linguist-generated=true -diff

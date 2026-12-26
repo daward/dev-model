@@ -1,0 +1,13 @@
+# Generated evidence and historical material: explicit path reads remain available.
+/report-results/*.json
+!/report-results/manifest.json
+!/report-results/claim-baseline.json
+/docs/alignment-needs-probe*.json
+/docs/history/
+/docs/MODEL-v1*.md
+/docs/REPORT-v14.md
+/docs/continuous-alignment-model-v13.md
+/docs/ca_mathematical_core.md
+/docs/ca_report_v13.md
+/dist/
+/.validation/
