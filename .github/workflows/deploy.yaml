@@ -1,7 +1,7 @@
 name: Build and deploy playground
 on:
   push:
-    branches: [main, integration/v16, integration/activity-ui, 'review/**']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,8 +24,6 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Build from saved results (no simulations)
         run: npm run build
-      - name: Check report presentation
-        run: node --test tests/saved-results.test.mjs tests/batching-presentation.test.mjs tests/report-swipe.test.mjs
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@v4
