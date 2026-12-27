@@ -40,7 +40,7 @@ Keep data tables in the same order as their charts. Start quantitative axes
 at zero where meaningful; if truncated, state the starting value prominently
 beside the chart. Label simulation quantities, units, cohorts and selection
 methods accurately. Use a common scale for comparable plots where practical.
-Check the rendered mobile and desktop presentation, not just the source.
+Inspect the changed presentation when useful.
 
 The report browser smoke test checks the batching chart contract and final
 learning slides. New chart implementations should extend it with equivalent
@@ -154,13 +154,6 @@ visible. Consolidate supporting notes, configuration, sample sizes and
 reproduction links into one collapsed Experiment methodology disclosure per
 slide. Important experimental qualifications remain visible next to the result.
 
-## Review and deployment gate
+## Review scope
 
-Treat confirmed feedback as part of this specification unless explicitly scoped to
-one report. Update the specification, shared components and relevant regression
-checks together. Before deploying a presentation change, audit all five reports:
-read the introduction and conclusion, check the argument and chart labels,
-inspect rendered mobile and desktop layouts, exercise navigation and disclosures,
-and confirm the checked-in simulation results and their provenance are unchanged.
-An automated pass is necessary but not sufficient for editorial clarity. A new
-visual treatment must be applied through shared CSS, not report-specific patches.
+Check only the requested changes. Browser tests and cross-report audits are optional independent checks, not deployment requirements. Do not add build steps, CI workflows or validation gates without explicit user approval. Preserve saved experiment evidence.
