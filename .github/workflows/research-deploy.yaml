@@ -1,7 +1,7 @@
 name: Deploy research MCP
 on:
   push:
-    branches: [integration/research-mcp]
+    branches: [main]
     paths:
       - 'research/**'
       - 'model.ts'
@@ -43,7 +43,7 @@ jobs:
           retention-days: 7
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/integration/research-mcp'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
