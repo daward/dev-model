@@ -90,6 +90,11 @@ export function draw(p: Config, j: number, rng: Random): Mark { const nd = scope
     }
 } const r = rng.random() < pr ? rng.uniform(0, 1) : 0; rng.random(); // preserve the random stream previously consumed by resolution difficulty
  return [j, 0, n, r]; }
+/** First moments of the same consequence distributions used by draw(). */
+export function expectedMark(p:Config,j:number,count:number):Mark {
+    const scope=sum(scopeDistribution(p,j).map(([pr,n])=>pr*(p.world_model==='fixed_scope'?Math.abs(n):n)));
+    return [j,0,scope*count,consequenceProbability(j)/2*count,count];
+}
 export class DiscoveryStreams {
     b: Random;
     clocks: Random[];

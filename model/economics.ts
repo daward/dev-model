@@ -31,19 +31,22 @@ export function affectedWork(size:number,complexity:number):number {
 /** Fixed question occurrence convention inherited from v0.16; not configurable. */
 export const consequenceProbability=(j:number)=>j===0||j===3?.65:.25;
 export function invalidatedWork(p:Config,j:number,size:number,severity:number):number {
-    return affectedWork(size,questionComplexity(p,j))*severity;
+    return Math.min(Math.max(0,size),affectedWork(size,questionComplexity(p,j))*severity);
 }
 /** Resolution work is determined at discovery, before team effectiveness and fixed overhead. */
 export function resolutionWork(p:Config,j:number,size:number):number {
     return affectedWork(Math.max(0,size),questionComplexity(p,j));
 }
+/** Actual needs represent one resolution; expected forecast needs may represent
+ * a fractional number, with their work and consequences already aggregated. */
+export const resolutionExpense=(p:Config,item:Mark)=>(item[4]??1)*p.fR+item[1]/p.kR;
 /** Value of a specific known consequence at delivery, not the prior mean of a channel. */
 export function knownConsequenceValue(p:Config,item:Mark,exposed:number):number{
     const [j,,n,r]=item;
     return (invalidatedWork(p,j,exposed,r)+Math.abs(n))/p.kB;
 }
 export function resolveAtRelease(p:Config,item:Mark,exposed:number):boolean{
-    return p.release_rule==='strict'||knownConsequenceValue(p,item,exposed)>p.thetaR*(p.fR+item[1]/p.kR);
+    return p.release_rule==='strict'||knownConsequenceValue(p,item,exposed)>p.thetaR*resolutionExpense(p,item);
 }
 /** Compare remaining expenditure if this known need is resolved now or at delivery.
  * Resolution work is already determined at discovery. A scope correction changes
@@ -52,7 +55,7 @@ export function resolveAtRelease(p:Config,item:Mark,exposed:number):boolean{
  * For permissive release, the omitted resolution retains corrective-build liability.
  */
 export function knownResolutionEconomics(p:Config,item:Mark,A:number,T:number){
-    const [j,c,n,r]=item, cost=p.fR+c/p.kR, corrected=Math.max(0,T+n), end=Math.max(A,T);
+    const [j,c,n,r]=item, cost=resolutionExpense(p,item), corrected=Math.max(0,T+n), end=Math.max(A,T);
     const finish=(at:number)=>Math.max(0,corrected-at+invalidatedWork(p,j,at,r))/p.kB;
     const release=resolveAtRelease(p,item,end);
     const now=cost+finish(A), later=(release?cost:0)+(end-A)/p.kB+finish(end);

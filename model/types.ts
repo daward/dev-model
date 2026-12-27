@@ -94,6 +94,8 @@ export interface Options {
     timingLookahead?: {samples:number; maxStories:number};
     /** Internal counterfactual first action, not a production timing policy. */
     timingFirstAction?: { review?: {j:number;x:number}; resolve?:number; deferBuild?:number };
+    /** Internal forecast: use expected outcomes instead of random draws. */
+    expected?: boolean;
     trace?: boolean;
     onEvent?: (event: Event) => void;
     snapshot?: Snapshot;

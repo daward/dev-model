@@ -19,8 +19,8 @@ function forecastConfig(p:Config,{T,H,known}:Snapshot):Config {
  * observed state. All branches use the same engine, including acquisition,
  * resolution, reviews, confidence decay, and release. No second cost model.
  * Branches continue with the existing neutral decision policy, without nesting
- * further forecasts. The sampled comparison is not a global optimization. */
-export function chooseEconomicAction(p:Config,snapshot:Snapshot,simulate:Simulate,decision:number,samples=4) {
+ * further forecasts. Expected outcomes are evaluated once per action, not sampled. */
+export function chooseEconomicAction(p:Config,snapshot:Snapshot,simulate:Simulate) {
     const {T,I,H,E,known,queue}=snapshot;
     const A=I+(snapshot.openPending??0)+sum((snapshot.pending??[]).map(b=>b.amount));
     if(!queue)return undefined;
@@ -45,27 +45,24 @@ export function chooseEconomicAction(p:Config,snapshot:Snapshot,simulate:Simulat
     const cap=E+10*Math.max(1,fp.T0)/p.kB;
     const costs=actions.map(()=>0);
     let nextAction=queue.identified;
-    for(let i=0;i<samples;i++){
-        const ss=1000003+104729*i+7919*decision;
-        for(let k=0;k<actions.length;k++){
-            const action=actions[k];
-            let firstCost=0,first=false;
-            try{
-                const result=simulate(fp,ss,{snapshot,budget:cap,timingAnalytic:false,timingFirstAction:action,
-                    onEvent:e=>{
-                        if(first||!(e.action==='review'||e.action==='resolve'))return;
-                        first=true;firstCost=Number(e.cost);
-                        if(action.deferBuild!==undefined)nextAction=Math.min(nextAction,Math.max(build,e.I+Number(e.P??0)-A));
-                    }});
-                const sensitivity=action.resolve!==undefined?p.thetaR:
-                    action.review&&(build>1e-9||action.review.j!==1)?detectionSensitivity(p,action.review.j):1;
-                costs[k]+=Number(result.delivery_plus_remaining_build_effort)-E+(sensitivity-1)*firstCost;
-            }catch(e){if(!(e instanceof Error)||!['resource limit','step limit'].includes(e.message))throw e;costs[k]+=cap-E;}
-        }
+    for(let k=0;k<actions.length;k++){
+        const action=actions[k];
+        let firstCost=0,first=false;
+        try{
+            const result=simulate(fp,0,{snapshot,budget:cap,expected:true,timingAnalytic:false,timingFirstAction:action,
+                onEvent:e=>{
+                    if(first||!(e.action==='review'||e.action==='resolve'))return;
+                    first=true;firstCost=Number(e.cost);
+                    if(action.deferBuild!==undefined)nextAction=Math.min(nextAction,Math.max(build,e.I+Number(e.P??0)-A));
+                }});
+            const sensitivity=action.resolve!==undefined?p.thetaR:
+                action.review&&(build>1e-9||action.review.j!==1)?detectionSensitivity(p,action.review.j):1;
+            costs[k]=Number(result.delivery_plus_remaining_build_effort)-E+(sensitivity-1)*firstCost;
+        }catch(e){if(!(e instanceof Error)||!['resource limit','step limit'].includes(e.message))throw e;costs[k]=cap-E;}
     }
     let best=0;for(let k=1;k<costs.length;k++)if(costs[k]<costs[best]-1e-9)best=k;
-    const action=actions[best],selectedCost=costs[best]/samples;
-    const immediateCost=Math.min(...costs.filter((_,k)=>actions[k].deferBuild===undefined))/samples;
+    const action=actions[best],selectedCost=costs[best];
+    const immediateCost=Math.min(...costs.filter((_,k)=>actions[k].deferBuild===undefined));
     return {action,wait:action.deferBuild!==undefined?nextAction:0,immediateCost:Number.isFinite(immediateCost)?immediateCost:selectedCost,selectedCost};
 }
 
