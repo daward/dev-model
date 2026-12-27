@@ -121,7 +121,8 @@ that the report will answer, then introduce the experiment in a separate
 section. Do not compress the introduction into a paragraph above the first
 chart. The shared `.story-introduction` and `.story-experiment` classes define
 this structure, and the browser test checks all five reports. Use an analytical, accessible voice appropriate to a research
-report rather than a first-person essay. Echo the essays where useful.
+report rather than a first-person essay. Avoid personal pronouns in the report
+voice; use familiar situations and direct language to frame the inquiry. Echo the essays where useful.
 Separate methodology from the argument; use glossary popovers for specialized
 definitions, not routine terminology such as implementation milestone. Keep
 material assumptions and qualifications visible.

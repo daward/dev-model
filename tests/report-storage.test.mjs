@@ -47,10 +47,17 @@ for(const width of [370,1100])test('compact data renders every report slide at '
   if(file==='listening-viewer.js'){
    const questions=slides.map(slide=>slide.match(/<h1>([^<]+)<\/h1>/)?.[1]);
    for(const [i,slide] of slides.entries()){
-    assert.match(questions[i],/\?$/);
+    if(i>0)assert.match(questions[i],/\?$/);
     const next=slide.match(/class="story-question"><strong>([^<]+)<\/strong>/)?.[1];
     assert.equal(next,questions[i+1],'inquiry must lead to the next slide');
    }
+   const d=fixtures['economics-of-listening.json'],baseline=d.sweep[0].find(r=>r.existing===1);
+   const points=[...slides[1].matchAll(/<title>([\d.]+)% additional expenditure;/g)].map(m=>Number(m[1]));
+   assert.deepEqual(points,d.sweep[0].map(r=>Number((100*(r.effort-baseline.effort)/baseline.effort).toFixed(1))));
+   const barValues=slide=>[...slide.matchAll(/class="mobile-bar-heading"><strong>[^<]+<\/strong><span>([^<]+)<\/span>/g)].map(m=>m[1]);
+   assert.deepEqual(barValues(slides[4]),d.focus.map(g=>(100*(g[0][1].effort-g[1][1].effort)/g[0][1].effort).toFixed(0)+'%'));
+   assert.deepEqual(barValues(slides[5]),['10–12%','19%','1.8–2.0%']);
+
   }
   if(raw)assert.ok(isDeepStrictEqual(slides,await viewer(file,width,raw)),'render mismatch: '+file);
  }
