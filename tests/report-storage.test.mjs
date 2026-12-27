@@ -44,6 +44,14 @@ for(const width of [370,1100])test('compact data renders every report slide at '
  for(const file of ['viewer.js','progress-viewer.js','listening-viewer.js','waterfall-viewer.js','batching-viewer.js']){
   const slides=await viewer(file,width,fixtures);
   for(const [i,slide] of slides.entries())assert.ok(slide.length>0&&!/NaN|undefined/.test(slide),'invalid slide: '+file+' '+i);
+  if(file==='listening-viewer.js'){
+   const questions=slides.map(slide=>slide.match(/<h1>([^<]+)<\/h1>/)?.[1]);
+   for(const [i,slide] of slides.entries()){
+    assert.match(questions[i],/\?$/);
+    const next=slide.match(/class="story-question"><strong>([^<]+)<\/strong>/)?.[1];
+    assert.equal(next,questions[i+1],'inquiry must lead to the next slide');
+   }
+  }
   if(raw)assert.ok(isDeepStrictEqual(slides,await viewer(file,width,raw)),'render mismatch: '+file);
  }
 });
