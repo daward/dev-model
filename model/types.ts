@@ -88,9 +88,9 @@ export interface Result {
     [key: string]: number | Forecast[] | ResearchCheckpoint[] | Event[] | StoryResolution[] | undefined;
 }
 export interface Options {
-    /** Research-only: compare analytic cost of examining now or after building. */
+    /** Historical option names retained for compatibility; enabled values use the shared simulation forecast. */
     timingAnalytic?: boolean | 'resolution-aware' | 'repeated';
-    /** Research-only: compare immediate review to postponing by one or more stories. */
+    /** Research-only: set the number of forecast samples (maxStories retained for compatibility). */
     timingLookahead?: {samples:number; maxStories:number};
     /** Internal counterfactual first action, not a production timing policy. */
     timingFirstAction?: { review?: {j:number;x:number}; deferBuild?:number };

@@ -1,19 +1,18 @@
 import type {Config,Mark} from './config.js';
 import type {Options,Result,Event,Forecast,ResearchCheckpoint,Snapshot} from './types.js';
 import {check,sum,range,best} from './common.js';
-import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,detectionRate,decay,flow,detectionEffectiveness} from './economics.js';
+import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,detectionRate,decay,flow,detectionEffectiveness,efficientDetectionEffort,detectionDurations} from './economics.js';
 import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier,Random,seedOf} from './random.js';
 import {BuildQueue,implementationExtent,IMPLEMENTATION_NEED_MEAN} from './build-queue.js';
 import type {BuildingUncertainty} from './build-queue.js';
 import {acceptancePlan,acceptanceIncrement} from './acceptance.js';
-import {analyticReview,repeatedReview} from './timing.js';
 import type {Candidate} from './timing.js';
-import {captureForecast,chooseTiming} from './forecast.js';
+import {captureForecast,chooseEconomicReview} from './forecast.js';
 import {assembleResult} from './result.js';
 
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
-    // v0.24: economic timing minimizes expected expenditure across repeated
-    // examination opportunities. Scheduled timing is a separate mandatory cadence.
+    // Economic timing compares legal next actions using the same simulation.
+    // Scheduled timing is a separate mandatory cadence.
     if(o.timingAnalytic===undefined&&!o.timingLookahead&&!o.timingFirstAction&&p.world_model==='fixed_scope'&&
         (p.examination_trigger??'economic')==='economic'&&p.decision_policy==='legacy')
         o={...o,timingAnalytic:'repeated'};
@@ -97,7 +96,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const initialIdentified=known.length+(o.snapshot?.queue?0:pending.length);
     const examination = [0,0,0,0,0];
     let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
-    let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, timingCommit=false;
+    let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, plannedBuild=0;
     if(o.timingAnalytic)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&(p.release_rule==='strict'||o.timingAnalytic==='repeated')&&!o.timingLookahead,'unsupported analytic timing configuration');
     if(o.timingLookahead)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&p.release_rule==='strict'&&Number.isInteger(o.timingLookahead.samples)&&o.timingLookahead.samples>0&&Number.isInteger(o.timingLookahead.maxStories)&&o.timingLookahead.maxStories>0,'unsupported lookahead configuration');
 
@@ -165,7 +164,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         H[3]-=removed; const found=discover(2,removed/m[2][0]);
         pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost,...complexity});
     }
-    function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); counts[j] += n; for (let i = 0; i < n; i++)
+    function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); if(n>0)plannedBuild=builtUnits; counts[j] += n; for (let i = 0; i < n; i++)
         {
             const item=s.mark(p,j);
             if(trackActual){
@@ -210,8 +209,8 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             continue;
         const v = expectedDiscoveryValue(j, Math.max(0, T - exposed())), theta = mandatory ? 1 : detectionSensitivity(p,j), b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
         if(b<=0)continue;
-        for (const factor of [.125, .25, .5, 1, 2, 4]) {
-            const x = factor / b, cost = detectionCost(p,j) + x, after = flow(H[j] + a * detectionCost(p,j), a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
+        for (const x of detectionDurations(b)) {
+            const cost = detectionCost(p,j) + x, after = flow(H[j] + a * detectionCost(p,j), a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
             if (net > 0 || mandatory)
                 actions.push({ kind: 'review', j, x, net, benefit, cost });
         }
@@ -228,14 +227,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         case 'consequence_first': return [Number(kind === 'resolve'), benefit, net / cost];
         default: throw Error('unknown policy');
     } }); }
-    const analyticReviewNow=(W:number)=>analyticReview(W,p,T,exposed(),H,d,m,q,gated,reviewRate,o.timingAnalytic);
-    const repeatedReviewNow=(W:number)=>W<=1e-9?undefined:repeatedReview(W,p,T,startT,exposed(),H,Math.min(W,trial-gross,queue.items[0].remaining));
     const snapshot=():Snapshot=>({I,T,H,E,known,gross,trial,queue,pending,openPending,openOpportunities,elapsed,carried_rate:gross>trial-1+1e-9?currentMultiplier():null,...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive,reviewed:periodReviewed}}:{})});
-    function chooseTimingNow(review:Candidate,W:number){
-        const delay=chooseTiming(p,o.timingLookahead!,review,W,++timingDecisions,snapshot(),q,simulate,log);
-        if(delay>0)timingDeferrals++;
-        return delay;
-    }
     function capture(nxt:number){forecasts.push(captureForecast(p,seed,o,nxt,snapshot(),budget,branches,fixedScope,gated,P(),simulate));}
     const result=(complete:boolean)=>assembleResult(p,seed,o,complete,{I, T, budget, examination, counts, E, elapsed, startElapsed, startE, gated, reviewEffort, idleDays, reviewedBatches, peakPending, pendingArea, P, L, N, B, D, F, Z, firstBuild, firstCF, H, areas, gaps, forecasts, queue, builtUnits, firstImplementationEffort, firstImplementationDay, firstImplementationCI, firstImplementationCF, initialIdentified, pending, known, scheduled, examinationPeriods, timingDecisions, timingDeferrals, trackActual, actualState, initialActual, fixedScope, startT, cp, checkpoints, events});
     log('initial');
@@ -319,20 +311,28 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         if(W>1e-9&&queue.identified<=1e-9) {
             const b=detectionRate(p,1)/detectionSize(1), f=detectionCost(p,1);
             if(b<=0)throw Error('resource limit');
-            const factor=best([.125,.25,.5,1,2,4],k=>[-(f+k/b)/(-Math.expm1(-k))])!;
-            examine(1,factor/b);
+            examine(1,efficientDetectionEffort(b,f));
             if(examinationActive)periodReviewed=true;
             continue;
         }
         // A scheduled checkpoint always executes one examination, independent of
         // the economic trigger or examination priorities. The neutral score only
         // allocates that examination to a channel and amount of investigation.
-        const review = scheduled ? best(reviewCandidates(true),a=>[a.net]) : builtUnits+1e-9<deferUntil ? undefined : o.timingAnalytic==='repeated' ? repeatedReviewNow(W) : o.timingAnalytic ? analyticReviewNow(W) : p.decision_policy === 'legacy' ? best(reviewCandidates(), a => [a.net]) : action?.kind === 'review' ? action : undefined;
-        if (review) {
-            const delay=o.timingLookahead&&!timingCommit&&W>1e-9?chooseTimingNow(review,queue.identified):0;
-            if(delay>0){deferUntil=builtUnits+delay;timingCommit=true;}
-            else {timingCommit=false;examine(review.j, review.x);periodReviewed=true;continue;}
+        let review:Candidate|undefined;
+        if(scheduled)review=best(reviewCandidates(true),a=>[a.net]);
+        else if(builtUnits+1e-9>=deferUntil) {
+            if((o.timingAnalytic||o.timingLookahead)&&W>1e-9){
+                // Follow the forecast until its next exam or a new discovery,
+                // rather than recomputing for every numerical build step.
+                if(builtUnits+1e-9>=plannedBuild){
+                    const choice=chooseEconomicReview(p,snapshot(),simulate,++timingDecisions,o.timingLookahead?.samples);
+                    review=choice.review;
+                    if(!review){plannedBuild=builtUnits+choice.wait;timingDeferrals++;}
+                    if(o.timingLookahead)log('timing_decision',{review_channel:review?.j??-1,delay_build_units:choice.wait,immediate_estimated_cost:choice.immediateCost??0,selected_estimated_cost:choice.selectedCost??0});
+                }
+            }else review=p.decision_policy==='legacy'?best(reviewCandidates(),a=>[a.net]):action?.kind==='review'?action:undefined;
         }
+        if(review){examine(review.j,review.x);periodReviewed=true;continue;}
         closeExamination();
         if(gated && W<=1e-9) {
             check(pending.length>0,'missing pending review');

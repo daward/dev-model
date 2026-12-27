@@ -110,3 +110,15 @@ export function flow(H: number, a: number, b: number, x: number): [
     number
 ] { if (b === 0)
     return [H + a * x, 0]; const f = -Math.expm1(-b * x), after = H * (1 - f) + a / b * f; return [after, Math.max(0, H + a * x - after)]; }
+
+/** Shared numerical search grid for active detection durations. */
+export const detectionDurations=(rate:number)=>[.125,.25,.5,1,2,4].map(factor=>factor/rate);
+/** Active detection duration with the lowest expenditure per expected fraction discovered. */
+export function efficientDetectionEffort(rate:number,setup:number):number {
+    let best=Infinity,effort=Infinity;
+    for(const x of detectionDurations(rate)){
+        const cost=(setup+x)/(-Math.expm1(-rate*x));
+        if(cost<best){best=cost;effort=x;}
+    }
+    return effort;
+}
