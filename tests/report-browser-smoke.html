@@ -140,7 +140,7 @@
       for(let k=1;k<row.length;k++){const a=row[k-1].getBoundingClientRect(),b=row[k].getBoundingClientRect();if(a.right>b.left+1)throw Error('Overlapping x tick labels '+i+' '+width);}
      }
     }
-    if(i===pages-1&&!/^What (did we learn\?|we learned)$/.test(slide.querySelector('h1')?.textContent))throw Error('Report missing final learning slide '+file);
+    if(i===pages-1&&!/^What (did we learn\?|we learned|does this mean for software development\?)$/.test(slide.querySelector('h1')?.textContent))throw Error('Report missing final learning slide '+file);
     if(file==='economics-of-batching'&&i===3){
      slide.querySelector('[data-family="time"]').click();
      const explanation=d.querySelector('.report-slide').textContent;

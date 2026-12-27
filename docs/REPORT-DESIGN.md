@@ -50,8 +50,17 @@ only when model behavior or experiment definitions change, per [report regressio
 
 ## Discovery-led editorial style
 
+A question-led report should follow the inquiry the reader would naturally
+make. Use a question as the headline, briefly clarify what is being asked
+and what is held constant, then present the evidence. Use the green takeaway
+only when the answer needs interpretation beyond what the chart already makes
+obvious. The next question should follow from that answer and become the
+next slide's headline. Reserve the last experimental slide for the payoff
+to the inquiry, and use the conclusion to synthesize what the reader learned.
+
 New or refreshed reports should use a consistent, high-contrast headline that
-states the slide's finding, one focal data-backed result when appropriate,
+states the slide's finding or poses the question being investigated, one focal
+data-backed result when appropriate,
 and a full-width chart. Set body prose consistently at 16px, line height 1.5,
 left-align paragraphs and reserve 14px text for compact notes. Use dark teal
 for the headline, a brighter accent for the principal result, and quiet
@@ -112,7 +121,8 @@ that the report will answer, then introduce the experiment in a separate
 section. Do not compress the introduction into a paragraph above the first
 chart. The shared `.story-introduction` and `.story-experiment` classes define
 this structure, and the browser test checks all five reports. Use an analytical, accessible voice appropriate to a research
-report rather than a first-person essay. Echo the essays where useful.
+report rather than a first-person essay. Avoid personal pronouns in the report
+voice; use familiar situations and direct language to frame the inquiry. Echo the essays where useful.
 Separate methodology from the argument; use glossary popovers for specialized
 definitions, not routine terminology such as implementation milestone. Keep
 material assumptions and qualifications visible.
@@ -124,8 +134,8 @@ Conclusions must synthesize findings established in the report itself. Do not in
 Use a prominent numerical callout only when it adds meaning that the graph
 does not already communicate. A finding that is directly evident in a chart
 does not need to be repeated as a large number. A comparative number needs
-immediate context. A headline should state the finding, and the chart should
-supply its evidence.
+immediate context. A finding-led headline should state the finding; a question-led headline should
+pose the inquiry that its chart answers.
 
 All Cartesian charts, including responsive horizontal bars and heatmaps,
 must have a descriptive title, a quantitative or categorical x-axis title
