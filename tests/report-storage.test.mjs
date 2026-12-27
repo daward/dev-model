@@ -7,6 +7,8 @@ import vm from 'node:vm';
 import {isDeepStrictEqual} from 'node:util';
 import {pairedDifference} from '../scripts/paired-statistics.mjs';
 import * as layout from '../ui/reports/comparison-layout.js';
+import {reportTitles} from '../ui/reports/report-titles.js';
+import {effectivenessEvidence} from '../ui/reports/detection-effectiveness.js';
 import {compactResult,packResult,unpackResult} from '../scripts/compact-report-results.mjs';
 
 const dir=process.env.CA_REPORT_STORAGE_DIR??'report-results';
@@ -30,9 +32,9 @@ test('saved evidence retains hashes, provenance, and stable compact representati
  }
 });
 async function viewer(file,width,data){
- const source=readFileSync(new URL('../ui/reports/'+file,import.meta.url),'utf8').replace(/^import .*;\n/,'');
+ const source=readFileSync(new URL('../ui/reports/'+file,import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
  const root={clientWidth:width,innerHTML:'',textContent:'',addEventListener(){},querySelector(s){return s==='.report-slide'?{scrollTop:0}:null;}};
- const ctx=vm.createContext({...layout,document:{querySelector:()=>root},location:{hash:''},window:{addEventListener(){}},ResizeObserver:class{observe(){}},fetch:async url=>({ok:true,json:async()=>data[url.replace('./','')]}),installReportSwipe(){},decorateVocabulary(){},updateComparison(){return false;},evidenceLayout:s=>s});
+ const ctx=vm.createContext({...layout,reportTitles,effectivenessEvidence,document:{querySelector:()=>root},location:{hash:''},window:{addEventListener(){}},ResizeObserver:class{observe(){}},fetch:async url=>({ok:true,json:async()=>data[url.replace('./','')]}),installReportSwipe(){},decorateVocabulary(){},updateComparison(){return false;},evidenceLayout:s=>s});
  await vm.runInContext('(async()=>{'+source+'\nglobalThis.draw=(p)=>{page=p;render();};globalThis.pages=titles.length;})()',ctx);
  assert.equal(root.textContent,'',file);
  return Array.from({length:ctx.pages},(_,p)=>{ctx.draw(p);return root.innerHTML;});
