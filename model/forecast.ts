@@ -1,6 +1,5 @@
 import type {Config} from './config.js';
 import type {Options,Result,Snapshot,Forecast} from './types.js';
-import type {Candidate} from './timing.js';
 import {sum} from './common.js';
 import {confidence,detectionSensitivity,detectionRate,examinationSize,questionComplexity,detectionDurations,ids,isExisting} from './economics.js';
 import {Random,seedOf,scopeDistribution,prior} from './random.js';
@@ -21,44 +20,53 @@ function forecastConfig(p:Config,{T,H,known}:Snapshot):Config {
  * resolution, reviews, confidence decay, and release. No second cost model.
  * Branches continue with the existing neutral decision policy, without nesting
  * further forecasts. The sampled comparison is not a global optimization. */
-export function chooseEconomicReview(p:Config,snapshot:Snapshot,simulate:Simulate,decision:number,samples=4):{review?:Candidate;wait:number;immediateCost?:number;selectedCost?:number} {
-    const {T,I,H,E,queue}=snapshot;
+export function chooseEconomicAction(p:Config,snapshot:Snapshot,simulate:Simulate,decision:number,samples=4) {
+    const {T,I,H,E,known,queue}=snapshot;
     const A=I+(snapshot.openPending??0)+sum((snapshot.pending??[]).map(b=>b.amount));
-    if(!queue?.items.length)return {wait:0};
-    const build=queue.items[0].remaining;
-    const actions=ids.flatMap(j=>{
+    if(!queue)return undefined;
+    const build=queue.items[0]?.remaining??0;
+    const actions:NonNullable<Options['timingFirstAction']>[]=[];
+    if(build>1e-9)actions.push({deferBuild:build});
+    for(const j of ids){
         const scope=isExisting(j)?A:T-A;
         const rate=detectionRate(p,j)/examinationSize(scope,questionComplexity(p,j));
-        if(scope<=1e-9||rate<=0||(H[j]<=1e-12&&(j!==1||queue.unidentified<=1e-9)))return [];
-        // Coarser numerical search: small, medium, and large sessions.
-        return detectionDurations(rate).filter((_,i)=>i%2===1).map(x=>({j,x}));
+        if(scope<=1e-9||rate<=0||(H[j]<=1e-12&&(j!==1||queue.unidentified<=1e-9)))continue;
+        for(const x of detectionDurations(rate).filter((_,i)=>i%2===1))actions.push({review:{j,x}});
+    }
+    // Identical known consequences have identical available resolution actions.
+    const seen=new Set<string>();
+    known.forEach((item,index)=>{
+        const key=JSON.stringify(item);
+        if(!seen.has(key)){seen.add(key);actions.push({resolve:index});}
     });
-    if(!actions.length)return {wait:queue.identified};
-    const fp:Config={...forecastConfig(p,snapshot),thetaI:1,thetaF:1,thetaR:p.thetaR,
+    if(!actions.length)return undefined;
+    const fp:Config={...forecastConfig(p,snapshot),thetaI:1,thetaF:1,thetaR:1,
         thetaIW:1,thetaFW:1,thetaIH:1,thetaFH:1};
     const cap=E+10*Math.max(1,fp.T0)/p.kB;
-    const costs=Array(actions.length+1).fill(0);
-    let nextReview=queue.identified;
+    const costs=actions.map(()=>0);
+    let nextAction=queue.identified;
     for(let i=0;i<samples;i++){
         const ss=1000003+104729*i+7919*decision;
-        for(let k=0;k<costs.length;k++){
-            const action=k?actions[k-1]:undefined;
-            let firstCost=0,firstReview=false;
+        for(let k=0;k<actions.length;k++){
+            const action=actions[k];
+            let firstCost=0,first=false;
             try{
-                const result=simulate(fp,ss,{snapshot,budget:cap,timingAnalytic:false,
-                    timingFirstAction:action?{review:action}:{deferBuild:build},
+                const result=simulate(fp,ss,{snapshot,budget:cap,timingAnalytic:false,timingFirstAction:action,
                     onEvent:e=>{
-                        if(e.action!=='review'||firstReview)return;
-                        firstReview=true;firstCost=Number(e.cost);
-                        if(!action)nextReview=Math.min(nextReview,Math.max(build,e.I+Number(e.P??0)-A));
+                        if(first||!(e.action==='review'||e.action==='resolve'))return;
+                        first=true;firstCost=Number(e.cost);
+                        if(action.deferBuild!==undefined)nextAction=Math.min(nextAction,Math.max(build,e.I+Number(e.P??0)-A));
                     }});
-                costs[k]+=Number(result.delivery_plus_remaining_build_effort)-E+(action?(detectionSensitivity(p,action.j)-1)*firstCost:0);
+                const sensitivity=action.resolve!==undefined?p.thetaR:
+                    action.review&&(build>1e-9||action.review.j!==1)?detectionSensitivity(p,action.review.j):1;
+                costs[k]+=Number(result.delivery_plus_remaining_build_effort)-E+(sensitivity-1)*firstCost;
             }catch(e){if(!(e instanceof Error)||!['resource limit','step limit'].includes(e.message))throw e;costs[k]+=cap-E;}
         }
     }
     let best=0;for(let k=1;k<costs.length;k++)if(costs[k]<costs[best]-1e-9)best=k;
-    const immediateCost=Math.min(...costs.slice(1))/samples,selectedCost=costs[best]/samples;
-    return best?{wait:0,immediateCost,selectedCost,review:{kind:'review',...actions[best-1],net:(costs[0]-costs[best])/samples,benefit:costs[0]/samples,cost:costs[best]/samples}}:{wait:nextReview,immediateCost,selectedCost};
+    const action=actions[best],selectedCost=costs[best]/samples;
+    const immediateCost=Math.min(...costs.filter((_,k)=>actions[k].deferBuild===undefined))/samples;
+    return {action,wait:action.deferBuild!==undefined?nextAction:0,immediateCost:Number.isFinite(immediateCost)?immediateCost:selectedCost,selectedCost};
 }
 
 export function captureForecast(p:Config,seed:number,o:Options,nxt:number,snapshot:Snapshot,budget:number,branches:number,fixedScope:boolean,gated:boolean,pendingInvestment:number,simulate:Simulate):Forecast {

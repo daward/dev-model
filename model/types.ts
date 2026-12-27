@@ -93,7 +93,7 @@ export interface Options {
     /** Research-only: set the number of forecast samples (maxStories retained for compatibility). */
     timingLookahead?: {samples:number; maxStories:number};
     /** Internal counterfactual first action, not a production timing policy. */
-    timingFirstAction?: { review?: {j:number;x:number}; deferBuild?:number };
+    timingFirstAction?: { review?: {j:number;x:number}; resolve?:number; deferBuild?:number };
     trace?: boolean;
     onEvent?: (event: Event) => void;
     snapshot?: Snapshot;
