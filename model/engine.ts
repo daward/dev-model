@@ -1,7 +1,7 @@
 import type {Config,Mark} from './config.js';
 import type {Options,Result,Event,Forecast,ResearchCheckpoint,Snapshot} from './types.js';
 import {check,sum,range,best} from './common.js';
-import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,implementationComplexity,reviewCost,detectionRate,decay,flow} from './economics.js';
+import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,detectionRate,decay,flow} from './economics.js';
 import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier} from './random.js';
 import {BuildQueue,implementationExtent,IMPLEMENTATION_NEED_MEAN} from './build-queue.js';
 import type {BuildingUncertainty} from './build-queue.js';
@@ -187,11 +187,11 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             if(Math.abs(correction)>1e-9){T+=correction;N+=correction;resizeImplementation(Math.max(0,T-exposed()));}
         }
         log('review' , { channel: j, found: n, cost: x + overhead, ...(trackActual?{estimated_cost:estimated+overhead}:{}) }); }
-    const value = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
+    const expectedDiscoveryValue = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
     const reviewCandidates = (mandatory=false) => { const actions: Candidate[] = []; if(scheduled&&(!mandatory||!examinationActive||periodReviewed))return actions; for (const j of ids) {
         if (T <= 1e-10 || (mandatory ? (isExisting(j)?exposed():T-exposed())<=1e-9 : H[j]<=0))
             continue;
-        const v = value(j, Math.max(0, T - exposed())), theta = mandatory ? 1 : detectionSensitivity(p,j), b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
+        const v = expectedDiscoveryValue(j, Math.max(0, T - exposed())), theta = mandatory ? 1 : detectionSensitivity(p,j), b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
         for (const factor of [.125, .25, .5, 1, 2, 4]) {
             const x = factor / b, cost = detectionCost(p,j) + x, after = flow(H[j] + a * detectionCost(p,j), a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
             if (net > 0 || mandatory)
@@ -199,7 +199,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         }
     } return actions; };
     function selectAction(W: number) { const actions = reviewCandidates(); for (const item of known) {
-        const [j, c] = item, cost = p.fR + c / p.kR, benefit = value(j, W), net = benefit - p.thetaR * cost;
+        const [j] = item, {cost,benefit,net}=knownResolutionEconomics(p,item,exposed(),T);
         if (net > 0)
             actions.push({ kind: 'resolve', j, x: 0, item, net, benefit, cost });
     } return best(actions, a => { const { kind, j, net, benefit, cost } = a; switch (p.decision_policy) {
@@ -245,11 +245,11 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 log('examination_period_start',{milestone,position:schedulePosition()});
             }
         }
-        const action = !atRelease && p.decision_policy !== 'legacy' ? selectAction(W) : undefined, eligible = atRelease ? known.filter(([j, c]) => p.release_rule === 'strict' || value(j, W) > p.thetaR * (p.fR + c / p.kR)) : [];
+        const action = !atRelease && p.decision_policy !== 'legacy' ? selectAction(W) : undefined, eligible = atRelease ? known.filter(item=>resolveAtRelease(p,item,exposed())) : [];
         if (known.length) {
             let item: Mark;
             if (atRelease && eligible.length) {
-                item = best(eligible, ([j, c]) => { const cost = p.fR + c / p.kR, v = value(j, W), net = v - p.thetaR * cost; switch (p.decision_policy) {
+                item = best(eligible, item => { const cost = p.fR + item[1] / p.kR, v = knownConsequenceValue(p,item,exposed()), net = v - p.thetaR * cost; switch (p.decision_policy) {
                     case 'legacy': return [-cost];
                     case 'efficiency':
                     case 'resolution_first': return [net / cost];
@@ -258,9 +258,9 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 } })!;
             }
             else
-                item = action?.kind === 'resolve' ? action.item! : best(known, v => [-v[1]])!;
+                item = action?.kind === 'resolve' ? action.item! : (best(known.filter(v=>knownResolutionEconomics(p,v,exposed(),T).net>1e-9), v => [-v[1]]) ?? known[0]);
             const [j, c, n, r] = item, cost = p.fR + c / p.kR;
-            if ((atRelease && eligible.length > 0) || (!atRelease && ((p.decision_policy === 'legacy' && value(j, W) > p.thetaR * cost) || action?.kind === 'resolve'))) {
+            if ((atRelease && eligible.length > 0) || (!atRelease && ((p.decision_policy === 'legacy' && knownResolutionEconomics(p,item,exposed(),T).net>1e-9) || action?.kind === 'resolve'))) {
                 spend(cost,-1,0,true);
                 Z += cost;
                 known.splice(known.indexOf(item), 1);

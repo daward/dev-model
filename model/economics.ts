@@ -1,4 +1,4 @@
-import type {Config} from './config.js';
+import type {Config,Mark} from './config.js';
 import {check} from './common.js';
 
 export const ids=[0,1,3,4];
@@ -36,6 +36,51 @@ export function invalidatedWork(p:Config,j:number,size:number,severity:number):n
 /** Resolution work is determined at discovery, before team effectiveness and fixed overhead. */
 export function resolutionWork(p:Config,j:number,size:number):number {
     return affectedWork(Math.max(0,size),questionComplexity(p,j));
+}
+/** Value of a specific known consequence at delivery, not the prior mean of a channel. */
+export function knownConsequenceValue(p:Config,item:Mark,exposed:number):number{
+    const [j,,n,r]=item;
+    return (invalidatedWork(p,j,exposed,r)+Math.abs(n))/p.kB;
+}
+export function resolveAtRelease(p:Config,item:Mark,exposed:number):boolean{
+    return p.release_rule==='strict'||knownConsequenceValue(p,item,exposed)>p.thetaR*(p.fR+item[1]/p.kR);
+}
+/** Compare remaining expenditure if this known need is resolved now or at delivery.
+ * Resolution work is already determined at discovery. A scope correction changes
+ * the quantity still to build in both alternatives; it is not itself a saving.
+ * Priority weights voluntary spending now; mandatory future expense is unweighted.
+ * For permissive release, the omitted resolution retains corrective-build liability.
+ */
+export function knownResolutionEconomics(p:Config,item:Mark,A:number,T:number){
+    const [j,c,n,r]=item, cost=p.fR+c/p.kR, corrected=Math.max(0,T+n), end=Math.max(A,T);
+    const finish=(at:number)=>Math.max(0,corrected-at+invalidatedWork(p,j,at,r))/p.kB;
+    const release=resolveAtRelease(p,item,end);
+    const now=cost+finish(A), later=(release?cost:0)+(end-A)/p.kB+finish(end);
+    const net=later-now+(1-p.thetaR)*cost;
+    return {cost,now,later,net,benefit:net+p.thetaR*cost,release};
+}
+/** Expected incremental expense of discovering a question at A.
+ * The fixed-scope timing model does not predict scope-estimate corrections.
+ * Severity has a point mass at zero and a conditional uniform distribution.
+ * Integrate exactly over the intervals on which the resolution choice and
+ * cost are linear in severity, using the same known-question comparison.
+ */
+export function expectedResolutionExpense(p:Config,j:number,A:number,T:number):number{
+    const c=resolutionWork(p,j,isExisting(j)?A:Math.max(0,T-A)),cost=p.fR+c/p.kR,
+        early=affectedWork(A,questionComplexity(p,j)),late=affectedWork(Math.max(A,T),questionComplexity(p,j)),delta=late-early;
+    const expense=(r:number)=>{
+        const item:Mark=[j,c,0,r],choice=knownResolutionEconomics(p,item,A,T);
+        if(A<T&&choice.net>1e-9)return cost+early*r/p.kB;
+        return (choice.release?cost:0)+late*r/p.kB;
+    };
+    const breaks=[0,1];
+    if(late>0)breaks.push(p.thetaR*cost*p.kB/late);
+    if(delta>0)breaks.push((p.thetaR-1)*cost*p.kB/delta,p.thetaR*cost*p.kB/delta);
+    const bounds=breaks.filter(x=>x>=0&&x<=1).sort((a,b)=>a-b);
+    let integral=0;
+    for(let i=1;i<bounds.length;i++)integral+=(bounds[i]-bounds[i-1])*expense((bounds[i]+bounds[i-1])/2);
+    const prob=consequenceProbability(j);
+    return (1-prob)*expense(0)+prob*integral;
 }
 /** Observed team-61 gross review-session P90/P10 = 147.2/6; rounded to 24.5. */
 export const REVIEW_EFFORT_MAX_MULTIPLIER=24.5;

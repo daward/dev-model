@@ -1,7 +1,7 @@
 import type {Config,Mark} from './config.js';
 import type {Options} from './types.js';
 import {best} from './common.js';
-import {decay,uncertaintyShare,isExisting,examinationSize,questionComplexity,resolutionWork,affectedWork,invalidatedWork,flow,detectionRate,detectionCost,detectionSensitivity,ids} from './economics.js';
+import {decay,uncertaintyShare,isExisting,examinationSize,questionComplexity,expectedResolutionExpense,invalidatedWork,flow,detectionRate,detectionCost,detectionSensitivity,ids} from './economics.js';
 import {prior} from './random.js';
 import {projectedReviewCost} from './build-queue.js';
 import {accept} from './acceptance.js';
@@ -37,24 +37,7 @@ export function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimi
     const sensitivity=(j:number)=>detectionSensitivity(p,j);
     const relevant=(j:number,A:number)=>isExisting(j)?A:Math.max(0,total-A);
     const qsize=(j:number,A:number)=>examinationSize(relevant(j,A),questionComplexity(p,j));
-    const response=(j:number,A:number)=>{
-        const resolve=p.fR+resolutionWork(p,j,relevant(j,A))/p.kR;
-        const c=questionComplexity(p,j), severity=m[j][2];
-        const need=(p.thetaR*resolve*p.kB-m[j][1])/Math.max(1e-12,severity);
-        let at=A;
-        if(need>affectedWork(relevant(j,A),c)){
-            if(isExisting(j)){const crossing=need<=1?need:c>0?Math.pow(need,1/c):Infinity;at=Math.min(total,Math.max(A,crossing));}
-            else at=total;
-        }
-        // In permissive delivery, a known question may remain unresolved
-        // if the same resolution eligibility rule never makes it worthwhile.
-        // Its estimated corrective building, not its unspent resolution
-        // expense, then contributes to the adjusted delivery objective.
-        if(p.release_rule==='permissive'&&at===total&&
-            (invalidatedWork(p,j,isExisting(j)?total:0,severity)+m[j][1])/p.kB<=p.thetaR*resolve)
-            return invalidatedWork(p,j,total,severity)/p.kB;
-        return resolve+invalidatedWork(p,j,at,severity)/p.kB;
-    };
+    const response=(j:number,A:number)=>expectedResolutionExpense(p,j,A,total);
     function interp(t:number,x:number,y:number):number{
         const u=Math.max(0,Math.log1p(Math.max(0,x)/floor)/logStep),v=Math.max(0,Math.log1p(Math.max(0,y)/floor)/logStep);
         const i=Math.min(M-1,Math.floor(u)),j=Math.min(M-1,Math.floor(v)),f=u-i,g=v-j,k=t*cells+i*stride+j;
@@ -141,25 +124,7 @@ export function analyticReview(W:number, p:Config, T:number, A:number, H:number[
         const theta=(j:number)=>detectionSensitivity(p,j);
         const relevant=(j:number,a:number)=>isExisting(j)?a:Math.max(0,T-a);
         const size=(j:number,a:number)=>examinationSize(relevant(j,a),questionComplexity(p,j));
-        const questionCost=(j:number,a:number)=>{
-            const resolve=p.fR+resolutionWork(p,j,relevant(j,a))/p.kR;
-            let at=a;
-            if(timingAnalytic==='resolution-aware'){
-                // Preserve the real resolution rule. A discovery does not
-                // necessarily mean immediate resolution; its resolution
-                // effort is fixed at discovery while affected work can grow.
-                const need=(p.thetaR*resolve*p.kB-m[j][1])/m[j][2];
-                const complexity=questionComplexity(p,j);
-                if(need>affectedWork(relevant(j,a),complexity)){
-                    if(isExisting(j)){
-                        // Invert affectedWork(s,c)=min(s,s^c).
-                        const crossing=need<=1?need:complexity>0?Math.pow(need,1/complexity):Infinity;
-                        at=Math.min(T,Math.max(a,crossing));
-                    }else at=T; // future-work value only falls as it is built
-                }
-            }
-            return resolve+invalidatedWork(p,j,at,m[j][2])/p.kB;
-        };
+        const questionCost=(j:number,a:number)=>expectedResolutionExpense(p,j,a,T);
         function projectedBuild(h:number[],a:number,b:number):{h:number[];cost:number}{
             if(b<=0)return {h:h.slice(),cost:0};
             const cost=b/p.kB+(gated?projectedReviewCost(p,T-a,b,T):0);
