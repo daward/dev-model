@@ -1,0 +1,1024 @@
+{
+  "modelVersion": "0.26.0",
+  "engineHash": "a51a07bb5625c654a01f9e84f0d4a301f029cf175523062c2222722cad0f5181",
+  "engineSource": "02842ebff8f191a7c7f242af4c9f1cec40cc62a3",
+  "archivedSource": "779a16c6af4e7e70154a3574896f048d24ad2c4b",
+  "seed": 95000,
+  "n": 16,
+  "limit": 20,
+  "budgetRule": "limit * config.T0 / config.kB",
+  "simulations": 144,
+  "priority": [
+    {
+      "existing": 0.1,
+      "cost": 4,
+      "completed": 16,
+      "attempted": 16,
+      "effort": 434.1040589472907,
+      "examination": 30.571919461618318,
+      "resolution": 148.13140076612004,
+      "config": {
+        "T0": 200,
+        "R": 10,
+        "tG": 30,
+        "I0": 0,
+        "CI0": null,
+        "CF0": null,
+        "CG": 0.9,
+        "kB": 1,
+        "kD": 50,
+        "kR": 1,
+        "betaB": 0.05,
+        "fD": 4,
+        "fR": 0.25,
+        "confidence_decay": 0.025,
+        "thetaI": 10,
+        "thetaF": 10,
+        "thetaR": 1,
+        "density": 0.025,
+        "scope_change_magnitude": 1,
+        "decision_policy": "legacy",
+        "world_model": "fixed_scope",
+        "action_dependent_decay": true,
+        "risk_transfer_on_build": true,
+        "release_rule": "strict",
+        "build_variability": 0,
+        "requirements_complexity": 0.5,
+        "code_complexity": 0.5,
+        "reviewRequired": true,
+        "tDB": 0,
+        "fDB": 0.081,
+        "kDB": 5,
+        "channels": [
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          }
+        ]
+      },
+      "runs": [
+        {
+          "seed": 95000,
+          "complete": true,
+          "effort": 324.47340243307644,
+          "examination": 26.2449034277835,
+          "resolution": 77.90440681624577
+        },
+        {
+          "seed": 95001,
+          "complete": true,
+          "effort": 520.7309443975782,
+          "examination": 35.044080899257196,
+          "resolution": 228.04765130601862
+        },
+        {
+          "seed": 95002,
+          "complete": true,
+          "effort": 436.69086164067284,
+          "examination": 35.260607621296195,
+          "resolution": 143.25279939744786
+        },
+        {
+          "seed": 95003,
+          "complete": true,
+          "effort": 303.9714513545626,
+          "examination": 22.148249391442768,
+          "resolution": 62.40259172070458
+        },
+        {
+          "seed": 95004,
+          "complete": true,
+          "effort": 455.75580411660957,
+          "examination": 22.51693126563901,
+          "resolution": 170.82931886241616
+        },
+        {
+          "seed": 95005,
+          "complete": true,
+          "effort": 446.8728769647494,
+          "examination": 26.395425921801348,
+          "resolution": 179.75619139147202
+        },
+        {
+          "seed": 95006,
+          "complete": true,
+          "effort": 405.17295444076126,
+          "examination": 26.467322444494542,
+          "resolution": 117.6874625799273
+        },
+        {
+          "seed": 95007,
+          "complete": true,
+          "effort": 385.90077785352213,
+          "examination": 30.69675082114387,
+          "resolution": 124.05065482106782
+        },
+        {
+          "seed": 95008,
+          "complete": true,
+          "effort": 616.7156784582781,
+          "examination": 48.2901743955409,
+          "resolution": 268.8190673323434
+        },
+        {
+          "seed": 95009,
+          "complete": true,
+          "effort": 568.4246904268867,
+          "examination": 22.725707715689477,
+          "resolution": 216.5968560685501
+        },
+        {
+          "seed": 95010,
+          "complete": true,
+          "effort": 365.6279594700045,
+          "examination": 26.16898836835184,
+          "resolution": 94.01950203894819
+        },
+        {
+          "seed": 95011,
+          "complete": true,
+          "effort": 370.71225497558373,
+          "examination": 26.54674438775654,
+          "resolution": 103.83287615625099
+        },
+        {
+          "seed": 95012,
+          "complete": true,
+          "effort": 494.0073289163552,
+          "examination": 39.156184456864224,
+          "resolution": 180.32978768635516
+        },
+        {
+          "seed": 95013,
+          "complete": true,
+          "effort": 512.561343895197,
+          "examination": 39.69284402825224,
+          "resolution": 199.10043477977007
+        },
+        {
+          "seed": 95014,
+          "complete": true,
+          "effort": 414.4388352043453,
+          "examination": 39.32205293291598,
+          "resolution": 134.82052955803604
+        },
+        {
+          "seed": 95015,
+          "complete": true,
+          "effort": 323.60777860846787,
+          "examination": 22.4737433076635,
+          "resolution": 68.65228174236658
+        }
+      ],
+      "future": 0.1,
+      "decay": 0.025
+    },
+    {
+      "existing": 0.2,
+      "cost": 4,
+      "completed": 16,
+      "attempted": 16,
+      "effort": 434.1040589472907,
+      "examination": 30.571919461618318,
+      "resolution": 148.13140076612004,
+      "config": {
+        "T0": 200,
+        "R": 10,
+        "tG": 30,
+        "I0": 0,
+        "CI0": null,
+        "CF0": null,
+        "CG": 0.9,
+        "kB": 1,
+        "kD": 50,
+        "kR": 1,
+        "betaB": 0.05,
+        "fD": 4,
+        "fR": 0.25,
+        "confidence_decay": 0.025,
+        "thetaI": 5,
+        "thetaF": 5,
+        "thetaR": 1,
+        "density": 0.025,
+        "scope_change_magnitude": 1,
+        "decision_policy": "legacy",
+        "world_model": "fixed_scope",
+        "action_dependent_decay": true,
+        "risk_transfer_on_build": true,
+        "release_rule": "strict",
+        "build_variability": 0,
+        "requirements_complexity": 0.5,
+        "code_complexity": 0.5,
+        "reviewRequired": true,
+        "tDB": 0,
+        "fDB": 0.081,
+        "kDB": 5,
+        "channels": [
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          }
+        ]
+      },
+      "runs": [
+        {
+          "seed": 95000,
+          "complete": true,
+          "effort": 324.47340243307644,
+          "examination": 26.2449034277835,
+          "resolution": 77.90440681624577
+        },
+        {
+          "seed": 95001,
+          "complete": true,
+          "effort": 520.7309443975782,
+          "examination": 35.044080899257196,
+          "resolution": 228.04765130601862
+        },
+        {
+          "seed": 95002,
+          "complete": true,
+          "effort": 436.69086164067284,
+          "examination": 35.260607621296195,
+          "resolution": 143.25279939744786
+        },
+        {
+          "seed": 95003,
+          "complete": true,
+          "effort": 303.9714513545626,
+          "examination": 22.148249391442768,
+          "resolution": 62.40259172070458
+        },
+        {
+          "seed": 95004,
+          "complete": true,
+          "effort": 455.75580411660957,
+          "examination": 22.51693126563901,
+          "resolution": 170.82931886241616
+        },
+        {
+          "seed": 95005,
+          "complete": true,
+          "effort": 446.8728769647494,
+          "examination": 26.395425921801348,
+          "resolution": 179.75619139147202
+        },
+        {
+          "seed": 95006,
+          "complete": true,
+          "effort": 405.17295444076126,
+          "examination": 26.467322444494542,
+          "resolution": 117.6874625799273
+        },
+        {
+          "seed": 95007,
+          "complete": true,
+          "effort": 385.90077785352213,
+          "examination": 30.69675082114387,
+          "resolution": 124.05065482106782
+        },
+        {
+          "seed": 95008,
+          "complete": true,
+          "effort": 616.7156784582781,
+          "examination": 48.2901743955409,
+          "resolution": 268.8190673323434
+        },
+        {
+          "seed": 95009,
+          "complete": true,
+          "effort": 568.4246904268867,
+          "examination": 22.725707715689477,
+          "resolution": 216.5968560685501
+        },
+        {
+          "seed": 95010,
+          "complete": true,
+          "effort": 365.6279594700045,
+          "examination": 26.16898836835184,
+          "resolution": 94.01950203894819
+        },
+        {
+          "seed": 95011,
+          "complete": true,
+          "effort": 370.71225497558373,
+          "examination": 26.54674438775654,
+          "resolution": 103.83287615625099
+        },
+        {
+          "seed": 95012,
+          "complete": true,
+          "effort": 494.0073289163552,
+          "examination": 39.156184456864224,
+          "resolution": 180.32978768635516
+        },
+        {
+          "seed": 95013,
+          "complete": true,
+          "effort": 512.561343895197,
+          "examination": 39.69284402825224,
+          "resolution": 199.10043477977007
+        },
+        {
+          "seed": 95014,
+          "complete": true,
+          "effort": 414.4388352043453,
+          "examination": 39.32205293291598,
+          "resolution": 134.82052955803604
+        },
+        {
+          "seed": 95015,
+          "complete": true,
+          "effort": 323.60777860846787,
+          "examination": 22.4737433076635,
+          "resolution": 68.65228174236658
+        }
+      ],
+      "future": 0.2,
+      "decay": 0.025
+    },
+    {
+      "existing": 0.5,
+      "cost": 4,
+      "completed": 16,
+      "attempted": 16,
+      "effort": 392.20653313173426,
+      "examination": 35.75528025654734,
+      "resolution": 112.83014707875795,
+      "config": {
+        "T0": 200,
+        "R": 10,
+        "tG": 30,
+        "I0": 0,
+        "CI0": null,
+        "CF0": null,
+        "CG": 0.9,
+        "kB": 1,
+        "kD": 50,
+        "kR": 1,
+        "betaB": 0.05,
+        "fD": 4,
+        "fR": 0.25,
+        "confidence_decay": 0.025,
+        "thetaI": 2,
+        "thetaF": 2,
+        "thetaR": 1,
+        "density": 0.025,
+        "scope_change_magnitude": 1,
+        "decision_policy": "legacy",
+        "world_model": "fixed_scope",
+        "action_dependent_decay": true,
+        "risk_transfer_on_build": true,
+        "release_rule": "strict",
+        "build_variability": 0,
+        "requirements_complexity": 0.5,
+        "code_complexity": 0.5,
+        "reviewRequired": true,
+        "tDB": 0,
+        "fDB": 0.081,
+        "kDB": 5,
+        "channels": [
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          },
+          {
+            "cost": 4,
+            "rate": 50
+          }
+        ]
+      },
+      "runs": [
+        {
+          "seed": 95000,
+          "complete": true,
+          "effort": 300.42146091575927,
+          "examination": 31.151112978054627,
+          "resolution": 53.25559888819121
+        },
+        {
+          "seed": 95001,
+          "complete": true,
+          "effort": 528.6240731714371,
+          "examination": 27.434254942524248,
+          "resolution": 228.1257480671806
+        },
+        {
+          "seed": 95002,
+          "complete": true,
+          "effort": 355.135431994242,
+          "examination": 27.955646048314406,
+          "resolution": 88.58373232053633
+        },
+        {
+          "seed": 95003,
+          "complete": true,
+          "effort": 323.4372798800774,
+          "examination": 35.10617190562431,
+          "resolution": 68.91049773203783
+        },
+        {
+          "seed": 95004,
+          "complete": true,
+          "effort": 331.3554271306272,
+          "examination": 31.970385123883993,
+          "resolution": 58.42017927752799
+        },
+        {
+          "seed": 95005,
+          "complete": true,
+          "effort": 413.8557760447043,
+          "examination": 35.54342975863115,
+          "resolution": 146.70267833095468
+        },
+        {
+          "seed": 95006,
+          "complete": true,
+          "effort": 334.3029111557351,
+          "examination": 44.683115962244095,
+          "resolution": 66.452963021638
+        },
+        {
+          "seed": 95007,
+          "complete": true,
+          "effort": 366.14938239698625,
+          "examination": 35.40644070593489,
+          "resolution": 114.6282119930125
+        },
+        {
+          "seed": 95008,
+          "complete": true,
+          "effort": 425.5901314135267,
+          "examination": 32.78115101907308,
+          "resolution": 136.27412491919958
+        },
+        {
+          "seed": 95009,
+          "complete": true,
+          "effort": 391.4024630366879,
+          "examination": 28.769175629900342,
+          "resolution": 83.62513153106633
+        },
+        {
+          "seed": 95010,
+          "complete": true,
+          "effort": 427.00166223869854,
+          "examination": 44.09534032907156,
+          "resolution": 133.39803424996052
+        },
+        {
+          "seed": 95011,
+          "complete": true,
+          "effort": 416.49906392267735,
+          "examination": 35.632106930962905,
+          "resolution": 138.39163731660312
+        },
+        {
+          "seed": 95012,
+          "complete": true,
+          "effort": 444.3700885180298,
+          "examination": 45.01267907260693,
+          "resolution": 134.56881550684244
+        },
+        {
+          "seed": 95013,
+          "complete": true,
+          "effort": 507.8051835173295,
+          "examination": 45.02134336510074,
+          "resolution": 188.89094193880698
+        },
+        {
+          "seed": 95014,
+          "complete": true,
+          "effort": 404.05587330031386,
+          "examination": 44.22444612534055,
+          "resolution": 119.53517446158008
+        },
+        {
+          "seed": 95015,
+          "complete": true,
+          "effort": 305.29832147091616,
+          "examination": 27.297684207489564,
+          "resolution": 45.518883704988795
+        }
+      ],
+      "future": 0.5,
+      "decay": 0.025
+    }
+  ],
+  "effectiveness": {
+    "engineRevision": "02842ebff8f191a7c7f242af4c9f1cec40cc62a3",
+    "modelVersion": "0.26.0",
+    "seed": 95000,
+    "n": 16,
+    "baselineCheck": 404.37267074961596,
+    "cells": [
+      {
+        "cost": 4,
+        "existing": 0.25,
+        "future": 2,
+        "attempted": 16,
+        "completed": 16,
+        "baseline": 404.37267074961596,
+        "mean": 396.92463794311624,
+        "efforts": [
+          307.9091410959907,
+          513.4311613201202,
+          360.6358806932413,
+          306.3709079888215,
+          355.021445584603,
+          431.0306714727534,
+          411.85221265763846,
+          350.62515354970986,
+          415.72721988511114,
+          406.91531520749544,
+          377.92369385801396,
+          423.5195242867579,
+          472.1378858324804,
+          504.76597227498615,
+          404.51257078152787,
+          308.4154506006089
+        ],
+        "config": {
+          "T0": 200,
+          "R": 10,
+          "tG": 30,
+          "I0": 0,
+          "CI0": null,
+          "CF0": null,
+          "CG": 0.9,
+          "kB": 1,
+          "kD": 50,
+          "kR": 1,
+          "betaB": 0.05,
+          "fD": 4,
+          "fR": 0.25,
+          "confidence_decay": 0.025,
+          "thetaI": 4,
+          "thetaF": 0.5,
+          "thetaR": 1,
+          "density": 0.025,
+          "scope_change_magnitude": 1,
+          "decision_policy": "legacy",
+          "world_model": "fixed_scope",
+          "action_dependent_decay": true,
+          "risk_transfer_on_build": true,
+          "release_rule": "strict",
+          "build_variability": 0,
+          "requirements_complexity": 0.5,
+          "code_complexity": 0.5,
+          "examination_trigger": "economic",
+          "reviewRequired": true,
+          "tDB": 0,
+          "fDB": 0.081,
+          "kDB": 5,
+          "channels": [
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            }
+          ]
+        }
+      },
+      {
+        "cost": 4,
+        "existing": 2,
+        "future": 2,
+        "attempted": 16,
+        "completed": 16,
+        "baseline": 423.3205078338872,
+        "mean": 415.7198035997963,
+        "efforts": [
+          310.6991428151182,
+          502.6971868017156,
+          379.7991857686856,
+          317.66220962151766,
+          365.26073737199323,
+          453.03122378799185,
+          408.7881508432393,
+          341.42441085214006,
+          459.1111433071467,
+          411.8470431937646,
+          474.99267091233946,
+          471.8899540787646,
+          535.228921891635,
+          490.1691363661915,
+          413.2298437193623,
+          315.6858962651358
+        ],
+        "config": {
+          "T0": 200,
+          "R": 10,
+          "tG": 30,
+          "I0": 0,
+          "CI0": null,
+          "CF0": null,
+          "CG": 0.9,
+          "kB": 1,
+          "kD": 50,
+          "kR": 1,
+          "betaB": 0.05,
+          "fD": 4,
+          "fR": 0.25,
+          "confidence_decay": 0.025,
+          "thetaI": 0.5,
+          "thetaF": 0.5,
+          "thetaR": 1,
+          "density": 0.025,
+          "scope_change_magnitude": 1,
+          "decision_policy": "legacy",
+          "world_model": "fixed_scope",
+          "action_dependent_decay": true,
+          "risk_transfer_on_build": true,
+          "release_rule": "strict",
+          "build_variability": 0,
+          "requirements_complexity": 0.5,
+          "code_complexity": 0.5,
+          "examination_trigger": "economic",
+          "reviewRequired": true,
+          "tDB": 0,
+          "fDB": 0.081,
+          "kDB": 5,
+          "channels": [
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            }
+          ]
+        }
+      },
+      {
+        "cost": 4,
+        "existing": 2,
+        "future": 0.25,
+        "attempted": 16,
+        "completed": 16,
+        "baseline": 402.4429325993766,
+        "mean": 394.4911704339768,
+        "efforts": [
+          299.9590245762846,
+          485.34119116573504,
+          368.51608081381033,
+          309.3219671496157,
+          330.867774475001,
+          443.01208079001594,
+          383.7832276745109,
+          346.7134454990787,
+          412.8786242252137,
+          415.180400905815,
+          435.2896860753661,
+          426.714474386356,
+          490.4397836201349,
+          452.2302055755081,
+          406.5008326828659,
+          305.1099273283164
+        ],
+        "config": {
+          "T0": 200,
+          "R": 10,
+          "tG": 30,
+          "I0": 0,
+          "CI0": null,
+          "CF0": null,
+          "CG": 0.9,
+          "kB": 1,
+          "kD": 50,
+          "kR": 1,
+          "betaB": 0.05,
+          "fD": 4,
+          "fR": 0.25,
+          "confidence_decay": 0.025,
+          "thetaI": 0.5,
+          "thetaF": 4,
+          "thetaR": 1,
+          "density": 0.025,
+          "scope_change_magnitude": 1,
+          "decision_policy": "legacy",
+          "world_model": "fixed_scope",
+          "action_dependent_decay": true,
+          "risk_transfer_on_build": true,
+          "release_rule": "strict",
+          "build_variability": 0,
+          "requirements_complexity": 0.5,
+          "code_complexity": 0.5,
+          "examination_trigger": "economic",
+          "reviewRequired": true,
+          "tDB": 0,
+          "fDB": 0.081,
+          "kDB": 5,
+          "channels": [
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            },
+            {
+              "cost": 4,
+              "rate": 100
+            }
+          ]
+        }
+      },
+      {
+        "cost": 0.25,
+        "existing": 0.25,
+        "future": 2,
+        "attempted": 16,
+        "completed": 16,
+        "baseline": 327.23387138851064,
+        "mean": 321.8984997911503,
+        "efforts": [
+          266.6614990820299,
+          342.9604555460457,
+          245.8812805809935,
+          298.53379536345034,
+          251.0638781859017,
+          358.5490596992383,
+          319.97925114729355,
+          282.63980483908745,
+          386.2329995086449,
+          299.84655337219783,
+          375.70668960992447,
+          380.7046351041708,
+          370.272967093573,
+          323.3480544553291,
+          346.1038407336671,
+          301.8912323368566
+        ],
+        "config": {
+          "T0": 200,
+          "R": 10,
+          "tG": 30,
+          "I0": 0,
+          "CI0": null,
+          "CF0": null,
+          "CG": 0.9,
+          "kB": 1,
+          "kD": 50,
+          "kR": 1,
+          "betaB": 0.05,
+          "fD": 4,
+          "fR": 0.25,
+          "confidence_decay": 0.025,
+          "thetaI": 4,
+          "thetaF": 0.5,
+          "thetaR": 1,
+          "density": 0.025,
+          "scope_change_magnitude": 1,
+          "decision_policy": "legacy",
+          "world_model": "fixed_scope",
+          "action_dependent_decay": true,
+          "risk_transfer_on_build": true,
+          "release_rule": "strict",
+          "build_variability": 0,
+          "requirements_complexity": 0.5,
+          "code_complexity": 0.5,
+          "examination_trigger": "economic",
+          "reviewRequired": true,
+          "tDB": 0,
+          "fDB": 0.081,
+          "kDB": 5,
+          "channels": [
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            }
+          ]
+        }
+      },
+      {
+        "cost": 0.25,
+        "existing": 2,
+        "future": 2,
+        "attempted": 16,
+        "completed": 16,
+        "baseline": 318.1724719475473,
+        "mean": 311.8913069335359,
+        "efforts": [
+          262.2394006493049,
+          325.4925156111766,
+          263.83477102069224,
+          288.72172235285296,
+          241.64010903826093,
+          341.339086253161,
+          286.51824644403996,
+          303.45546843947494,
+          365.71798119361614,
+          360.4362650865081,
+          380.25157561468365,
+          312.2103717144896,
+          303.4166774652883,
+          346.2796277775731,
+          332.2949364864,
+          276.41215578905224
+        ],
+        "config": {
+          "T0": 200,
+          "R": 10,
+          "tG": 30,
+          "I0": 0,
+          "CI0": null,
+          "CF0": null,
+          "CG": 0.9,
+          "kB": 1,
+          "kD": 50,
+          "kR": 1,
+          "betaB": 0.05,
+          "fD": 4,
+          "fR": 0.25,
+          "confidence_decay": 0.025,
+          "thetaI": 0.5,
+          "thetaF": 0.5,
+          "thetaR": 1,
+          "density": 0.025,
+          "scope_change_magnitude": 1,
+          "decision_policy": "legacy",
+          "world_model": "fixed_scope",
+          "action_dependent_decay": true,
+          "risk_transfer_on_build": true,
+          "release_rule": "strict",
+          "build_variability": 0,
+          "requirements_complexity": 0.5,
+          "code_complexity": 0.5,
+          "examination_trigger": "economic",
+          "reviewRequired": true,
+          "tDB": 0,
+          "fDB": 0.081,
+          "kDB": 5,
+          "channels": [
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            }
+          ]
+        }
+      },
+      {
+        "cost": 0.25,
+        "existing": 2,
+        "future": 0.25,
+        "attempted": 16,
+        "completed": 16,
+        "baseline": 307.1602917258065,
+        "mean": 308.50916270615824,
+        "efforts": [
+          246.2291345775083,
+          304.5994658371702,
+          260.5103681188295,
+          283.55848338588663,
+          253.78983689876534,
+          309.71015080069475,
+          300.29292762577927,
+          295.5533767645045,
+          340.1081669290447,
+          337.85754013149284,
+          392.50774338901033,
+          341.0157417612302,
+          319.80744035086,
+          369.2540519247539,
+          320.0657608779348,
+          261.28641392506654
+        ],
+        "config": {
+          "T0": 200,
+          "R": 10,
+          "tG": 30,
+          "I0": 0,
+          "CI0": null,
+          "CF0": null,
+          "CG": 0.9,
+          "kB": 1,
+          "kD": 50,
+          "kR": 1,
+          "betaB": 0.05,
+          "fD": 4,
+          "fR": 0.25,
+          "confidence_decay": 0.025,
+          "thetaI": 0.5,
+          "thetaF": 4,
+          "thetaR": 1,
+          "density": 0.025,
+          "scope_change_magnitude": 1,
+          "decision_policy": "legacy",
+          "world_model": "fixed_scope",
+          "action_dependent_decay": true,
+          "risk_transfer_on_build": true,
+          "release_rule": "strict",
+          "build_variability": 0,
+          "requirements_complexity": 0.5,
+          "code_complexity": 0.5,
+          "examination_trigger": "economic",
+          "reviewRequired": true,
+          "tDB": 0,
+          "fDB": 0.081,
+          "kDB": 5,
+          "channels": [
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            },
+            {
+              "cost": 0.25,
+              "rate": 100
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
