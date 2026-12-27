@@ -19,13 +19,16 @@ export function inputFingerprint(){
 export function cleanInputs(){return !execFileSync('git',['status','--porcelain','--',...inputFiles],{encoding:'utf8'}).trim();}
 export function readEvidence(dir='report-results',{current=true}={}){
  const manifest=JSON.parse(readFileSync(join(dir,'manifest.json'),'utf8')),data={};
- assert.match(manifest.sourceCommit,/^[a-f0-9]{40}$/);assert.match(manifest.engineHash,/^[a-f0-9]{64}$/);
+ if(manifest.sourceCommit===null)assert.match(manifest.localSourceHash,/^[a-f0-9]{64}$/);
+ else assert.match(manifest.sourceCommit,/^[a-f0-9]{40}$/);
+ assert.match(manifest.engineHash,/^[a-f0-9]{64}$/);
  assert.deepEqual(Object.keys(manifest.files).sort(),names.map(n=>n+'.json').sort());
  for(const n of names){
   const f=n+'.json',bytes=readFileSync(join(dir,f));assert.equal(sha(bytes),manifest.files[f],'digest: '+f);
   const d=unpackResult(JSON.parse(bytes));data[n]=d;
   if(n!=='default-experiment'){
-   for(const k of ['sourceCommit','engineHash','modelVersion'])assert.equal(d.provenance?.[k],manifest[k],n+': '+k);
+   const source=manifest.sources?.[n]??manifest;
+   for(const k of ['sourceCommit','engineHash','modelVersion'])assert.equal(d.provenance?.[k],source[k],n+': '+k);
    assert.equal(d.provenance?.worldModel,'fixed_scope',n+': world model');
   }
  }
@@ -59,7 +62,7 @@ export function evidenceSummary({manifest,data},dir='report-results'){
  const byName=n=>audit.results.find(r=>r.name===n).runs;
  set('release-panic-audit',{...Object.fromEntries(audit.results.map(r=>[r.name,{panicDays:r.mean,effort:r.effort,qa:r.qa,ci:r.ci,completed:r.completed}])),costAdvantage:paired(pairedDifference(byName('Agile'),byName('Economic Agile'),r=>r.effort+r.qa)),panicAdvantage:paired(pairedDifference(byName('Economic Agile'),byName('CA'),r=>r.panic))},stats(audit.results));
  set('illusion-of-progress',Object.fromEntries([90,100].map(p=>[p,Object.fromEntries(progress.summaries[progress.levels.indexOf(p)].map(r=>[r.scenario,{median:r.median,p10:r.p10,p90:r.p90,delivered:r.delivered,attempted:r.attempted}]))])),{completed:progress.summaries[0].reduce((a,r)=>a+r.delivered,0),attempted:progress.n*progress.summaries[0].length});
- set('economics-of-listening',{...Object.fromEntries(listening.sweep.map(g=>[g[0].cost,{lowestEffort:Math.min(...g.map(r=>r.effort)),lowestPriority:g.reduce((a,b)=>a.effort<=b.effort?a:b).existing}])),normalPrioritySpread:listening.focus[listening.decays.indexOf(.025)].map(g=>Math.max(...g.map(r=>r.effort))-Math.min(...g.map(r=>r.effort))),environmentSavings:listening.focus.map(g=>g[0][1].effort-g[1][1].effort)},stats([...listening.sweep.flat(),...listening.focus.flat(2)]));
+ set('economics-of-listening',{...Object.fromEntries(listening.sweep.map(g=>[g[0].cost,{lowestEffort:Math.min(...g.map(r=>r.effort)),lowestPriority:g.reduce((a,b)=>a.effort<=b.effort?a:b).existing}])),normalPrioritySpread:listening.focus[listening.decays.indexOf(.025)].map(g=>Math.max(...g.map(r=>r.effort))-Math.min(...g.map(r=>r.effort))),environmentSavings:listening.focus.map(g=>g[0][1].effort-g[1][1].effort)},stats([...listening.sweep.flat(),...listening.focus.flat(2),...(listening.reciprocal??[]).filter(r=>!listening.sweep[0].some(b=>b.existing===r.existing)),...(listening.effectiveness?.cells??[])]));
  const uniquePairs=new Map();for(const [mode,grid] of [['scheduled',waterfall.grid],['economic',waterfall.economicGrid],['scheduled',waterfall.sizeGrid],['scheduled',waterfall.complexityGrid]])for(const p of grid.flat())uniquePairs.set(JSON.stringify([mode,p.size,p.cost,p.decay,p.complexity]),p);
  set('when-waterfall-wins',{completeGridCells:waterfall.grid.flat().filter(p=>p.results.every(r=>r.completed===waterfall.n)).length,waterfallWins:waterfall.grid.flat().filter(p=>p.results.every(r=>r.completed===waterfall.n)&&p.paired.adjusted.hi<0).length,stable400:waterfall.sizeGrid[waterfall.sizes.indexOf(400)][waterfall.costs.indexOf(16)].results.map(row),stable400Paired:paired(waterfall.sizeGrid[waterfall.sizes.indexOf(400)][waterfall.costs.indexOf(16)].paired.adjusted)},stats([...uniquePairs.values()].flatMap(p=>p.results.map(r=>({...r,attempted:waterfall.n}))).concat(waterfall.releaseComparison.flatMap(p=>p.results.map(r=>({...r,attempted:waterfall.n}))))));
  set('economics-of-batching',Object.fromEntries(batch.stages.map(s=>[s.cost+'/'+s.rate,{onDemand:s.economic.adjusted,meanGap:s.economic.meanGap,selected:Object.fromEntries(Object.entries(s.byFamily).map(([f,g])=>[f,{interval:g.selectedInterval,adjusted:g.selected.adjusted,paired:paired(s.pairs[f])}]))}])),stats(batch.stages.flatMap(s=>[s.economic,...Object.values(s.byFamily).flatMap(g=>[...g.train,...g.validation])])));

@@ -18,7 +18,7 @@ const orders=permutations(ids);
  * its setup cost. Re-evaluate after the order's elapsed times change. */
 function pairTargets(p:Config,S:number[],H:number[],a:number[],b:number[],before:number[],after:number[],g:number,j:number,k:number):number[]|null{
  const upper=[j,k].map(i=>H[i]+a[i]*(before[i]+after[i]));
- const floor=[j,k].map(i=>a[i]/b[i]+a[i]*after[i]);
+ const floor=[j,k].map(i=>(b[i]>0?a[i]/b[i]:Infinity)+a[i]*after[i]);
  if(upper[0]+upper[1]<=g)return upper;
  const effort=(i:number,target:number)=>accept(p,S[i],H[i]+a[i]*before[i],i,target-a[i]*after[i]);
  const spare=g-floor[0]-floor[1];
@@ -86,11 +86,13 @@ export function acceptanceIncrement(p:Config,S:number[],H:number[]){
  let best=[ids[0],0],score=-Infinity;
  for(const j of ids){
   const k=j<3?j+3:j-3,b=detectionRate(p,j)/S[j],f=detectionCost(p,j);
+  if(!(b>0))continue;
   const target=accept(p,S[j],H[j],j,g-H[k]);
   const x=Number.isFinite(target)&&target>f?target-f:1/b;
   const next=H.map((h,i)=>i===j?flow(h+a[i]*f,a[i],b,x)[0]:h+a[i]*(f+x));
   const value=(initial-deficit(next))/(f+x);
   if(value>score){best=[j,x];score=value;}
  }
+ if(!Number.isFinite(score))throw Error('resource limit');
  return best;
 }

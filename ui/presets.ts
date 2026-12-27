@@ -29,8 +29,8 @@ const normal=values('Environment',newScenario('Normal'),base);
 function process(name:string):Process{const s=newScenario(name);applyStrategyPreset(s,name);return values('Process',s,base);}
 function scheduledProcess(name:string,trigger:'progress'|'time',interval:number):Process{const p=process(name);p.strategy.examination_trigger=trigger;p.strategy.examination_interval=interval;return p;}
 function capability(kind:'Junior'|'Senior'|'Continuously aligned'):Capability{
- const c=defaultCapabilities();if(kind==='Junior'){Object.assign(c,{kB:.75,kR:.75,kDB:3,betaB:.03});c.channels=c.channels.map(x=>({...x,rate:35}));}
- if(kind==='Continuously aligned'){Object.assign(c,{kR:2,fR:.05});c.channels=c.channels.map(()=>({cost:.25,rate:100}));}
+ const c=defaultCapabilities();if(kind==='Junior'){Object.assign(c,{kB:.75,kR:.75,kDB:3,betaB:.03});c.channels=c.channels.map(x=>({...x,rate:.175}));}
+ if(kind==='Continuously aligned'){Object.assign(c,{kR:2,fR:.05});c.channels=c.channels.map(()=>({cost:.25,rate:.5}));}
  const {reviewRequired,fDB,tDB,...team}=c;return {team,build_variability:0};
 }
 export const builtInPresets:PresetLibrary={

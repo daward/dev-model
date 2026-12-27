@@ -22,6 +22,7 @@ export interface Config {
     CF0: number | null;
     CG: number;
     kB: number;
+    /** Fraction of remaining uncertainty removed by one active person-day at reference scope/complexity. */
     kD: number;
     kDI?: number;
     kDF?: number;
@@ -69,5 +70,5 @@ export interface Config {
     requirements_complexity: number;
     code_complexity: number;
 }
-export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: 50, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'fixed_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
+export const defaults: Config = { T0: 200, R: 10, tG: 30, I0: 0, CI0: null, CF0: null, CG: .9, kB: 1, kD: .25, kR: 1, betaB: .05, fD: 4, fR: .25, confidence_decay: .025, thetaI: 1, thetaF: 1, thetaR: .25, density: .025, scope_change_magnitude: 1, decision_policy: 'legacy', world_model: 'fixed_scope', action_dependent_decay: true, risk_transfer_on_build: true, release_rule: 'strict', build_variability: 0, requirements_complexity: .5, code_complexity: .5 };
 export const config = (overrides: Partial<Config> = {}): Config => { const result={...defaults,...overrides}; delete (result as Record<string,unknown>).story_size; return result; };

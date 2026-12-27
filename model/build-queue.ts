@@ -22,7 +22,7 @@ export function implementationExtent(seed:number,index:number,remaining:number):
     const fraction=new Random(seedOf(seed,1000033,index+311)).random();
     return Math.min(Math.max(0,remaining),IMPLEMENTATION_NEED_MEAN*(.5+fraction));
 }
-/** Remaining estimated scope is not a list of alignment needs. Items are opened by work selection or discovered consequences. */
+/** Remaining estimated scope is not a list of alignment needs. Items are opened only by detection or the resolution of detected consequences. */
 export class BuildQueue {
     items: BuildingUncertainty[] = [];
     completed = 0;
@@ -31,8 +31,9 @@ export class BuildQueue {
     resolved: StoryResolution[] = [];
     constructor(public remaining: number) {}
     get identified() { return sum(this.items.map(x=>x.remaining)); }
-    open(amount:number,p:Config,scope:number) {
-        const x=Math.min(amount,Math.max(0,this.remaining-this.identified));
+    get unidentified() { return Math.max(0,this.remaining-this.identified); }
+    identifyFromDetection(amount:number,p:Config,scope:number) {
+        const x=Math.min(amount,this.unidentified);
         if(x<=1e-9)return false;
         this.items.push({remaining:x,initial:x,built:0,spent:0,...implementationComplexity(p,x,scope)});
         this.added++;

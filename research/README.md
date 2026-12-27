@@ -153,3 +153,5 @@ not hidden scope or sampled future discoveries. Sensitivity remains a
 discretionary cost bias; neutral is 1. Both release rules are supported.
 Since v0.25 scheduled triggers require one deliberate examination per checkpoint and never use economic timing. Historical economic worlds retain their prior behavior.
 The objective minimizes expenditure, not specifically release panic.
+
+Detection effectiveness (including per-channel `rate`) is a fraction between 0 and 1. The default 0.25 removes 25% of remaining uncertainty in one active person-day at 200 relevant work units and complexity 0.5, before decay. Setup effort is separate. The independent code-review effectiveness setting retains its existing rate units.

@@ -95,7 +95,13 @@ export function reviewCost(p:Config,amount:number,complexity:NeedComplexity=impl
     const multiplier=1+Math.max(0,amount)/p.kB*(1+complexity.requirements_complexity+complexity.code_complexity);
     return minimum*Math.min(REVIEW_EFFORT_MAX_MULTIPLIER,multiplier);
 }
-export const detectionRate = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
+/** Reference: 200 units of relevant work, complexity 0.5, one active person-day. */
+const DETECTION_REFERENCE_SIZE=Math.sqrt(200);
+export const detectionEffectiveness = (p: Config, j: number) => channel(p,j)?.rate ?? (isExisting(j) ? p.kDI : p.kDF) ?? p.kD;
+/** Convert a bounded fraction to the exponential rate used in confidence flow. */
+export const detectionRate = (p: Config, j: number) => -Math.log1p(-Math.min(1-Number.EPSILON,detectionEffectiveness(p,j)))*DETECTION_REFERENCE_SIZE;
+/** Translate old saved links without changing their original detection rates. */
+export const legacyDetectionEffectiveness = (rate:number) => -Math.expm1(-rate/DETECTION_REFERENCE_SIZE);
 // The configured decay rate is referenced to a ten-person team. Keep one environmental parameter.
 export const effectiveConfidenceDecay=(p:Pick<Config,'confidence_decay'|'R'>)=>p.confidence_decay*p.R/10;
 export const decay = (p:Config)=>Array.from({length:5},(_,j)=>j===2?0:uncertaintyShare*effectiveConfidenceDecay(p));

@@ -7,7 +7,7 @@ const people=10, limit=50, size=200, decay=.025, trainingSeed=226000, validation
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const quant=(a,p)=>a.length?[...a].sort((x,y)=>x-y)[Math.floor((a.length-1)*p)]:null;
 let simulations=0;
-function run({size=200,decay=.025,rate=50,cost,trigger='economic',interval,seed,n}){
+function run({size=200,decay=.025,rate=.25,cost,trigger='economic',interval,seed,n}){
  const s=presetScenario('Batching comparison','Economic Agile','Senior');
  s.environment.confidence_decay=decay;
  s.capabilities.channels=s.capabilities.channels.map(c=>({...c,cost,rate}));
@@ -17,7 +17,7 @@ function run({size=200,decay=.025,rate=50,cost,trigger='economic',interval,seed,
  if(p.world_model!=='fixed_scope')throw Error('Batching report requires fixed scope');
  for(let i=0;i<n;i++){
   const ss=seed+i;simulations++;
-  let lastE=0,gross=0,last=0,gaps=[],examinations=0,periods=0,emptyPeriods=0,period=false,reviewed=false;
+  let lastE=0,gross=0,last=0,gaps=[],examinations=0,periods=0,emptyPeriods=0,period=false,reviewed=false,previous;
   try{
    const r=simulate(p,ss,{budget:limit*size/p.kB,onEvent:e=>{
     if(e.action==='examination_period_start'){period=true;reviewed=false;periods++;}
@@ -26,10 +26,10 @@ function run({size=200,decay=.025,rate=50,cost,trigger='economic',interval,seed,
     // event times build effectiveness equals gross building units.
     if(e.action==='build')gross+=(e.E-lastE)*p.kB;
     if(e.action==='review'){
-     examinations++;if(period){if(reviewed)throw Error('Checkpoint executed more than one examination');reviewed=true;}
+     examinations++;if(period){const requiredAcquisition=e.channel===1&&previous?.open_implementation_needs===0&&previous.T>previous.I+(previous.P??0)+1e-9;if(reviewed&&!requiredAcquisition)throw Error('Checkpoint executed more than one discretionary examination');reviewed=true;}
      if(gross-last>1e-7){gaps.push(gross-last);last=gross;}
     }
-    lastE=e.E;
+    lastE=e.E;previous=e;
    }});
    if(gross-last>1e-7)gaps.push(gross-last);
    if(Math.abs(gross-r.building_units)>1e-6||Math.abs(gaps.reduce((a,b)=>a+b,0)-gross)>1e-6)throw Error('Batch accounting');
@@ -44,7 +44,7 @@ function run({size=200,decay=.025,rate=50,cost,trigger='economic',interval,seed,
 // Each step changes a single examination capability; implementation, resolution,
 // environment and release criteria are unchanged, including between trigger families.
 const families={progress:[100,50,25,10,5,2.5,1],time:[40,20,10,5,2,1,.5]};
-const steps=[{cost:4,rate:50},{cost:1,rate:50},{cost:.25,rate:50},{cost:.25,rate:100},{cost:.015625,rate:100}];
+const steps=[{cost:4,rate:.25},{cost:1,rate:.25},{cost:.25,rate:.25},{cost:.25,rate:.5},{cost:.015625,rate:.5}];
 const stages=steps.map((step,index)=>{
  const byFamily={};
  for(const [trigger,intervals] of Object.entries(families)){
@@ -61,7 +61,7 @@ const stages=steps.map((step,index)=>{
  console.log('Step '+index+': '+JSON.stringify({cost:step.cost,rate:step.rate,curves:Object.fromEntries(Object.entries(byFamily).map(([f,g])=>[f,g.validation.map(x=>[x.interval,x.completed,x.adjusted])])),selected:Object.fromEntries(Object.entries(byFamily).map(([f,g])=>[f,g.selectedInterval])),economic:[economic.completed,economic.adjusted,economic.meanGap],pairs:Object.fromEntries(Object.entries(pairs).map(([f,p])=>[f,[p.mean,p.lo,p.hi]]))}));
  return result;
 });
-const data={people,size,decay,limit,policy:'At every scheduled checkpoint, at least one deliberate examination must occur. A single examination is required at each checkpoint; its channel and size are chosen using a neutral expected-value score. Economic examination uses the existing on-demand rule.',families,trainingSeed,validationSeed,trainingN,validationN,stages,simulations,metric:'Delivery expenditure plus audit-estimated remaining corrective building effort (person-days); not full lifecycle cost.',gapMetric:'Mean positive gross building units between deliberate examinations, including final building segment; adjacent examinations without intervening building are one interruption. Excludes incidental examination and code review.'};
+const data={people,size,decay,limit,policy:'At every scheduled checkpoint, at least one deliberate examination must occur. A single discretionary examination is required at each checkpoint; its channel and size are chosen using a neutral expected-value score. Additional future-what examinations are mandatory when identified implementation is exhausted. Economic examination uses the existing on-demand rule.',families,trainingSeed,validationSeed,trainingN,validationN,stages,simulations,metric:'Delivery expenditure plus audit-estimated remaining corrective building effort (person-days); not full lifecycle cost.',gapMetric:'Mean positive gross building units between deliberate examinations, including final building segment; adjacent examinations without intervening building are one interruption. Excludes incidental examination and code review.'};
 mkdirSync('dist/reports',{recursive:true});writeFileSync('dist/reports/economics-of-batching.json',JSON.stringify(data));
 for(const f of ['economics-of-batching.html','batching-viewer.js'])copyFileSync('ui/reports/'+f,'dist/reports/'+f);
 console.log('Economics of batching: '+simulations+' simulations');

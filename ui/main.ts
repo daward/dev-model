@@ -1,6 +1,6 @@
 import {parameterLabels,priorityDefinitions,complexityLabels} from './parameter-definitions.js';
 import {activities,activityColors,bucketActivity,activeActivityRuns} from './activity.js';
-import { defaults, type Config } from '../model.js';
+import { defaults, legacyDetectionEffectiveness, type Config } from '../model.js';
 import type { Run } from './worker.js';
 import { completionCDF,summarizeFinish,forecastEvolution } from './forecast-charts.js';
 import { sensitivityToPriority, priorityToSensitivity, defaultEnvironment, defaultScenarios, newScenario, strategies, applyStrategyPreset, capabilityPresets, defaultCapabilities, migrateScenario, migrateEnvironment, channelNames, type Job, type Scenario, type Environment } from './configuration.js';
@@ -25,7 +25,7 @@ function renderEnvironment(){
 }
 const storageKey='ca-custom-presets-v1';
 let customPresets:Partial<PresetLibrary>={};
-try{customPresets=JSON.parse(localStorage.getItem(storageKey)??'{}');for(const [name,v] of Object.entries(customPresets.Environment??{})){customPresets.Environment![name]={confidence_decay:v.confidence_decay,scope_change_magnitude:v.scope_change_magnitude??1};}}catch{}
+try{customPresets=JSON.parse(localStorage.getItem(storageKey)??'{}');for(const v of Object.values(customPresets.Capabilities??{}))v.team.channels=v.team.channels.map(c=>({...c,rate:c.rate>1?legacyDetectionEffectiveness(c.rate):c.rate}));for(const [name,v] of Object.entries(customPresets.Environment??{})){customPresets.Environment![name]={confidence_decay:v.confidence_decay,scope_change_magnitude:v.scope_change_magnitude??1};}}catch{}
 function library():PresetLibrary{return Object.fromEntries(categories.map(k=>[k,{...builtInPresets[k],...customPresets[k]}])) as PresetLibrary;}
 function selectField(target:object,key:string,label:string,options:string[]){const l=el('label','',label),input=document.createElement('select'),data=target as Record<string,unknown>;for(const v of options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');input.append(o)}input.value=String(data[key]);input.onchange=()=>data[key]=input.value;l.append(input);return l}
 function examinationPolicyFields(strategy:Scenario['strategy']):HTMLElement[]{
@@ -70,7 +70,7 @@ function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement
      policyFields[0].querySelector('select')!.addEventListener('change',refreshPriorities);refreshPriorities();
      controls.push(...policyFields,...environmentFields.filter(f=>['CG'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
     }else{
-     const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' detection setup cost',0,100]),numberField(c.team.channels[k],['rate',n+' detection effectiveness',.01,1000])])];
+     const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' detection setup cost',0,100]),numberField(c.team.channels[k],['rate',n+' detection effectiveness (0–1)',0,1])])];
     }
 
  fields.append(...controls);body.append(fields);

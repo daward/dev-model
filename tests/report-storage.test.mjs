@@ -27,7 +27,7 @@ test('saved evidence retains hashes, provenance, and stable compact representati
   const bytes=readFileSync(join(dir,f));assert.equal(createHash('sha256').update(bytes).digest('hex'),hash,f);
   const d=fixtures[f];assert.ok(isDeepStrictEqual(compactResult(f.replace(/\.json$/,''),d),d),'noncanonical storage: '+f);
   assert.ok(isDeepStrictEqual(unpackResult(JSON.parse(JSON.stringify(packResult(d)))),d),'codec mismatch: '+f);
-  if(d.provenance){assert.equal(d.provenance.modelVersion,manifest.modelVersion);assert.equal(d.provenance.sourceCommit,manifest.sourceCommit);}
+  if(d.provenance){const source=manifest.sources?.[f.replace(/\.json$/,'')]??manifest;assert.equal(d.provenance.modelVersion,source.modelVersion);assert.equal(d.provenance.sourceCommit,source.sourceCommit);}
   if(rawDir)assert.ok(isDeepStrictEqual(compactResult(f.replace(/\.json$/,''),read(rawDir,f)),d),'migration mismatch: '+f);
  }
 });

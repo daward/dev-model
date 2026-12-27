@@ -1,7 +1,7 @@
 /** Stable public entry point for the Continuous Alignment model. */
 export { config, defaults } from './model/config.js';
 export type { Config, Mark, Policy, ExaminationTrigger, ExaminationPolicyState } from './model/config.js';
-export { examinationSize, questionComplexity, affectedWork, invalidatedWork, resolutionWork, REVIEW_EFFORT_MAX_MULTIPLIER, implementationComplexity, reviewCost, effectiveConfidenceDecay, flow } from './model/economics.js';
+export { detectionEffectiveness, legacyDetectionEffectiveness, examinationSize, questionComplexity, affectedWork, invalidatedWork, resolutionWork, REVIEW_EFFORT_MAX_MULTIPLIER, implementationComplexity, reviewCost, effectiveConfidenceDecay, flow } from './model/economics.js';
 export type { NeedComplexity } from './model/economics.js';
 export { prior, buildMultiplier } from './model/random.js';
 export { BuildQueue, IMPLEMENTATION_NEED_MEAN, implementationExtent } from './model/build-queue.js';

@@ -1,8 +1,8 @@
 import type {Config,Mark} from './config.js';
 import type {Options,Result,Event,Forecast,ResearchCheckpoint,Snapshot} from './types.js';
 import {check,sum,range,best} from './common.js';
-import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,detectionRate,decay,flow} from './economics.js';
-import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier} from './random.js';
+import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,detectionRate,decay,flow,detectionEffectiveness} from './economics.js';
+import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier,Random,seedOf} from './random.js';
 import {BuildQueue,implementationExtent,IMPLEMENTATION_NEED_MEAN} from './build-queue.js';
 import type {BuildingUncertainty} from './build-queue.js';
 import {acceptancePlan,acceptanceIncrement} from './acceptance.js';
@@ -27,7 +27,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     check(!restored||(scheduled&&Number.isSafeInteger(restored.next)&&restored.next>=0&&typeof restored.active==='boolean'&&(!restored.active||restored.next>0)),'invalid examination policy state');
     let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0, periodReviewed=restored?.reviewed??false;
     const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
-    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0 && Number.isFinite(detectionSensitivity(p,j)) && detectionSensitivity(p,j)>0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
+    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => Number.isFinite(detectionEffectiveness(p,j)) && detectionEffectiveness(p,j)>=0 && detectionEffectiveness(p,j)<=1 && detectionCost(p,j) >= 0 && Number.isFinite(detectionSensitivity(p,j)) && detectionSensitivity(p,j)>0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
     let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
     if(fixedScope&&!o.snapshot){
         // The initial understood estimate uses the existing scope-change prior,
@@ -67,8 +67,20 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
     const identifyImplementation=(amount:number)=>{
         const extent=implementationExtent(seed,queue.added,amount);
-        return queue.open(extent,p,T);
+        return queue.identifyFromDetection(extent,p,T);
     };
+    // A separate stream keeps implementation acquisition independent of question discovery.
+    const implementationDiscovery = new Random(seedOf(seed,1000037,712));
+    function discoverImplementation(probability:number) {
+        const unknown=queue.unidentified;
+        const opportunities=Math.ceil(unknown/IMPLEMENTATION_NEED_MEAN);
+        for(let i=0;i<opportunities;i++) {
+            if(implementationDiscovery.random()>=probability)continue;
+            if(!identifyImplementation(queue.unidentified))break;
+            const item=queue.items[queue.items.length-1];
+            log('implementation_need_identified',{size:item.initial,requirements_complexity:item.requirements_complexity,code_complexity:item.code_complexity,channel:1});
+        }
+    }
     function resizeImplementation(target:number) {
         const active=queue.items[0],increase=queue.resize(target);
         if(gated&&openPending>1e-9&&active&&!queue.items.includes(active))submit(active);
@@ -177,7 +189,8 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         log('incidental', { channel: j, found: discover(2, removed / m[2][0]) });
         return;
     } const overhead=detectionCost(p,j); spend(overhead); examination[j]+=overhead; if(isExisting(j)) D+=overhead; else F+=overhead;
-    const scale=trackActual&&!isExisting(j)?physicalSize(j)/detectionSize(j):1;
+    const size=physicalSize(j);
+    const scale=trackActual&&!isExisting(j)?size/detectionSize(j):1;
     const estimated=physical?x/scale:x;
     if(!physical)x*=scale;
     const removed=spend(x,j); examination[j]+=x; if(isExisting(j)) D+=x; else F+=x;
@@ -186,12 +199,17 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             const correction=p.T0-T-sum(known.map(item=>item[2]));
             if(Math.abs(correction)>1e-9){T+=correction;N+=correction;resizeImplementation(Math.max(0,T-exposed()));}
         }
-        log('review' , { channel: j, found: n, cost: x + overhead, ...(trackActual?{estimated_cost:estimated+overhead}:{}) }); }
+        log('review' , { channel: j, found: n, cost: x + overhead, ...(trackActual?{estimated_cost:estimated+overhead}:{}) });
+        // Future-what detection identifies work as well as uncovering discrepancies.
+        if(j===1&&queue.unidentified>1e-9)
+            discoverImplementation(-Math.expm1(-detectionRate(p,j)*x/size));
+    }
     const expectedDiscoveryValue = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
     const reviewCandidates = (mandatory=false) => { const actions: Candidate[] = []; if(scheduled&&(!mandatory||!examinationActive||periodReviewed))return actions; for (const j of ids) {
         if (T <= 1e-10 || (mandatory ? (isExisting(j)?exposed():T-exposed())<=1e-9 : H[j]<=0))
             continue;
         const v = expectedDiscoveryValue(j, Math.max(0, T - exposed())), theta = mandatory ? 1 : detectionSensitivity(p,j), b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
+        if(b<=0)continue;
         for (const factor of [.125, .25, .5, 1, 2, 4]) {
             const x = factor / b, cost = detectionCost(p,j) + x, after = flow(H[j] + a * detectionCost(p,j), a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
             if (net > 0 || mandatory)
@@ -211,7 +229,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         default: throw Error('unknown policy');
     } }); }
     const analyticReviewNow=(W:number)=>analyticReview(W,p,T,exposed(),H,d,m,q,gated,reviewRate,o.timingAnalytic);
-    const repeatedReviewNow=(W:number)=>repeatedReview(W,p,T,startT,exposed(),H,Math.min(W,trial-gross,queue.items[0]?.remaining??Math.min(W,IMPLEMENTATION_NEED_MEAN)));
+    const repeatedReviewNow=(W:number)=>W<=1e-9?undefined:repeatedReview(W,p,T,startT,exposed(),H,Math.min(W,trial-gross,queue.items[0].remaining));
     const snapshot=():Snapshot=>({I,T,H,E,known,gross,trial,queue,pending,openPending,openOpportunities,elapsed,carried_rate:gross>trial-1+1e-9?currentMultiplier():null,...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive,reviewed:periodReviewed}}:{})});
     function chooseTimingNow(review:Candidate,W:number){
         const delay=chooseTiming(p,o.timingLookahead!,review,W,++timingDecisions,snapshot(),q,simulate,log);
@@ -295,12 +313,23 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             continue;
         }
         if(forcedReview){const r=forcedReview;forcedReview=undefined;examine(r.j,r.x);if(scheduled)periodReviewed=true;continue;}
+        // With no identified implementation, building is not a legal action.
+        // Acquire work through future-what detection; choose the existing examination
+        // duration that minimizes effort per expected fraction of work identified.
+        if(W>1e-9&&queue.identified<=1e-9) {
+            const b=detectionRate(p,1)/detectionSize(1), f=detectionCost(p,1);
+            if(b<=0)throw Error('resource limit');
+            const factor=best([.125,.25,.5,1,2,4],k=>[-(f+k/b)/(-Math.expm1(-k))])!;
+            examine(1,factor/b);
+            if(examinationActive)periodReviewed=true;
+            continue;
+        }
         // A scheduled checkpoint always executes one examination, independent of
         // the economic trigger or examination priorities. The neutral score only
         // allocates that examination to a channel and amount of investigation.
         const review = scheduled ? best(reviewCandidates(true),a=>[a.net]) : builtUnits+1e-9<deferUntil ? undefined : o.timingAnalytic==='repeated' ? repeatedReviewNow(W) : o.timingAnalytic ? analyticReviewNow(W) : p.decision_policy === 'legacy' ? best(reviewCandidates(), a => [a.net]) : action?.kind === 'review' ? action : undefined;
         if (review) {
-            const delay=o.timingLookahead&&!timingCommit&&W>1e-9?chooseTimingNow(review,W):0;
+            const delay=o.timingLookahead&&!timingCommit&&W>1e-9?chooseTimingNow(review,queue.identified):0;
             if(delay>0){deferUntil=builtUnits+delay;timingCommit=true;}
             else {timingCommit=false;examine(review.j, review.x);periodReviewed=true;continue;}
         }
@@ -314,8 +343,8 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             firstBuild = E;
             firstCF = confidence(H,1);
         }
-        if(!queue.items.length && identifyImplementation(W))log('implementation_need_identified',{size:queue.items[0].initial,requirements_complexity:queue.items[0].requirements_complexity,code_complexity:queue.items[0].code_complexity});
         const item=queue.items[0];
+        check(!!item&&item.remaining>1e-9,'building requires detected implementation work');
         const b = Math.min(W, trial - gross, item.remaining), cost = b / p.kB * currentMultiplier();
         spend(cost, -1, b);
         B += cost;

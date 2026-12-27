@@ -1,4 +1,4 @@
-import { config, defaults, type Config } from '../model.js';
+import { config, defaults, legacyDetectionEffectiveness, type Config } from '../model.js';
 export const channelNames=['Existing what','Future what','Existing how','Future how'] as const;
 export const environmentKeys = ['CG','build_variability','requirements_complexity','code_complexity','density','confidence_decay','CI0','CF0','I0','initial_understood_scope','tG','scope_change_magnitude','release_rule'] as const;
 export const strategyKeys = ['thetaI','thetaF','thetaIW','thetaFW','thetaIH','thetaFH','thetaR','decision_policy','examination_trigger','examination_interval','world_model','action_dependent_decay','risk_transfer_on_build'] as const;
@@ -14,9 +14,9 @@ function pick<K extends keyof Config>(source:Config, keys:readonly K[]):Pick<Con
 const channels=(ic:number,fc:number,ir:number,fr:number)=>[{cost:ic,rate:ir},{cost:fc,rate:fr},{cost:ic,rate:ir},{cost:fc,rate:fr}];
 export const defaultEnvironment=():Environment=>pick(defaults,environmentKeys);
 export const defaultStrategy=():Strategy=>({...pick(defaults,strategyKeys),thetaR:1});
-export const defaultCapabilities=():Capabilities=>({...pick(defaults,capabilityKeys),reviewRequired:true,tDB:0,fDB:.25,kDB:5,channels:channels(4,4,50,50)});
+export const defaultCapabilities=():Capabilities=>({...pick(defaults,capabilityKeys),reviewRequired:true,tDB:0,fDB:.25,kDB:5,channels:channels(4,4,.25,.25)});
 export const strategies:Record<string,Partial<Strategy>>={Waterfall:{thetaI:1,thetaF:.1,thetaR:.25},Agile:{thetaI:1,thetaF:1,thetaR:.1},'Agile (original)':{thetaI:.25,thetaF:1,thetaR:.25},Balanced:{thetaI:1,thetaF:1,thetaR:1},TSP:{thetaI:1,thetaF:1/8,thetaR:1/10}};
-export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional:{},'Waterfall':{channels:channels(16,4,50,50)},'Agile':{channels:channels(.25,4,100,50)},CA:{channels:channels(.25,.25,100,100),fR:.05,kR:2}};
+export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional:{},'Waterfall':{channels:channels(16,4,.25,.25)},'Agile':{channels:channels(.25,4,.5,.25)},CA:{channels:channels(.25,.25,.5,.5),fR:.05,kR:2}};
 // Empirically informed process reference points, not universal methodology configurations.
 export function applyStrategyPreset(s:Scenario,preset:string):void {
  s.strategy={...defaultStrategy(),...strategies[preset]};
@@ -43,6 +43,7 @@ export function migrateScenario(s:{name:string;strategy?:Partial<Strategy>;capab
  const cap={...defaultCapabilities(),...pick(legacy,capabilityKeys)};
  for(const k of ['reviewRequired','tDB','fDB','kDB'] as const)if(cap[k]===undefined)(cap as Record<string,unknown>)[k]=defaultCapabilities()[k];
  cap.channels=channelNames.map((_,i)=>({cost:s.capabilities?.channels?.[i]?.cost??legacy.channels?.[i]?.cost??(i%2?legacy.fDF:legacy.fDI)??legacy.fD,rate:s.capabilities?.channels?.[i]?.rate??legacy.channels?.[i]?.rate??(i%2?legacy.kDF:legacy.kDI)??legacy.kD}));
+ cap.channels=cap.channels.map(c=>({...c,rate:c.rate>1?legacyDetectionEffectiveness(c.rate):c.rate}));
  const process:ProcessOverrides={};
  if(s.process?.CG!=null)process.CG=s.process.CG;
  if(s.process?.release_rule!=null)process.release_rule=s.process.release_rule;

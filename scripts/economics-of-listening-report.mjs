@@ -4,8 +4,9 @@ import {newScenario,scenarioConfig} from './report-configuration.mjs';
 import {listeningJob} from './listening-experiment.mjs';
 const size=200,people=10,n=16,seed=95000,limit=20,priorities=[.05,.25,1,2,5,10],costs=[4,1,.25],decays=[.005,.025,.05];
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
-function run(cost,existing,future,decay){
+function run(cost,existing,future,decay,rate=.25){
  const job=listeningJob({cost,existing,future,decay,n,seed,limit,scenarioFactory:newScenario}),s=job.scenarios[0];
+ s.capabilities.channels=s.capabilities.channels.map(c=>({...c,rate}));
  const p=scenarioConfig(job,s),runs=[];
  for(let i=0;i<n;i++){let r,complete=false,reason=null;try{r=simulate(p,seed+i,{budget:limit*p.T0/p.kB,onPartial:x=>r=x});complete=true;}catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
  runs.push({seed:seed+i,complete,reason,effort:r?.effort??null,build:r?.build??null,examination:r? r.detect_I+r.detect_F:null,resolution:r?.resolution??null,review:r?.review_effort??null,repair:r?.qa_build_effort??null,panic:r?.release_panic_effort??null,rework:r?.rework??null,scope:r?.scope??null});}
@@ -14,7 +15,12 @@ function run(cost,existing,future,decay){
 }
 const sweep=costs.map(cost=>priorities.map(p=>run(cost,p,p,.025)));
 const focus=decays.map(decay=>[4,.25].map(cost=>[[.25,2],[2,2],[2,.25]].map(([e,f])=>run(cost,e,f,decay))));
-const data={size,people,n,seed,limit,priorities,costs,decays,sweep,focus};
+const reciprocal=[.1,.2,.5,1,2,5,10].map(priority=>sweep[0].find(r=>r.existing===priority)??run(4,priority,priority,.025));
+const effectiveness={rateBefore:.25,rateAfter:.5,n,seed,cells:focus[1].flat().map(r=>{
+ const improved=run(r.cost,r.existing,r.future,r.decay,.5);
+ return {cost:r.cost,existing:r.existing,future:r.future,attempted:n,completed:improved.completed,baseline:r.effort,mean:improved.effort,efforts:improved.runs.map(x=>x.effort),config:improved.config};
+})};
+const data={size,people,n,seed,limit,priorities,costs,decays,sweep,focus,reciprocal,effectiveness};
 mkdirSync('dist/reports',{recursive:true});writeFileSync('dist/reports/economics-of-listening.json',JSON.stringify(data));for(const f of ['economics-of-listening.html','listening-viewer.js'])copyFileSync('ui/reports/'+f,'dist/reports/'+f);
-console.log('Economics of listening: '+(sweep.flat().length+focus.flat(2).length)*n+' simulations');
+console.log('Economics of listening: '+(sweep.flat().length+focus.flat(2).length+3+effectiveness.cells.length)*n+' simulations');
 console.log(JSON.stringify({sweep:sweep.map(a=>a.map(r=>[r.completed,r.effort,r.repair])),focus:focus.map(a=>a.map(b=>b.map(r=>[r.completed,r.effort,r.repair])))}));

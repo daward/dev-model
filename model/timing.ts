@@ -65,7 +65,7 @@ export function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimi
         const incidentalCost=j0===3?response(2,end)/m[2][0]:0;
         const rr=[response(j0,A)/m[j0][0],response(j1,A)/m[j1][0]], beta=[detectionRate(p,j0)/qsize(j0,A),detectionRate(p,j1)/qsize(j1,A)];
         const choices=[{j:-1,x:0,expense:0,f:0,beta:0,drift:0,rr:0}];
-        for(const [k,j] of [j0,j1].entries())for(const factor of factors){
+        for(const [k,j] of [j0,j1].entries())if(beta[k]>0)for(const factor of factors){
             const x=factor/beta[k],f=detectionCost(p,j);
             choices.push({j,x,expense:sensitivity(j)*(f+x),f,beta:beta[k],drift:a*(f+x),rr:rr[k]});
         }
@@ -176,7 +176,7 @@ export function analyticReview(W:number, p:Config, T:number, A:number, H:number[
             let now=Infinity,bestLater=omit,nowX=0;
             for(const st of states){
                 const a=A+st.delay, b=detectionRate(p,j)/size(j,a);
-                if(st.h[j]<=1e-12)continue;
+                if(st.h[j]<=1e-12||b<=0)continue;
                 for(const factor of [.125,.25,.5,1,2,4]){
                     const x=factor/b,exam=projectedExam(st.h,a,j,x),finish=projectedBuild(exam.h,a,W-st.delay);
                     const cost=st.cost+exam.cost+finish.cost+releaseCost(finish.h,T);

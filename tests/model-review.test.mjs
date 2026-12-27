@@ -36,8 +36,15 @@ test('alignment need ledger opens at zero and counts implementation and question
   assert.equal(r.events[0].open_alignment_needs,0);
   assert.equal(r.events[0].identified_alignment_needs,0);
   assert.equal(r.events[0].I,0);assert.ok(r.events[0].T>0);
+  const firstBuild=r.events.findIndex(e=>e.action==='build');
+  const firstDetection=r.events.findIndex(e=>e.action==='review'&&e.channel===1);
+  assert.ok(firstDetection>=0&&firstDetection<firstBuild);
   let previous=0;
-  for(const e of r.events){
+  for(const [i,e] of r.events.entries()){
+   if(e.action==='build'){
+    assert.ok(r.events[i-1].open_implementation_needs>0);
+    assert.equal(e.identified_alignment_needs,r.events[i-1].identified_alignment_needs);
+   }
    assert.equal(e.open_alignment_needs,e.open_implementation_needs+e.open_question_needs);
    assert.ok(e.identified_alignment_needs>=previous);
    assert.ok(e.open_alignment_needs<=e.identified_alignment_needs);

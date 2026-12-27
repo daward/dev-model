@@ -68,14 +68,14 @@ export const researchParameterDefinitions = [
     "name": "existing_examination_effectiveness",
     "symbol": "channels[0,2].rate",
     "label": "Detection effectiveness",
-    "description": "Rate at which investigative effort removes undiscovered risk in existing work; adjusted for the size of the work under investigation."
+    "description": "Fraction (0–1) of remaining uncertainty removed in one active person-day examining 200 units of relevant work at complexity 0.5; adjusted for actual size and complexity."
   },
   {
     "legacy": "future_rate",
     "name": "future_examination_effectiveness",
     "symbol": "channels[1,3].rate",
     "label": "Detection effectiveness",
-    "description": "Rate at which investigative effort removes undiscovered risk in planned work; adjusted for the size of the work under investigation."
+    "description": "Fraction (0–1) of remaining uncertainty removed in one active person-day examining 200 units of relevant work at complexity 0.5; also identifies unknown implementation needs."
   }
 ] as const;
 export const parameterLabels: Record<string,string> = Object.fromEntries(researchParameterDefinitions.map(p=>[p.symbol,p.label]));

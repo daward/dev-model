@@ -20,7 +20,7 @@ const count=(n,d,all)=>{
  if(n==='release-panic-audit')return d.results.reduce((s,r)=>s+r.attempted,0);
  if(n==='release-panic')return count('release-panic-audit',all['release-panic-audit'],all)+(d.permissive??[]).reduce((s,r)=>s+r.attempted,0)+(d.mechanism??[]).reduce((s,r)=>s+r.attempted,0)+d.scale.flat().reduce((s,r)=>s+r.attempted,0)+d.qualities.flatMap(q=>q.results.flat()).reduce((s,r)=>s+r.attempted,0)+d.cheaper.flat().reduce((s,r)=>s+r.attempted,0);
  if(n==='illusion-of-progress')return d.runs.length;
- if(n==='economics-of-listening')return (d.sweep.flat().length+d.focus.flat(2).length)*d.n;
+ if(n==='economics-of-listening')return (d.sweep.flat().length+d.focus.flat(2).length+(d.reciprocal??[]).filter(r=>!d.sweep[0].some(b=>b.existing===r.existing)).length+(d.effectiveness?.cells.length??0))*d.n;
  return d.simulations;
 };
 export async function generate(name,i,logs,{jobs=2}={}){

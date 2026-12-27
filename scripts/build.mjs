@@ -25,14 +25,17 @@ if(process.argv.includes('--regenerate')||process.argv.includes('--save-results'
 // Reports are archived evidence, not simulations of the newest engine. Preserve their original provenance.
 const {manifest:saved,data}=readEvidence('report-results',{current:false});
 const reportIndexSource=data['economics-of-batching'].provenance;
-const stamp=s=>s.replaceAll('__MODEL_VERSION__','Report evidence: model v'+saved.modelVersion+(saved.modelVersion!==modelVersion?' · Live playground: v'+modelVersion:'')).replaceAll('__SOURCE_COMMIT__',sourceCommit).replaceAll('__EXPERIMENT_COMMIT__',saved.sourceCommit).replaceAll('__GENERATED_DATE__',reportIndexSource.generatedAt.slice(0,10));
+const archivedWaterfall=saved.sources?.['when-waterfall-wins'];
+const reportVersion='Report evidence: model v'+saved.modelVersion+(archivedWaterfall?' · Waterfall report: v'+archivedWaterfall.modelVersion:'')+(saved.modelVersion!==modelVersion?' · Live playground: v'+modelVersion:'');
+const stamp=s=>s.replaceAll('__MODEL_VERSION__',reportVersion).replaceAll('__SOURCE_COMMIT__',sourceCommit).replaceAll('<a href="https://github.com/daward/dev-model/commit/__EXPERIMENT_COMMIT__">Experiment revision</a>',saved.sourceCommit?'<a href="https://github.com/daward/dev-model/commit/'+saved.sourceCommit+'">Experiment revision</a>':'Local evidence source '+saved.localSourceHash.slice(0,12)).replaceAll('__GENERATED_DATE__',reportIndexSource.generatedAt.slice(0,10));
 if(saved.modelVersion===modelVersion&&saved.engineHash!==provenance.engineHash)throw Error('Saved results do not match compiled engine of the same version.');
 mkdirSync('dist/reports',{recursive:true});
 for(const name of results){
  const dest=(name==='default-experiment'?root:'dist/reports')+'/'+name+'.json';
- writeFileSync(dest,JSON.stringify(name==='default-experiment'?{...data[name],provenance:{modelVersion:saved.modelVersion,sourceCommit:saved.sourceCommit,engineHash:saved.engineHash}}:data[name]));
+ const source=saved.sources?.[name]??saved;
+ writeFileSync(dest,JSON.stringify(name==='default-experiment'?{...data[name],provenance:{modelVersion:source.modelVersion,sourceCommit:source.sourceCommit,engineHash:source.engineHash}}:data[name]));
 }
-console.log('Reused checked-in results from '+saved.sourceCommit.slice(0,7)+'; zero simulations.');
+console.log('Reused checked-in results from '+(saved.sourceCommit??saved.localSourceHash).slice(0,12)+'; zero simulations.');
 writeFileSync('dist/playground.html',html);
 mkdirSync('dist/playground',{recursive:true});
 copyFileSync('ui/playground-redirect.html','dist/playground/index.html');
@@ -51,12 +54,13 @@ for(const name of results.filter(n=>n!=='default-experiment'&&n!=='release-panic
  const p=d.provenance;
  const viewer={'release-panic':'viewer.js','illusion-of-progress':'progress-viewer.js','economics-of-listening':'listening-viewer.js','when-waterfall-wins':'waterfall-viewer.js','economics-of-batching':'batching-viewer.js'}[name];
  const js='dist/reports/'+viewer;
- writeFileSync(js,readFileSync(js,'utf8').replaceAll('https://github.com/daward/dev-model/blob/main/scripts/','https://github.com/daward/dev-model/blob/'+p.sourceCommit+'/scripts/').replaceAll('https://github.com/daward/dev-model/blob/main/ui/reports/detection-reproduction.md','https://github.com/daward/dev-model/blob/9edb55ce1db1729c27ffe9214775ee6f7498f0bd/ui/reports/detection-reproduction.md'));
+ const viewerSource=readFileSync(js,'utf8');
+ writeFileSync(js,p.sourceCommit?viewerSource.replaceAll('https://github.com/daward/dev-model/blob/main/scripts/','https://github.com/daward/dev-model/blob/'+p.sourceCommit+'/scripts/'):viewerSource.replace(/<a href="https:\/\/github\.com\/daward\/dev-model\/blob\/main\/scripts\/([^"]+)">([^<]+)<\/a>/g,'$2 (local: scripts/$1)'));
  const detection=name==='economics-of-listening';
  const evidenceCount=detection?'720 simulations (576 baseline + 144 supplemental)':p.simulations+' simulations';
- const supplementalSource=detection?' · <a href="https://github.com/daward/dev-model/commit/779a16c6af4e7e70154a3574896f048d24ad2c4b">Supplemental evidence source 779a16c</a>':'';
- const reproduction=detection?'https://github.com/daward/dev-model/blob/9edb55ce1db1729c27ffe9214775ee6f7498f0bd/ui/reports/detection-reproduction.md':p.reproduction;
- const footer='<footer class="report-provenance">Model v'+p.modelVersion+' · '+(name==='economics-of-listening'?'On-demand: repeated economic timing':'Scheduled detection · On-demand: repeated economic timing')+' · '+(['release-panic','when-waterfall-wins'].includes(name)?'Strict release and permissive controls':'Strict release')+' · '+evidenceCount+' · '+(detection?'Baseline generated ':'Generated ')+p.generatedAt.slice(0,10)+' UTC · <a href="https://github.com/daward/dev-model/commit/'+p.sourceCommit+'">'+(detection?'Baseline experiment source ':'Experiment source ') +p.sourceCommit.slice(0,7)+'</a>'+supplementalSource+' · <a href="https://github.com/daward/dev-model/commit/'+sourceCommit+'">Website revision '+sourceCommit.slice(0,7)+'</a> · <a href="'+reproduction+'">Reproduce</a></footer>';
+ const supplementalSource=detection&&!d.effectiveness?' · <a href="https://github.com/daward/dev-model/commit/779a16c6af4e7e70154a3574896f048d24ad2c4b">Supplemental evidence source 779a16c</a>':'';
+ const reproduction=detection&&!d.effectiveness?'https://github.com/daward/dev-model/blob/9edb55ce1db1729c27ffe9214775ee6f7498f0bd/ui/reports/detection-reproduction.md':p.reproduction;
+ const footer='<footer class="report-provenance">Model v'+p.modelVersion+' · '+(name==='economics-of-listening'?'On-demand: repeated economic timing':'Scheduled detection · On-demand: repeated economic timing')+' · '+(['release-panic','when-waterfall-wins'].includes(name)?'Strict release and permissive controls':'Strict release')+' · '+evidenceCount+' · '+(detection?'Baseline generated ':'Generated ')+p.generatedAt.slice(0,10)+' UTC · '+(p.sourceCommit?'<a href="https://github.com/daward/dev-model/commit/'+p.sourceCommit+'">Experiment source '+p.sourceCommit.slice(0,7)+'</a>':'Local evidence source '+p.localSourceHash.slice(0,12))+supplementalSource+' · <a href="https://github.com/daward/dev-model/commit/'+sourceCommit+'">Website revision '+sourceCommit.slice(0,7)+'</a> · '+(p.sourceCommit?'<a href="'+reproduction+'">Reproduce</a>':'Reproduce: '+reproduction)+'</footer>';
  const html='dist/reports/'+name+'.html';writeFileSync(html,readFileSync(html,'utf8').replace('</main>',footer+'</main>'));
 }
 
