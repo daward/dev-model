@@ -88,14 +88,12 @@ export interface Result {
     [key: string]: number | Forecast[] | ResearchCheckpoint[] | Event[] | StoryResolution[] | undefined;
 }
 export interface Options {
-    /** Historical option names retained for compatibility; enabled values use the shared simulation forecast. */
+    /** Deprecated timing option; all economic decisions use direct marginal value. */
     timingAnalytic?: boolean | 'resolution-aware' | 'repeated';
-    /** Research-only: set the number of forecast samples (maxStories retained for compatibility). */
+    /** Deprecated research option; no action forecast or sampling is performed. */
     timingLookahead?: {samples:number; maxStories:number};
     /** Internal counterfactual first action, not a production timing policy. */
     timingFirstAction?: { review?: {j:number;x:number}; resolve?:number; deferBuild?:number };
-    /** Internal forecast: use expected outcomes instead of random draws. */
-    expected?: boolean;
     trace?: boolean;
     onEvent?: (event: Event) => void;
     snapshot?: Snapshot;

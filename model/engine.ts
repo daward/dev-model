@@ -1,21 +1,16 @@
 import type {Config,Mark} from './config.js';
 import type {Options,Result,Event,Forecast,ResearchCheckpoint,Snapshot} from './types.js';
 import {check,sum,range,best} from './common.js';
-import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,resolutionExpense,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,detectionRate,decay,flow,detectionEffectiveness,efficientDetectionEffort,detectionDurations} from './economics.js';
-import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier,Random,seedOf,expectedMark} from './random.js';
+import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,resolutionExpense,detectionValue,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,detectionRate,decay,flow,detectionEffectiveness,efficientDetectionEffort,detectionDurations} from './economics.js';
+import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier,Random,seedOf} from './random.js';
 import {BuildQueue,implementationExtent,IMPLEMENTATION_NEED_MEAN} from './build-queue.js';
 import type {BuildingUncertainty} from './build-queue.js';
 import {acceptancePlan,acceptanceIncrement} from './acceptance.js';
 import type {Candidate} from './timing.js';
-import {captureForecast,chooseEconomicAction} from './forecast.js';
+import {captureForecast} from './forecast.js';
 import {assembleResult} from './result.js';
 
 export function simulate(p: Config, seed: number, o: Options = {}): Result {
-    // Economic timing compares legal next actions using the same simulation.
-    // Scheduled timing is a separate mandatory cadence.
-    if(!o.expected&&o.timingAnalytic===undefined&&!o.timingLookahead&&!o.timingFirstAction&&p.world_model==='fixed_scope'&&
-        (p.examination_trigger??'economic')==='economic'&&p.decision_policy==='legacy')
-        o={...o,timingAnalytic:'repeated'};
     const trigger=p.examination_trigger??'economic', interval=p.examination_interval;
     const scheduled=trigger!=='economic', fixedScope=p.world_model==='fixed_scope', trackActual=fixedScope||p.world_model==='actual_scope';
     check(p.world_model===undefined||p.world_model==='legacy'||trackActual,'invalid world model');
@@ -25,7 +20,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     check(!scheduled||!o.snapshot||!!restored,'scheduled examination snapshot requires policy state');
     check(!restored||(scheduled&&Number.isSafeInteger(restored.next)&&restored.next>=0&&typeof restored.active==='boolean'&&(!restored.active||restored.next>0)),'invalid examination policy state');
     let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0, periodReviewed=restored?.reviewed??false;
-    const s = o.expected?undefined:new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
+    const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
     check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => Number.isFinite(detectionEffectiveness(p,j)) && detectionEffectiveness(p,j)>=0 && detectionEffectiveness(p,j)<=1 && detectionCost(p,j) >= 0 && Number.isFinite(detectionSensitivity(p,j)) && detectionSensitivity(p,j)>0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
     let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
     if(fixedScope&&!o.snapshot){
@@ -65,24 +60,16 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     if(o.snapshot&&!o.snapshot.queue&&openPending>1e-9)throw Error('Snapshot must include active implementation need');
     const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
     const identifyImplementation=(amount:number)=>{
-        const extent=o.expected?Math.min(IMPLEMENTATION_NEED_MEAN,amount):implementationExtent(seed,queue.added,amount);
+        const extent=implementationExtent(seed,queue.added,amount);
         return queue.identifyFromDetection(extent,p,T);
     };
     // A separate stream keeps implementation acquisition independent of question discovery.
-    const implementationDiscovery = o.expected?undefined:new Random(seedOf(seed,1000037,712));
+    const implementationDiscovery = new Random(seedOf(seed,1000037,712));
     function discoverImplementation(probability:number) {
         const unknown=queue.unidentified;
         const opportunities=Math.ceil(unknown/IMPLEMENTATION_NEED_MEAN);
-        if(o.expected){
-            let amount=Math.min(unknown,opportunities*IMPLEMENTATION_NEED_MEAN*probability);
-            while(amount>1e-9){
-                if(!identifyImplementation(amount))break;
-                amount-=queue.items[queue.items.length-1].initial;
-            }
-            return;
-        }
         for(let i=0;i<opportunities;i++) {
-            if(implementationDiscovery!.random()>=probability)continue;
+            if(implementationDiscovery.random()>=probability)continue;
             if(!identifyImplementation(queue.unidentified))break;
             const item=queue.items[queue.items.length-1];
             log('implementation_need_identified',{size:item.initial,requirements_complexity:item.requirements_complexity,code_complexity:item.code_complexity,channel:1});
@@ -99,15 +86,13 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         }
     }
     let carriedRate = o.snapshot?.carried_rate ?? null;
-    const currentMultiplier = () => carriedRate ?? (o.expected?1:buildMultiplier(seed, Math.trunc(trial), p.build_variability));
+    const currentMultiplier = () => carriedRate ?? buildMultiplier(seed, Math.trunc(trial), p.build_variability);
     const startElapsed=elapsed; let reviewEffort=0, idleDays=0, reviewedBatches=0, peakPending=P(), pendingArea=0;
     const initialIdentified=known.length+(o.snapshot?.queue?0:pending.length);
     const examination = [0,0,0,0,0];
     let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
-    let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, forcedResolution=o.timingFirstAction?.resolve, plannedBuild=0;
-    const economic=Boolean(o.timingAnalytic||o.timingLookahead);
-    if(o.timingAnalytic)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&(p.release_rule==='strict'||o.timingAnalytic==='repeated')&&!o.timingLookahead,'unsupported analytic timing configuration');
-    if(o.timingLookahead)check(fixedScope&&!scheduled&&p.decision_policy==='legacy'&&p.release_rule==='strict'&&Number.isInteger(o.timingLookahead.samples)&&o.timingLookahead.samples>0&&Number.isInteger(o.timingLookahead.maxStories)&&o.timingLookahead.maxStories>0,'unsupported lookahead configuration');
+    let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, forcedResolution=o.timingFirstAction?.resolve;
+
 
     let firstImplementationEffort:number|undefined, firstImplementationDay:number|undefined, firstImplementationCI:number|undefined, firstImplementationCF:number|undefined;
     const events: Event[] = [], areas = [0, 0], gaps = [0, 0], counts = [0, 0, 0, 0, 0], forecasts: Forecast[] = [], cp = o.checkpoints ?? [];
@@ -173,9 +158,9 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         H[3]-=removed; const found=discover(2,removed/m[2][0]);
         pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost,...complexity});
     }
-    function discover(j: number, v: number) { const n = o.expected?Math.max(0,v):s!.poisson(j, Math.max(0, v)); if(n>0)plannedBuild=builtUnits; counts[j] += n; for (let i = 0; i < (o.expected?Number(n>1e-9):n); i++)
+    function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); counts[j] += n; for (let i = 0; i < n; i++)
         {
-            const item=o.expected?expectedMark(p,j,n):s!.mark(p,j);
+            const item=s.mark(p,j);
             if(trackActual){
                 if(fixedScope){
                     // Revealed scope corrects a scalar estimate of the fixed target.
@@ -184,9 +169,9 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                     item[2]=boundedScopeCorrection(j,item[2],gap);
                 }else actualScope+=item[2]; // historical realization mode
                 known.push(item);
-                item[1]=resolutionWork(p,j,isExisting(j)?exposed():actualRemaining())*(item[4]??1);
+                item[1]=resolutionWork(p,j,isExisting(j)?exposed():actualRemaining());
             }else{
-                item[1]=resolutionWork(p,j,isExisting(j)?exposed():T-exposed())*(item[4]??1);known.push(item);
+                item[1]=resolutionWork(p,j,isExisting(j)?exposed():T-exposed());known.push(item);
             }
         } return n; }
     function examine(j: number, x: number, incidental = false, physical = false) { if (incidental) {
@@ -212,30 +197,45 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         if(j===1&&queue.unidentified>1e-9)
             discoverImplementation(-Math.expm1(-detectionRate(p,j)*x/size));
     }
-    const expectedDiscoveryValue = (j: number, W: number) => (invalidatedWork(p,j,isExisting(j) ? exposed() : W,m[j][2]) + m[j][1]) / p.kB;
-    const reviewCandidates = (mandatory=false) => { const actions: Candidate[] = []; if(scheduled&&(!mandatory||!examinationActive||periodReviewed))return actions; for (const j of ids) {
-        if (T <= 1e-10 || (mandatory ? (isExisting(j)?exposed():T-exposed())<=1e-9 : H[j]<=0))
-            continue;
-        const v = expectedDiscoveryValue(j, Math.max(0, T - exposed())), theta = mandatory ? 1 : detectionSensitivity(p,j), b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
-        if(b<=0)continue;
-        for (const x of detectionDurations(b)) {
-            const cost = detectionCost(p,j) + x, after = flow(H[j] + a * detectionCost(p,j), a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
-            if (net > 0 || mandatory)
-                actions.push({ kind: 'review', j, x, net, benefit, cost });
+    const reviewCandidates = (mandatory=false) => {
+        const actions:Candidate[]=[];
+        if(scheduled&&(!mandatory||!examinationActive||periodReviewed))return actions;
+        for(const j of ids){
+            const A=exposed(), scope=isExisting(j)?A:T-A;
+            const rate=detectionRate(p,j)/detectionSize(j);
+            if(scope<=1e-9||rate<=0||(!mandatory&&H[j]<=0))continue;
+            const value=detectionValue(p,j,A,T,m[j][2]);
+            const priority=mandatory?1:detectionSensitivity(p,j);
+            for(const x of detectionDurations(rate)){
+                const cost=detectionCost(p,j)+x;
+                // Only existing risk is a saving; problems created by spending
+                // time on detection cannot pay for the detection itself.
+                const discoveries=flow(H[j],0,rate,x)[1]/q[j];
+                const benefit=discoveries*value;
+                const net=benefit-priority*cost;
+                if(net>0||mandatory)actions.push({kind:'review',j,x,net,benefit,cost});
+            }
         }
-    } return actions; };
-    function selectAction(W: number) { const actions = reviewCandidates(); for (const item of known) {
-        const [j] = item, {cost,benefit,net}=knownResolutionEconomics(p,item,exposed(),T);
-        if (net > 0)
-            actions.push({ kind: 'resolve', j, x: 0, item, net, benefit, cost });
-    } return best(actions, a => { const { kind, j, net, benefit, cost } = a; switch (p.decision_policy) {
-        case 'efficiency': return [net / cost];
-        case 'net_value': return [net];
-        case 'exposure': return [kind === 'review' ? T * (-Math.expm1(-H[j])) : 0, net];
-        case 'resolution_first': return [Number(kind === 'resolve'), net / cost];
-        case 'consequence_first': return [Number(kind === 'resolve'), benefit, net / cost];
-        default: throw Error('unknown policy');
-    } }); }
+        return actions;
+    };
+    function selectAction() {
+        const actions=reviewCandidates();
+        for(const item of known){
+            const {cost,benefit,net}=knownResolutionEconomics(p,item,exposed(),T);
+            if(net>0)actions.push({kind:'resolve',j:item[0],x:0,item,net,benefit,cost});
+        }
+        // Building earns its required implementation cost, so its incremental
+        // value is zero. Prefer a positive saving; otherwise build if legal.
+        return best(actions,a=>{
+            switch(p.decision_policy){
+                case 'efficiency':return [a.net/a.cost];
+                case 'exposure':return [a.kind==='review'?T*(-Math.expm1(-H[a.j])):0,a.net];
+                case 'resolution_first':return [Number(a.kind==='resolve'),a.net/a.cost];
+                case 'consequence_first':return [Number(a.kind==='resolve'),a.benefit,a.net/a.cost];
+                default:return [a.net];
+            }
+        });
+    }
     function resolve(item:Mark){
         const [j,c,n,r]=item,cost=resolutionExpense(p,item);
         spend(cost,-1,0,true);
@@ -257,7 +257,6 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             for (const k of ids)
                 H[k] += uncertaintyShare*q[k] * p.density * actual;
         log('resolve', { channel: j, n: actual, rework: loss, ...(trackActual?{cost}:{}) });
-        plannedBuild=builtUnits;
     }
     const snapshot=():Snapshot=>({I,T,H,E,known,gross,trial,queue,pending,openPending,openOpportunities,elapsed,carried_rate:gross>trial-1+1e-9?currentMultiplier():null,...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive,reviewed:periodReviewed}}:{})});
     function capture(nxt:number){forecasts.push(captureForecast(p,seed,o,nxt,snapshot(),budget,branches,fixedScope,gated,P(),simulate));}
@@ -287,38 +286,26 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 log('examination_period_start',{milestone,position:schedulePosition()});
             }
         }
-        const action = !atRelease && p.decision_policy !== 'legacy' ? selectAction(W) : undefined, eligible = atRelease ? known.filter(item=>resolveAtRelease(p,item,exposed())) : [];
+        const action = !atRelease && builtUnits+1e-9>=deferUntil ? selectAction() : undefined, eligible = atRelease ? known.filter(item=>resolveAtRelease(p,item,exposed())) : [];
         if(!atRelease&&forcedResolution!==undefined){
             const item=known[forcedResolution];check(!!item,'resolution requires a known need');
             forcedResolution=undefined;resolve(item);continue;
         }
         if(!atRelease&&forcedReview){const r=forcedReview;forcedReview=undefined;examine(r.j,r.x);if(scheduled)periodReviewed=true;continue;}
-        // A mean-state projection cannot require zero fractional discoveries.
-        // Once the release confidence target is met, price the outstanding work
-        // in the terminal result instead of repeatedly rebuilding its mean loss.
-        if(o.expected&&atRelease&&Math.max(combined(H,0),combined(H,1))<=-Math.log(p.CG)+1e-10){
-            const out=result(true);
-            out.delivery_plus_remaining_build_effort=Number(out.delivery_plus_remaining_build_effort)+sum(eligible.map(item=>resolutionExpense(p,item)));
-            return out;
-        }
-        if (known.length&&(atRelease||(!economic&&builtUnits+1e-9>=deferUntil))) {
-            let item: Mark;
-            if (atRelease && eligible.length) {
-                item = best(eligible, item => { const cost = resolutionExpense(p,item), v = knownConsequenceValue(p,item,exposed()), net = v - p.thetaR * cost; switch (p.decision_policy) {
-                    case 'legacy': return [-cost];
+        if(atRelease&&eligible.length){
+            resolve(best(eligible,item=>{
+                const cost=resolutionExpense(p,item),v=knownConsequenceValue(p,item,exposed()),net=v-p.thetaR*cost;
+                switch(p.decision_policy){
+                    case 'legacy':return [-cost];
                     case 'efficiency':
-                    case 'resolution_first': return [net / cost];
-                    case 'consequence_first': return [v, net / cost];
-                    default: return [net];
-                } })!;
-            }
-            else
-                item = action?.kind === 'resolve' ? action.item! : (best(known.filter(v=>knownResolutionEconomics(p,v,exposed(),T).net>1e-9), v => [-v[1]]) ?? known[0]);
-            if ((atRelease && eligible.length > 0) || (!atRelease && ((p.decision_policy === 'legacy' && knownResolutionEconomics(p,item,exposed(),T).net>1e-9) || action?.kind === 'resolve'))) {
-                resolve(item);
-                continue;
-            }
+                    case 'resolution_first':return [net/cost];
+                    case 'consequence_first':return [v,net/cost];
+                    default:return [net];
+                }
+            })!);
+            continue;
         }
+        if(action?.kind==='resolve'){resolve(action.item!);continue;}
         if (atRelease) {
             if (Math.max(combined(H,0),combined(H,1)) <= -Math.log(p.CG) + 1e-10 && !eligible.length) {
                 check(Math.abs(E - startE - B - D - F - Z - reviewEffort) < 1e-6 && Math.abs(I - startI - builtUnits + L) < 1e-6 && Math.abs(T - startT - N) < 1e-6, 'accounting');
@@ -326,21 +313,15 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             }
             const sizes=Array.from({length:5},(_,j)=>physicalSize(j));
             const opt=acceptancePlan(p,sizes,H);
-            if(opt?.length){const count=known.length;for(const [j,t] of opt){examine(j,t-detectionCost(p,j),false,true);if(!o.expected&&known.length!==count)break;}continue;}
+            if(opt?.length){const count=known.length;for(const [j,t] of opt){examine(j,t-detectionCost(p,j),false,true);if(known.length!==count)break;}continue;}
             const [j,x]=acceptanceIncrement(p,sizes,H);examine(j,x,false,true);
             continue;
         }
-        if(economic&&W>1e-9&&builtUnits+1e-9>=plannedBuild){
+        if(o.timingLookahead&&W>1e-9){
             timingDecisions++;
-            const choice=chooseEconomicAction(p,snapshot(),simulate);
-            if(choice){
-                const selected=choice.action;
-                if(o.timingLookahead)log('timing_decision',{review_channel:selected.review?.j??-1,delay_build_units:choice.wait,immediate_estimated_cost:choice.immediateCost,selected_estimated_cost:choice.selectedCost});
-                if(selected.resolve!==undefined){resolve(known[selected.resolve]);continue;}
-                if(selected.review){examine(selected.review.j,selected.review.x);continue;}
-                plannedBuild=builtUnits+choice.wait;timingDeferrals++;
-            }
+            if(!action&&queue.identified>1e-9)timingDeferrals++;
         }
+        if(action?.kind==='review'){examine(action.j,action.x);continue;}
         // With no identified implementation, building is not a legal action.
         // Acquire work through future-what detection; choose the existing examination
         // duration that minimizes effort per expected fraction of work identified.
@@ -356,8 +337,6 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         // allocates that examination to a channel and amount of investigation.
         let review:Candidate|undefined;
         if(scheduled)review=best(reviewCandidates(true),a=>[a.net]);
-        else if(!economic&&builtUnits+1e-9>=deferUntil)
-            review=p.decision_policy==='legacy'?best(reviewCandidates(),a=>[a.net]):action?.kind==='review'?action:undefined;
         if(review){examine(review.j,review.x);periodReviewed=true;continue;}
         closeExamination();
         if(gated && W<=1e-9) {
@@ -382,7 +361,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         if (gross >= trial - 1e-9) {
             trial++;
             carriedRate = null;
-            const opportunity=o.expected?p.betaB:Number(s!.b.random()<p.betaB);
+            const opportunity=Number(s.b.random()<p.betaB);
             if(opportunity>0){
                 if(gated) {if(implementationCompleted&&pending.length)pending[pending.length-1].opportunities+=opportunity;else openOpportunities+=opportunity;}
                 else examine(3,opportunity/p.kB,true);

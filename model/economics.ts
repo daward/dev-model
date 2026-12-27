@@ -37,9 +37,8 @@ export function invalidatedWork(p:Config,j:number,size:number,severity:number):n
 export function resolutionWork(p:Config,j:number,size:number):number {
     return affectedWork(Math.max(0,size),questionComplexity(p,j));
 }
-/** Actual needs represent one resolution; expected forecast needs may represent
- * a fractional number, with their work and consequences already aggregated. */
-export const resolutionExpense=(p:Config,item:Mark)=>(item[4]??1)*p.fR+item[1]/p.kR;
+/** The same resolution expense is used for decisions and execution. */
+export const resolutionExpense=(p:Config,item:Mark)=>p.fR+item[1]/p.kR;
 /** Value of a specific known consequence at delivery, not the prior mean of a channel. */
 export function knownConsequenceValue(p:Config,item:Mark,exposed:number):number{
     const [j,,n,r]=item;
@@ -62,28 +61,13 @@ export function knownResolutionEconomics(p:Config,item:Mark,A:number,T:number){
     const net=later-now+(1-p.thetaR)*cost;
     return {cost,now,later,net,benefit:net+p.thetaR*cost,release};
 }
-/** Expected incremental expense of discovering a question at A.
- * The fixed-scope timing model does not predict scope-estimate corrections.
- * Severity has a point mass at zero and a conditional uniform distribution.
- * Integrate exactly over the intervals on which the resolution choice and
- * cost are linear in severity, using the same known-question comparison.
- */
-export function expectedResolutionExpense(p:Config,j:number,A:number,T:number):number{
-    const c=resolutionWork(p,j,isExisting(j)?A:Math.max(0,T-A)),cost=p.fR+c/p.kR,
-        early=affectedWork(A,questionComplexity(p,j)),late=affectedWork(Math.max(A,T),questionComplexity(p,j)),delta=late-early;
-    const expense=(r:number)=>{
-        const item:Mark=[j,c,0,r],choice=knownResolutionEconomics(p,item,A,T);
-        if(A<T&&choice.net>1e-9)return cost+early*r/p.kB;
-        return (choice.release?cost:0)+late*r/p.kB;
-    };
-    const breaks=[0,1];
-    if(late>0)breaks.push(p.thetaR*cost*p.kB/late);
-    if(delta>0)breaks.push((p.thetaR-1)*cost*p.kB/delta,p.thetaR*cost*p.kB/delta);
-    const bounds=breaks.filter(x=>x>=0&&x<=1).sort((a,b)=>a-b);
-    let integral=0;
-    for(let i=1;i<bounds.length;i++)integral+=(bounds[i]-bounds[i-1])*expense((bounds[i]+bounds[i-1])/2);
-    const prob=consequenceProbability(j);
-    return (1-prob)*expense(0)+prob*integral;
+/** Savings from discovering a representative problem now rather than at delivery.
+ * The same resolution and invalidation equations price both alternatives. */
+export function detectionValue(p:Config,j:number,A:number,T:number,severity:number):number {
+    const now:Mark=[j,resolutionWork(p,j,isExisting(j)?A:T-A),0,severity];
+    const later:Mark=[j,resolutionWork(p,j,isExisting(j)||p.risk_transfer_on_build?T:0),0,severity];
+    const early=knownResolutionEconomics(p,now,A,T);
+    return Math.max(0,knownResolutionEconomics(p,later,A,T).later-Math.min(early.now,early.later));
 }
 /** Observed team-61 gross review-session P90/P10 = 147.2/6; rounded to 24.5. */
 export const REVIEW_EFFORT_MAX_MULTIPLIER=24.5;

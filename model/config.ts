@@ -7,8 +7,7 @@ export type Mark = [
     channel: number,
     cost: number, // complexity-scaled resolution work at discovery, not expenditure
     scope: number,
-    invalidation: number,
-    count?: number // expected number represented by an aggregate forecast need; actual needs omit it
+    invalidation: number
 ];
 export interface Config {
     /** Order: existing what, future what, existing how, future how. */
