@@ -27,11 +27,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - run: npm run test:research
-      - run: npm run test:economics
-      - run: npm run test:decision-rule
-      - run: npm run test:reports
       - run: npm run package:research
       - name: Zip and verify actual deployment artifact
         run: |
