@@ -1,7 +1,7 @@
 import type {Config,Mark} from './config.js';
 import type {Options} from './types.js';
 import {best} from './common.js';
-import {decay,uncertaintyShare,isExisting,examinationSize,questionComplexity,resolutionWork,affectedWork,invalidatedWork,flow,detectionRate,detectionCost,ids} from './economics.js';
+import {decay,uncertaintyShare,isExisting,examinationSize,questionComplexity,resolutionWork,affectedWork,invalidatedWork,flow,detectionRate,detectionCost,detectionSensitivity,ids} from './economics.js';
 import {prior} from './random.js';
 import {projectedReviewCost} from './build-queue.js';
 import {accept} from './acceptance.js';
@@ -34,7 +34,7 @@ export function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimi
     const V=new Float64Array((N+1)*cells);
     const m=Array.from({length:5},(_,j)=>prior(p,j));
     const factors=[.125,.25,.5,1,2,4];
-    const sensitivity=(j:number)=>isExisting(j)?p.thetaI:p.thetaF;
+    const sensitivity=(j:number)=>detectionSensitivity(p,j);
     const relevant=(j:number,A:number)=>isExisting(j)?A:Math.max(0,total-A);
     const qsize=(j:number,A:number)=>examinationSize(relevant(j,A),questionComplexity(p,j));
     const response=(j:number,A:number)=>{
@@ -138,7 +138,7 @@ export function repeatedTimingPlan(p:Config,total:number,j0:number):RepeatedTimi
 export function analyticReview(W:number, p:Config, T:number, A:number, H:number[], d:number[], m:number[][], q:number[], gated:boolean, reviewRate:number, timingAnalytic:Options["timingAnalytic"]):Candidate|undefined{
         if(W<=1e-9)return undefined;
         const rate=d.map(v=>v/p.R), target=-Math.log(p.CG)*uncertaintyShare;
-        const theta=(j:number)=>isExisting(j)?p.thetaI:p.thetaF;
+        const theta=(j:number)=>detectionSensitivity(p,j);
         const relevant=(j:number,a:number)=>isExisting(j)?a:Math.max(0,T-a);
         const size=(j:number,a:number)=>examinationSize(relevant(j,a),questionComplexity(p,j));
         const questionCost=(j:number,a:number)=>{

@@ -4,6 +4,11 @@ import {check} from './common.js';
 export const ids=[0,1,3,4];
 export const isExisting=(j:number)=>j===0||j===3||j===2;
 const channel=(p:Config,j:number)=>p.channels?.[ids.indexOf(j)];
+/** Inverse detection priority: lower sensitivity means greater willingness to spend. */
+export function detectionSensitivity(p:Config,j:number):number {
+    const value=j===0?p.thetaIW:j===1?p.thetaFW:j===3?p.thetaIH:j===4?p.thetaFH:undefined;
+    return value ?? (isExisting(j)?p.thetaI:p.thetaF);
+}
 export const uncertaintyShare=.5;
 /** A revelation can correct an estimate, never create or destroy true scope. */
 export function boundedScopeCorrection(j:number,magnitude:number,gap:number):number{

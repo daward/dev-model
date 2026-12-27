@@ -1,7 +1,7 @@
 import type {Config,Mark} from './config.js';
 import type {Options,Result,Event,Forecast,ResearchCheckpoint,Snapshot} from './types.js';
 import {check,sum,range,best} from './common.js';
-import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,implementationComplexity,reviewCost,detectionRate,decay,flow} from './economics.js';
+import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,implementationComplexity,reviewCost,detectionRate,decay,flow} from './economics.js';
 import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier} from './random.js';
 import {BuildQueue,implementationExtent,IMPLEMENTATION_NEED_MEAN} from './build-queue.js';
 import type {BuildingUncertainty} from './build-queue.js';
@@ -27,7 +27,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     check(!restored||(scheduled&&Number.isSafeInteger(restored.next)&&restored.next>=0&&typeof restored.active==='boolean'&&(!restored.active||restored.next>0)),'invalid examination policy state');
     let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0, periodReviewed=restored?.reviewed??false;
     const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
-    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
+    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => detectionRate(p,j) > 0 && detectionCost(p,j) >= 0 && Number.isFinite(detectionSensitivity(p,j)) && detectionSensitivity(p,j)>0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
     let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
     if(fixedScope&&!o.snapshot){
         // The initial understood estimate uses the existing scope-change prior,
@@ -191,7 +191,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     const reviewCandidates = (mandatory=false) => { const actions: Candidate[] = []; if(scheduled&&(!mandatory||!examinationActive||periodReviewed))return actions; for (const j of ids) {
         if (T <= 1e-10 || (mandatory ? (isExisting(j)?exposed():T-exposed())<=1e-9 : H[j]<=0))
             continue;
-        const v = value(j, Math.max(0, T - exposed())), theta = mandatory ? 1 : isExisting(j) ? p.thetaI : p.thetaF, b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
+        const v = value(j, Math.max(0, T - exposed())), theta = mandatory ? 1 : detectionSensitivity(p,j), b = detectionRate(p,j) / detectionSize(j), a = d[j] / p.R;
         for (const factor of [.125, .25, .5, 1, 2, 4]) {
             const x = factor / b, cost = detectionCost(p,j) + x, after = flow(H[j] + a * detectionCost(p,j), a, b, x)[0], benefit = Math.max(0, H[j] - after) / q[j] * v, net = benefit - theta * cost;
             if (net > 0 || mandatory)

@@ -13,7 +13,7 @@ const fingerprint=(j:Job)=>JSON.stringify(j,(_k,v)=>v&&typeof v==='object'&&!Arr
 function refreshResultContext(){const node=$('result-context');if(!lastJob)return;let changed=true;try{changed=fingerprint(readJob())!==fingerprint(lastJob)}catch{}const j=lastJob;node.textContent=resultOrigin+' · '+j.size+' building units · '+j.people+' people · '+j.runs+' simulations per scenario · seed '+j.seed+(resultState==='partial'?' · Partial results':resultState==='running'?' · Running…':'')+(changed?' · Configuration changed; run to update these results.':'');node.classList.toggle('stale',changed);}
 type NumericField=[string,string,number,number];
 const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['build_variability','Building variability',0,.99],['density','Question density',0,1],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['confidence_decay','Confidence decay rate (per day, 10 people)',0,1],['I0','Initial accepted investment',0,1000]];
-const strategyFields:NumericField[]=[['thetaI',priorityDefinitions[0].label,.01,100],['thetaF',priorityDefinitions[1].label,.01,100],['thetaR',priorityDefinitions[2].label,.01,100]];
+const strategyFields:NumericField[]=[...priorityDefinitions.slice(3).map((d):NumericField=>[d.symbol,d.label,.01,100]),['thetaR',priorityDefinitions[2].label,.01,100]];
 const capabilityFields:NumericField[]=[['fR',parameterLabels.fR,0,100],['kR',parameterLabels.kR,.01,100],['kB',parameterLabels.kB,.01,100],['betaB',parameterLabels.betaB,0,1],['kDB',parameterLabels.kDB,0,1000],['fDB',parameterLabels.fDB,.000001,100],['tDB',parameterLabels.tDB,0,1000]];
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
 function numberField(target:object,[key,label,min,max]:NumericField,nullable=false){
@@ -62,10 +62,10 @@ function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement
      controls=environmentFields.filter(f=>['requirements_complexity','code_complexity','density'].includes(f[0])).map(f=>numberField(v,f));
     }else if(category==='Process'){
      const p=v as PresetValues['Process'];
-     controls=strategyFields.map(([key,title,min,max])=>{const data=p.strategy as unknown as Record<string,number>,proxy={value:sensitivityToPriority(data[key])},control=numberField(proxy,['value',title,min,max]);control.querySelector('input')!.oninput=()=>data[key]=priorityToSensitivity(control.querySelector('input')!.valueAsNumber);return control});
+     controls=strategyFields.map(([key,title,min,max])=>{const data=p.strategy as unknown as Record<string,number>,proxy={value:sensitivityToPriority(data[key]??(key==='thetaIW'||key==='thetaIH'?data.thetaI:data.thetaF))},control=numberField(proxy,['value',title,min,max]);control.querySelector('input')!.oninput=()=>data[key]=priorityToSensitivity(control.querySelector('input')!.valueAsNumber);return control});
      const review=el('label','scope-toggle','Require code review'),check=document.createElement('input');check.type='checkbox';check.checked=!!p.review.reviewRequired;check.onchange=()=>p.review.reviewRequired=check.checked;review.prepend(check);
      const policyFields=examinationPolicyFields(p.strategy);
-     const examinationPriorities=controls.slice(0,2);
+     const examinationPriorities=controls.slice(0,4);
      const refreshPriorities=()=>{const economic=(p.strategy.examination_trigger??'economic')==='economic';for(const label of examinationPriorities){label.hidden=!economic;label.querySelector('input')!.disabled=!economic;}};
      policyFields[0].querySelector('select')!.addEventListener('change',refreshPriorities);refreshPriorities();
      controls.push(...policyFields,...environmentFields.filter(f=>['CG'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
@@ -306,10 +306,10 @@ async function loadInitialExperiment(){
  const generation=runGeneration;
  try{
   const response=await fetch(new URL('../default-experiment.json',import.meta.url));if(!response.ok)throw Error('Preview unavailable');
-  const data=JSON.parse(await response.text(),(_k,v)=>v&&typeof v==='object'&&'$nonfinite' in v?Number(v.$nonfinite):v) as {job:Job,rows:Run[]};
+  const data=JSON.parse(await response.text(),(_k,v)=>v&&typeof v==='object'&&'$nonfinite' in v?Number(v.$nonfinite):v) as {job:Job,rows:Run[],provenance?:{modelVersion:string}};
   if(generation!==runGeneration)return;
   if(fingerprint(data.job)!==fingerprint(defaultJob())||data.rows.length!==data.job.runs*data.job.scenarios.length)throw Error('Preview configuration mismatch');
-  lastJob=data.job;rows=data.rows;resultOrigin='Default experiment';resultState='complete';renderResults();
+  lastJob=data.job;rows=data.rows;resultOrigin='Default experiment'+(data.provenance?' (model v'+data.provenance.modelVersion+')':'');resultState='complete';renderResults();
  }catch{if(generation===runGeneration)run();}
 }
 void loadInitialExperiment();

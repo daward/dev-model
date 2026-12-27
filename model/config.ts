@@ -44,6 +44,11 @@ export interface Config {
     confidence_decay: number;
     thetaI: number;
     thetaF: number;
+    /** Optional per-channel sensitivities (inverse priority). Unset inherits thetaI/thetaF. */
+    thetaIW?: number;
+    thetaFW?: number;
+    thetaIH?: number;
+    thetaFH?: number;
     thetaR: number;
     density: number;
     scope_change_magnitude: number;
