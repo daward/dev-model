@@ -33,6 +33,7 @@ export type {
   NeedComplexity,
   StoryResolution,
   Investment,
+  InvestmentAvailability,
   InvestmentContext,
   Detection,
   Forecast,

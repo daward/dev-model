@@ -7,6 +7,7 @@ import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';
 import type {DetectionExecution} from './detection.js';
 import type {CodeReview} from './code-review.js';
+import type {DetectionPolicy} from './policy.js';
 import {planReleaseDetection} from './acceptance.js';
 
 interface ProjectExposure extends QuestionDiscovery {
@@ -108,18 +109,49 @@ export class DetectionChannels implements DetectionExecution {
         ? this.project.actualRemaining() : this.scope(channel);
   }
 
-  investments(needs: Pick<NeedFactory, 'estimateQuestion'>, codeReview: CodeReview, scheduled: boolean) {
+  investments(
+    needs: Pick<NeedFactory, 'estimateQuestion'> & {readonly requiresImplementationDiscovery: boolean},
+    codeReview: CodeReview,
+    policy: DetectionPolicy,
+  ) {
     const context = () => ({project: this.project.context(), needs, codeReview});
-    return {
-      opportunities: detectionChannels.map(channel =>
-        this.channels[channel].investment(context, this, scheduled)),
-      acquisition: this.channels[Channel.FutureWhat].implementationDiscovery(
-          () => this.project.context(), this),
-    };
+    const acquisition = this.channels[Channel.FutureWhat].implementationDiscovery(
+        () => this.project.context(), this, {
+          availability: () => needs.requiresImplementationDiscovery
+              ? 'required' : 'unavailable',
+          afterExecution: () => {
+            if (policy.inPeriod) {
+              policy.recordDetection();
+            }
+          },
+        });
+    const opportunities = detectionChannels.map(channel =>
+      this.channels[channel].investment(context, this, {
+        checkpoint: policy.scheduled,
+        availability: () => {
+          if (!policy.scheduled) {
+            return 'optional';
+          }
+          return policy.allowsDetection(true) && !needs.requiresImplementationDiscovery
+              ? 'required' : 'unavailable';
+        },
+        afterExecution: () => policy.recordDetection(),
+      }));
+    return acquisition ? [...opportunities, acquisition] : opportunities;
   }
 
   investmentForEffort(channel: Channel, effort: number, physical = false) {
-    return this.channels[channel].investmentForEffort(effort, this, physical);
+    return this.channels[channel].investmentForEffort(effort, this, {
+      availability: () => 'optional',
+      physicalEffort: physical,
+    });
+  }
+
+  forcedInvestment(channel: Channel, effort: number, policy: DetectionPolicy) {
+    return this.channels[channel].investmentForEffort(effort, this, {
+      availability: () => 'optional',
+      afterExecution: () => policy.recordDetection(),
+    });
   }
 
   releaseInvestments(target: number) {
@@ -189,7 +221,9 @@ export class DetectionChannels implements DetectionExecution {
   }
 
   reconcileScope(): void {
-    this.project.reconcileScope();
+    if (this.tracksActualScope && this.scopeKnown(1e-10)) {
+      this.project.reconcileScope();
+    }
   }
 
   discoverImplementation(probability: number): void {
@@ -201,8 +235,7 @@ export class DetectionChannels implements DetectionExecution {
     this.discoveries[channel] += count;
     // Each question may change the facts used to create the next one.
     for (let i = 0; i < count; i++) {
-      const question = this.project.createQuestion(channel, this.streams.mark(channel));
-      this.project.recordQuestion(question);
+      this.project.discoverQuestion(channel, this.streams.mark(channel));
     }
     return count;
   }

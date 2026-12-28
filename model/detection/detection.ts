@@ -1,5 +1,5 @@
 import {Channel, isExisting} from '../types.js';
-import type {Detection, InvestmentContext} from '../types.js';
+import type {Detection, InvestmentAvailability, InvestmentContext} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 
 export interface DetectionExecution {
@@ -12,6 +12,12 @@ export interface DetectionExecution {
   recordEffort(channel: Channel, effort: number): void;
   reconcileScope(): void;
   discoverImplementation(probability: number): void;
+}
+
+export interface DetectionOpportunity {
+  availability(): InvestmentAvailability;
+  afterExecution?(): void;
+  readonly physicalEffort?: boolean;
 }
 
 export interface DetectionQuote {
@@ -29,9 +35,13 @@ export class DetectionInvestment implements Detection {
     private readonly source: DetectionChannel,
     private readonly value: () => DetectionQuote | undefined,
     private readonly detection: DetectionExecution,
-    private readonly physicalEffort = false,
+    private readonly opportunity: DetectionOpportunity = {availability: () => 'optional'},
   ) {
     this.channel = source.id;
+  }
+
+  availability(): InvestmentAvailability {
+    return this.opportunity.availability();
   }
 
   economicValue(): number {
@@ -52,8 +62,8 @@ export class DetectionInvestment implements Detection {
     const actualScope = detection.actualScope(this.channel);
     const scale = detection.tracksActualScope && !isExisting(this.channel)
         ? this.source.effortScale(detection.scope(this.channel), actualScope) : 1;
-    const effort = this.physicalEffort ? quote.effort : quote.effort * scale;
-    const estimated = this.physicalEffort ? quote.effort / scale : quote.effort;
+    const effort = this.opportunity.physicalEffort ? quote.effort : quote.effort * scale;
+    const estimated = this.opportunity.physicalEffort ? quote.effort / scale : quote.effort;
     const expected = project.spend(effort, () =>
       detection.detect(this.channel, effort));
     detection.recordEffort(this.channel, effort);
@@ -73,5 +83,6 @@ export class DetectionInvestment implements Detection {
           this.source.discoveryProbability(actualScope, effort));
     }
     this.quote = undefined;
+    this.opportunity.afterExecution?.();
   }
 }

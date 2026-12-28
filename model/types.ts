@@ -36,8 +36,12 @@ export interface Project {
   invalidateWork(amount: number): void;
 }
 
+/** Whether an investment can compete in the current decision. */
+export type InvestmentAvailability = 'optional' | 'required' | 'fallback' | 'unavailable';
+
 /** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
+  availability(): InvestmentAvailability;
   economicValue(): number;
   execute(project: InvestmentContext): void;
 }
@@ -52,8 +56,7 @@ export interface InvestmentContext {
 
 /** Create each discovered question against the current project state. */
 export interface QuestionDiscovery {
-  createQuestion(channel: Channel, random: Random): AlignmentNeed;
-  recordQuestion(need: AlignmentNeed): void;
+  discoverQuestion(channel: Channel, random: Random): void;
 }
 
 /** Channel information required by discovered questions. */
@@ -95,6 +98,7 @@ export interface ImplementationNeed extends AlignmentNeed {
 
 /** Dependencies of identified implementation work. */
 export interface ImplementationExecution {
+  available(need: ImplementationNeed): boolean;
   amount(need: ImplementationNeed): number;
   multiplier(): number;
   start(): void;

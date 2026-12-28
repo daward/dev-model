@@ -13,6 +13,8 @@ import type {
   ImplementationProgress,
   NeedComplexity,
   NeedFactory,
+  Project,
+  Resolution,
   ReleaseRule,
   ResolutionContext,
   Snapshot,
@@ -26,12 +28,14 @@ interface ProjectNeeds {
   readonly queue: InvestmentQueue;
   readonly releasePolicy: ReleaseRule;
   readonly channels: readonly DetectionChannel[];
-  context(): ResolutionContext;
-  readonly questionExecution: QuestionExecution;
+  readonly state: Project;
+  readonly questionExecution: Pick<QuestionExecution, 'duringResolution' | 'recordEffort'>;
+  canBuild(): boolean;
+  invalidateReview(fraction: number): void;
+  addScope(amount: number): void;
   readonly implementationExecution: Pick<
     ImplementationExecution, 'start' | 'duringImplementation' | 'recordProgress'
   >;
-  remainingWork(): number;
   submitForReview(complexity: NeedComplexity): void;
   feedback(completed: boolean): void;
   log(action: string, details?: Record<string, number>): void;
@@ -50,8 +54,11 @@ export class AlignmentNeeds {
   private totalBuiltUnits = 0;
   private nextBuildUnit = 1;
   private carriedRate: number | null = null;
+  private activeImplementation?: ImplementationNeed;
   private built = 0;
   private effort = 0;
+  private invalidated = 0;
+  private scopeCorrection = 0;
 
   constructor(
     private readonly configuration: Config,
@@ -61,6 +68,7 @@ export class AlignmentNeeds {
     this.investments = project.queue;
     this.implementationExecution = {
       ...project.implementationExecution,
+      available: need => this.project.canBuild() && this.canImplement(need),
       amount: need => this.prepareImplementation(need),
       multiplier: () => this.multiplier(),
       complete: (need, progress) => this.complete(need, progress),
@@ -69,8 +77,12 @@ export class AlignmentNeeds {
       releasePolicy: project.releasePolicy,
       channels: project.channels,
       nextImplementationIndex: () => this.addedCount,
-      resolutionContext: () => project.context(),
-      questionExecution: project.questionExecution,
+      resolutionContext: () => this.context(),
+      questionExecution: {
+        ...project.questionExecution,
+        tracksActualScope: hasFixedScope(configuration),
+        apply: resolution => this.applyResolution(resolution),
+      },
       implementationExecution: this.implementationExecution,
     });
     // Independent of question discovery.
@@ -84,7 +96,11 @@ export class AlignmentNeeds {
       this.investments.add(question);
     }
     for (const need of snapshot.implementation?.implementations ?? []) {
-      this.investments.add(need.copy(this.implementationExecution));
+      const restored = need.copy(this.implementationExecution);
+      this.investments.add(restored);
+      if (restored.started) {
+        this.activeImplementation = restored;
+      }
     }
     this.addedCount = snapshot.implementation?.added ?? 0;
     this.completedCount = snapshot.implementation?.completed ?? 0;
@@ -95,8 +111,64 @@ export class AlignmentNeeds {
     this.carriedRate = snapshot.carriedBuildRate ?? null;
   }
 
-  createQuestion(channel: Channel, random: Random, context: DiscoveryContext): AlignmentNeed {
-    return this.factory.discoverQuestion(channel, random, context);
+  discoverQuestion(channel: Channel, random: Random): void {
+    const {actualScope, understoodScope, completedWork} = this.project.state;
+    const fixedScope = hasFixedScope(this.configuration);
+    const context: DiscoveryContext = {
+      exposedWork: completedWork,
+      understoodScope,
+      actual: fixedScope
+          ? {scope: actualScope, validWork: this.validImplementation()} : undefined,
+      scopeGap: fixedScope
+          ? actualScope - understoodScope - this.knownScopeCorrection() : undefined,
+    };
+    this.investments.add(this.factory.discoverQuestion(channel, random, context));
+  }
+
+  context(): ResolutionContext {
+    const {completedWork, understoodScope} = this.project.state;
+    return {
+      exposedWork: completedWork,
+      understoodScope,
+      remainingImplementation: this.remainingWork,
+    };
+  }
+
+  get invalidatedWork(): number {
+    return this.invalidated;
+  }
+
+  get correctedScope(): number {
+    return this.scopeCorrection;
+  }
+
+  reconcileScope(): void {
+    const state = this.project.state;
+    const correction = state.actualScope - state.understoodScope -
+        this.knownScopeCorrection();
+    if (Math.abs(correction) <= 1e-9) {
+      return;
+    }
+    const previousRemaining = this.remainingWork;
+    this.scopeCorrection += state.correctUnderstoodScope(correction);
+    this.resizeImplementation(previousRemaining);
+  }
+
+  private applyResolution(resolution: Resolution): number {
+    const state = this.project.state;
+    const previousRemaining = this.remainingWork;
+    const loss = resolution.implementationInvalidated;
+    const fraction = state.completedWork > 0 ? loss / state.completedWork : 0;
+    state.invalidateWork(loss);
+    this.project.invalidateReview(fraction);
+    const correction = state.correctUnderstoodScope(resolution.scopeCorrection);
+    this.invalidated += loss;
+    this.scopeCorrection += correction;
+    this.resizeImplementation(previousRemaining, resolution.createNeeds());
+    if (correction > 0 && !hasFixedScope(this.configuration)) {
+      this.project.addScope(correction);
+    }
+    return correction;
   }
 
   estimateQuestion(channel: Channel, size: number) {
@@ -169,12 +241,12 @@ export class AlignmentNeeds {
   }
 
   knownScopeCorrection(): number {
-    const context = this.project.context();
+    const context = this.context();
     return sum(this.questions.map(need => need.resolve(context).scopeCorrection));
   }
 
   validImplementation(): number {
-    const context = this.project.context();
+    const context = this.context();
     let validWork = context.exposedWork;
     for (const need of this.questions) {
       validWork -= need.resolve({...context, exposedWork: validWork}).implementationInvalidated;
@@ -183,7 +255,12 @@ export class AlignmentNeeds {
   }
 
   private get remainingWork(): number {
-    return this.project.remainingWork();
+    const {understoodScope, completedWork} = this.project.state;
+    return Math.max(0, understoodScope - completedWork);
+  }
+
+  get requiresImplementationDiscovery(): boolean {
+    return this.remainingWork > 1e-9 && this.identifiedWork <= 1e-9;
   }
 
   private get unidentifiedWork(): number {
@@ -208,7 +285,7 @@ export class AlignmentNeeds {
     }
   }
 
-  resizeImplementation(previousRemaining: number, newNeeds?: ImplementationNeed[]): void {
+  private resizeImplementation(previousRemaining: number, newNeeds?: ImplementationNeed[]): void {
     const target = this.remainingWork;
     const increase = Math.max(0, target - previousRemaining);
     const cancelledActive = this.trimImplementation(target);
@@ -243,20 +320,22 @@ export class AlignmentNeeds {
       if (need.remaining <= 1e-9) {
         needs.pop();
         this.investments.remove(need);
+        if (need === this.activeImplementation) {
+          this.activeImplementation = undefined;
+        }
         this.cancelledCount++;
       }
     }
     return active && !needs.includes(active) ? active.complexity : undefined;
   }
 
-  availableImplementation(): readonly ImplementationNeed[] {
-    const needs = this.implementations;
-    return needs[0]?.started ? [needs[0]] : needs;
+  private canImplement(need: ImplementationNeed): boolean {
+    return need.remaining > 1e-9 &&
+        (!this.activeImplementation || this.activeImplementation === need);
   }
 
   private prepareImplementation(need: ImplementationNeed): number {
-    check(this.availableImplementation().includes(need) && need.remaining > 1e-9,
-      'implementation need is not available');
+    check(this.canImplement(need), 'implementation need is not available');
     return Math.min(this.remainingWork, this.nextBuildUnit - this.totalBuiltUnits, need.remaining);
   }
 
@@ -270,6 +349,7 @@ export class AlignmentNeeds {
     this.effort += effort;
     this.built += amount;
     this.totalBuiltUnits += amount;
+    this.activeImplementation = resolution ? undefined : need;
     if (resolution) {
       this.investments.remove(need);
       this.completedCount++;

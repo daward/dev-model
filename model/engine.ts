@@ -6,7 +6,6 @@ import type {
   Event,
   ResearchCheckpoint,
   Snapshot,
-  DiscoveryContext,
   Project,
 } from './types.js';
 import {check, complexityAdjustedSize, sum} from './common.js';
@@ -26,7 +25,7 @@ import {
   AlignmentNeeds,
   questionStatistics,
 } from './alignment-needs/index.js';
-import type {Investment, InvestmentContext, Resolution, ResolutionContext} from './types.js';
+import type {Investment, InvestmentContext} from './types.js';
 import { assembleResult } from './result.js';
 import {createProject} from './project.js';
 
@@ -55,10 +54,6 @@ class Simulation {
   private readonly initialActual: ReturnType<Simulation['actualState']> | undefined;
   private readonly queue = new InvestmentQueue();
   private readonly alignmentNeeds: AlignmentNeeds;
-  private readonly detectionInvestments: {
-    readonly opportunities: readonly Investment[];
-    readonly acquisition?: Investment;
-  };
   private readonly investmentContext: InvestmentContext;
   private readonly startingExpenditure: number;
   private readonly startingExposedWork: number;
@@ -73,15 +68,12 @@ class Simulation {
   private existingDetectionEffort: number = 0;
   private futureDetectionEffort: number = 0;
   private resolutionEffort: number = 0;
-  private invalidatedWorkUnits: number = 0;
-  private scopeCorrectionUnits: number = 0;
   private firstBuild: number | undefined = undefined;
   private confidenceAtFirstBuild: number | undefined = undefined;
   private timingDecisions: number = 0;
   private timingDeferrals: number = 0;
   private readonly deferUntilBuiltUnits: number;
-  private forcedDetectionAction: NonNullable<SimulationOptions['timingFirstAction']>['review'];
-  private forcedResolutionIndex: number | undefined;
+  private readonly forcedActions: (() => Investment)[] = [];
   private firstImplementationEffort: number | undefined = undefined;
   private firstImplementationDay: number | undefined = undefined;
   private existingConfidenceAtFirstImplementation: number | undefined = undefined;
@@ -121,13 +113,11 @@ class Simulation {
       initialScope,
       initialAccepted,
       hiddenNeeds: snapshot?.hiddenNeeds,
-      context: () => this.resolutionContext(),
+      context: () => this.alignmentNeeds.context(),
       actualRemaining: () => this.actualRemaining(),
       recordEffort: (channel, effort) => this.recordDetectionEffort(channel, effort),
-      createQuestion: (channel, random) =>
-        this.alignmentNeeds.createQuestion(channel, random, this.discoveryContext()),
-      recordQuestion: need => this.queue.add(need),
-      reconcileScope: () => this.reconcileDiscoveredScope(),
+      discoverQuestion: (channel, random) => this.alignmentNeeds.discoverQuestion(channel, random),
+      reconcileScope: () => this.alignmentNeeds.reconcileScope(),
       discoverImplementation: probability =>
         this.alignmentNeeds.discoverImplementation(probability),
     }, discoveryStreams);
@@ -146,12 +136,13 @@ class Simulation {
       queue: this.queue,
       releasePolicy: this.releasePolicy,
       channels: this.channels.questionChannels,
-      context: () => this.resolutionContext(),
+      state: this.project,
+      canBuild: () => !this.detectionPolicy.inPeriod,
+      invalidateReview: fraction => this.codeReview.invalidate(fraction),
+      addScope: amount => this.channels.addScope(amount),
       questionExecution: {
-        tracksActualScope: this.fixedScope,
         duringResolution: effort => this.channels.duringResolution(effort),
         recordEffort: effort => { this.resolutionEffort += effort; },
-        apply: resolution => this.applyResolution(resolution),
       },
       implementationExecution: {
         start: () => this.recordFirstBuild(),
@@ -162,16 +153,14 @@ class Simulation {
           this.codeReview.recordWork(amount);
         },
       },
-      remainingWork: () => this.remainingWork,
       submitForReview: complexity =>
         this.codeReview.submit(this.elapsed, complexity),
       feedback: completed =>
         this.codeReview.feedback(this.investmentContext, completed, this.feedbackRandom),
       log: (action, details) => this.log(action, details),
     });
-    this.detectionInvestments = this.channels.investments(
-      this.alignmentNeeds, this.codeReview, this.detectionPolicy.scheduled);
-    for (const investment of this.detectionInvestments.opportunities) {
+    for (const investment of this.channels.investments(
+        this.alignmentNeeds, this.codeReview, this.detectionPolicy)) {
       this.queue.add(investment);
     }
     if (snapshot) {
@@ -201,8 +190,19 @@ class Simulation {
         ? 0
         : this.codeReview.pendingCount);
     this.deferUntilBuiltUnits = options.timingFirstAction?.deferBuild ?? 0;
-    this.forcedDetectionAction = options.timingFirstAction?.review;
-    this.forcedResolutionIndex = options.timingFirstAction?.resolve;
+    const forcedResolution = options.timingFirstAction?.resolve;
+    if (forcedResolution !== undefined) {
+      this.forcedActions.push(() => {
+        const need = this.alignmentNeeds.questions[forcedResolution];
+        check(!!need, 'resolution requires a known need');
+        return need;
+      });
+    }
+    const forcedDetection = options.timingFirstAction?.review;
+    if (forcedDetection) {
+      this.forcedActions.push(() => this.channels.forcedInvestment(
+          forcedDetection.channel, forcedDetection.activeEffort, this.detectionPolicy));
+    }
     this.checkpointTargets = options.checkpoints ?? [];
   }
 
@@ -266,14 +266,6 @@ class Simulation {
 
   private get remainingWork(): number {
     return Math.max(0, this.project.understoodScope - this.project.completedWork);
-  }
-
-  private resolutionContext(exposedWork = this.project.completedWork): ResolutionContext {
-    return {
-      exposedWork,
-      understoodScope: this.project.understoodScope,
-      remainingImplementation: this.remainingWork,
-    };
   }
 
   private actualRemaining(): number {
@@ -364,19 +356,6 @@ class Simulation {
     }
   }
 
-  private discoveryContext(): DiscoveryContext {
-    return {
-      exposedWork: this.project.completedWork,
-      understoodScope: this.project.understoodScope,
-      actual: this.fixedScope
-        ? {scope: this.project.actualScope, validWork: this.alignmentNeeds.validImplementation()}
-        : undefined,
-      scopeGap: this.fixedScope
-        ? this.project.actualScope - this.project.understoodScope - this.alignmentNeeds.knownScopeCorrection()
-        : undefined,
-    };
-  }
-
   private createInvestmentContext(): InvestmentContext {
     return {
       spend: (effort, work) => this.spend(effort, work),
@@ -394,39 +373,6 @@ class Simulation {
       this.futureDetectionEffort += effort;
     }
   }
-
-  private reconcileDiscoveredScope(): void {
-    if (this.fixedScope && this.channels.scopeKnown(1e-10)) {
-      const correction = this.project.actualScope - this.project.understoodScope
-        - this.alignmentNeeds.knownScopeCorrection();
-      if (Math.abs(correction) > 1e-9) {
-        const previousRemaining = this.remainingWork;
-        this.project.correctUnderstoodScope(correction);
-        this.scopeCorrectionUnits += correction;
-        this.alignmentNeeds.resizeImplementation(previousRemaining);
-      }
-    }
-  }
-
-  private applyResolution(resolution: Resolution): number {
-    const previousRemaining = this.remainingWork;
-    const loss = resolution.implementationInvalidated;
-    const fraction = this.project.completedWork > 0
-        ? loss / this.project.completedWork : 0;
-    this.project.invalidateWork(loss);
-    this.codeReview.invalidate(fraction);
-    const appliedScopeCorrection = this.project.correctUnderstoodScope(
-        resolution.scopeCorrection);
-    this.invalidatedWorkUnits += loss;
-    this.scopeCorrectionUnits += appliedScopeCorrection;
-    this.alignmentNeeds.resizeImplementation(
-        previousRemaining, resolution.createNeeds());
-    if (appliedScopeCorrection > 0 && !this.fixedScope) {
-      this.channels.addScope(appliedScopeCorrection);
-    }
-    return appliedScopeCorrection;
-  }
-
 
   private snapshot(): Snapshot {
     return ({
@@ -467,8 +413,8 @@ class Simulation {
         peakPending: this.peakPending,
         pendingArea: this.pendingArea,
         pendingWork: () => this.codeReview.pendingWork,
-        invalidatedWorkUnits: this.invalidatedWorkUnits,
-        scopeCorrectionUnits: this.scopeCorrectionUnits,
+        invalidatedWorkUnits: this.alignmentNeeds.invalidatedWork,
+        scopeCorrectionUnits: this.alignmentNeeds.correctedScope,
         buildingEffort: this.alignmentNeeds.buildingEffort,
         existingDetectionEffort: this.existingDetectionEffort,
         futureDetectionEffort: this.futureDetectionEffort,
@@ -536,7 +482,7 @@ class Simulation {
       if (this.releasePolicy.prepareRelease(
           {
             questions: () => this.alignmentNeeds.questions,
-            context: this.resolutionContext(),
+            context: this.alignmentNeeds.context(),
             channels: this.channels,
           }, this.investmentContext)) {
         this.checkAccounting();
@@ -545,34 +491,30 @@ class Simulation {
       return undefined;
     }
 
-    const action = this.alignmentNeeds.builtUnits + 1e-9 >= this.deferUntilBuiltUnits
-      ? this.selectInvestment()
-      : undefined;
-    if (this.applyForcedAction()) {
+    const allowOptional = this.alignmentNeeds.builtUnits + 1e-9 >= this.deferUntilBuiltUnits;
+    const action = this.queue.best(allowOptional);
+    const forced = this.forcedActions.shift();
+    if (forced) {
+      forced().execute(this.investmentContext);
       return undefined;
     }
-    this.recordTimingDecision(action, remainingWork);
+    this.recordTimingDecision(
+        action?.availability() === 'optional' ? action : undefined, remainingWork);
     if (action) {
       action.execute(this.investmentContext);
-    } else {
-      this.performRequiredWork(remainingWork);
+      return undefined;
     }
-    return undefined;
-  }
-
-  private selectInvestment(): Investment | undefined {
-    const eligible = new Set<Investment>(this.alignmentNeeds.questions);
-    if (!this.detectionPolicy.inPeriod) {
-      for (const need of this.alignmentNeeds.availableImplementation()) {
-        eligible.add(need);
-      }
+    this.closeDetectionPeriod();
+    const next = this.queue.best(false);
+    if (next) {
+      next.execute(this.investmentContext);
+      return undefined;
     }
-    if (this.detectionPolicy.allowsDetection(false)) {
-      for (const detection of this.detectionInvestments.opportunities) {
-        eligible.add(detection);
-      }
+    if (this.codeReview.required && remainingWork <= 1e-9) {
+      this.idleUntil(Math.min(this.codeReview.nextReadyDay, this.detectionPolicy.nextTime));
+      return undefined;
     }
-    return this.queue.best(investment => eligible.has(investment), 0);
+    throw new Error('building requires detected implementation work');
   }
 
   private recordTimingDecision(action: Investment | undefined, remainingWork: number): void {
@@ -628,24 +570,6 @@ class Simulation {
     }
   }
 
-  private applyForcedAction(): boolean {
-    if (this.forcedResolutionIndex !== undefined) {
-      const item = this.alignmentNeeds.questions[this.forcedResolutionIndex];
-      check(!!item, 'resolution requires a known need');
-      this.forcedResolutionIndex = undefined;
-      item.execute(this.investmentContext);
-      return true;
-    }
-    if (this.forcedDetectionAction) {
-      const forcedDetection = this.forcedDetectionAction;
-      this.forcedDetectionAction = undefined;
-      this.channels.investmentForEffort(
-        forcedDetection.channel, forcedDetection.activeEffort).execute(this.investmentContext);
-      this.detectionPolicy.recordDetection();
-      return true;
-    }
-    return false;
-  }
   private checkAccounting(): void {
     check(
       Math.abs(
@@ -653,39 +577,11 @@ class Simulation {
         this.existingDetectionEffort - this.futureDetectionEffort - this.resolutionEffort - this.codeReview.effort
       ) < 1e-6 &&
       Math.abs(this.project.completedWork - this.startingExposedWork - this.alignmentNeeds.builtUnits
-        + this.invalidatedWorkUnits) < 1e-6 &&
+        + this.alignmentNeeds.invalidatedWork) < 1e-6 &&
       Math.abs(this.project.understoodScope - this.startingScope
-        - this.scopeCorrectionUnits) < 1e-6,
+        - this.alignmentNeeds.correctedScope) < 1e-6,
       'accounting'
     );
 
-  }
-  private performRequiredWork(remainingWork: number): void {
-    const acquisition = remainingWork > 1e-9 && this.alignmentNeeds.identifiedWork <= 1e-9
-      ? this.detectionInvestments.acquisition : undefined;
-    const scheduled = this.detectionPolicy.scheduled &&
-        this.detectionPolicy.allowsDetection(true);
-    const required = acquisition ?? (scheduled ? this.queue.best(
-      investment => this.detectionInvestments.opportunities.includes(investment))
-      : undefined);
-    if (required) {
-      required.execute(this.investmentContext);
-      if (this.detectionPolicy.inPeriod) {
-        this.detectionPolicy.recordDetection();
-      }
-      return;
-    }
-    this.closeDetectionPeriod();
-    if (this.codeReview.required && remainingWork <= 1e-9) {
-      const until = Math.min(this.codeReview.nextReadyDay, this.detectionPolicy.nextTime);
-      this.idleUntil(until);
-      return;
-    }
-
-    const investment = this.alignmentNeeds.nextImplementation();
-    if (!investment) {
-      throw new Error('building requires detected implementation work');
-    }
-    investment.execute(this.investmentContext);
   }
 }

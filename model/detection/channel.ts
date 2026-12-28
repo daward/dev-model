@@ -6,7 +6,7 @@ import {
   effectiveConfidenceDecay,
 } from './configuration.js';
 import {DetectionInvestment} from './detection.js';
-import type {DetectionExecution, DetectionQuote} from './detection.js';
+import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
 import type {Detection, DetectionChannel as ChannelContract, NeedFactory, ResolutionContext} from '../types.js';
@@ -137,13 +137,17 @@ export class DetectionChannel implements ChannelContract {
 
   /** Offer the most valuable amount of detection effort in this channel. */
   investment(
-    context: () => DetectionContext, execution: DetectionExecution, checkpoint = false,
+    context: () => DetectionContext,
+    execution: DetectionExecution,
+    opportunity: DetectionOpportunity & {checkpoint: boolean},
   ): Detection {
-    return new DetectionInvestment(this, () => this.quote(context(), checkpoint), execution);
+    return new DetectionInvestment(this, () => this.quote(context(), opportunity.checkpoint), execution, opportunity);
   }
 
   implementationDiscovery(
-    context: () => ResolutionContext, execution: DetectionExecution,
+    context: () => ResolutionContext,
+    execution: DetectionExecution,
+    opportunity: DetectionOpportunity,
   ): Detection | undefined {
     if (this.id !== Channel.FutureWhat) {
       return undefined;
@@ -151,13 +155,15 @@ export class DetectionChannel implements ChannelContract {
     return new DetectionInvestment(this, () => {
       const {understoodScope, exposedWork} = context();
       return {effort: this.efficientEffort(understoodScope - exposedWork), value: 0};
-    }, execution);
+    }, execution, opportunity);
   }
 
   investmentForEffort(
-    effort: number, execution: DetectionExecution, physicalEffort = false,
+    effort: number,
+    execution: DetectionExecution,
+    opportunity: DetectionOpportunity,
   ): Detection {
-    return new DetectionInvestment(this, () => ({effort, value: 0}), execution, physicalEffort);
+    return new DetectionInvestment(this, () => ({effort, value: 0}), execution, opportunity);
   }
 
   private quote(context: DetectionContext, checkpoint: boolean): DetectionQuote | undefined {

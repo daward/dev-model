@@ -11,6 +11,7 @@ import type {
   DetectionChannel,
   EstimatedQuestion,
   InvestmentContext,
+  InvestmentAvailability,
   NeedFactory,
   QuestionSnapshot,
   Resolution,
@@ -181,6 +182,10 @@ class Question implements EstimatedQuestion {
 
   cost(): number {
     return this.resolutionCost;
+  }
+
+  availability(): InvestmentAvailability {
+    return 'optional';
   }
 
   economicValue(): number {

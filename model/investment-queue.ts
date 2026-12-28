@@ -1,5 +1,5 @@
 import {check} from './common.js';
-import type {Investment} from './types.js';
+import type {Investment, InvestmentAvailability} from './types.js';
 
 /** Rank investments without knowing what they do. */
 export class InvestmentQueue {
@@ -19,14 +19,21 @@ export class InvestmentQueue {
     return this.investments.slice();
   }
 
-  best(
-    eligible: (investment: Investment) => boolean = () => true,
+  /** Prefer profitable optional work, then required work, then fallback work. */
+  best(allowOptional = true): Investment | undefined {
+    return (allowOptional ? this.bestAvailable('optional', 0) : undefined) ??
+        this.bestAvailable('required') ??
+        this.bestAvailable('fallback');
+  }
+
+  private bestAvailable(
+    availability: InvestmentAvailability,
     minimumValue = -Infinity,
   ): Investment | undefined {
     let selected: Investment | undefined;
     let highest = minimumValue;
     for (const investment of this.investments) {
-      if (!eligible(investment)) {
+      if (investment.availability() !== availability) {
         continue;
       }
       const value = investment.economicValue();

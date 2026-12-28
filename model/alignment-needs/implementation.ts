@@ -2,7 +2,7 @@ import {Channel} from '../types.js';
 import type {Config} from '../config.js';
 import {check} from '../common.js';
 import {Random, seedOf} from '../random.js';
-import type {ImplementationExecution, ImplementationNeed, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
+import type {ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -159,6 +159,11 @@ class Implementation implements ImplementationNeed {
 
   cost(): number {
     return this.buildingCost;
+  }
+
+  availability(): InvestmentAvailability {
+    return !this.#execution || this.#execution.available(this)
+        ? 'fallback' : 'unavailable';
   }
 
   economicValue(): number {
