@@ -1,23 +1,36 @@
-import type {Config} from '../config.js';
 import {Channel} from '../channels.js';
+import type {Config} from '../config.js';
 import {Random, seedOf} from '../random.js';
 import type {AlignmentNeed} from './alignment-need.js';
-import type {Resolution} from './types.js';
+import type {ImplementationPlanner, NeedFactory, Resolution} from './types.js';
+
+interface ImplementationFactory extends Pick<
+  NeedFactory, 'discoverImplementation' | 'implementationNeeds'
+> {
+  planImplementation: ImplementationPlanner;
+}
 
 /** Creation and sizing of identified implementation work. */
 export function createImplementationFactory(
   configuration: Config,
   seed: number,
   nextImplementationIndex: () => number,
-) {
+): ImplementationFactory {
   // Illustrative implementation-need size, independent of examination streams.
   const meanImplementationSize = 3;
+  const remainingWorkTolerance = 1e-9;
+
+  // Preserve the existing implementation sizing stream and its seeded results.
+  const sizingSeedMultiplier = 1000033;
+  const sizingSeedOffset = 311;
 
   function implementationExtent(index: number, remaining: number): number {
-    const fraction = new Random(seedOf(seed, 1000033, index + 311)).random();
+    const sizingSeed = seedOf(
+        seed, sizingSeedMultiplier, index + sizingSeedOffset);
+    const fraction = new Random(sizingSeed).random();
     return Math.min(
-      Math.max(0, remaining),
-      meanImplementationSize * (.5 + fraction),
+        Math.max(0, remaining),
+        meanImplementationSize * (0.5 + fraction),
     );
   }
 
@@ -28,7 +41,7 @@ export function createImplementationFactory(
   function split(work: number, index: number): AlignmentNeed[] {
     const needs: AlignmentNeed[] = [];
     let remaining = work;
-    while (remaining > 1e-9) {
+    while (remaining > remainingWorkTolerance) {
       const extent = implementationExtent(index + needs.length, remaining);
       needs.push(implementation(extent));
       remaining -= extent;
@@ -37,7 +50,11 @@ export function createImplementationFactory(
   }
 
   return {
-    discoverImplementation(availableWork: number, probability: number, rng: Random) {
+    discoverImplementation(
+      availableWork: number,
+      probability: number,
+      rng: Random,
+    ): AlignmentNeed[] {
       const needs: AlignmentNeed[] = [];
       const opportunities = Math.ceil(availableWork / meanImplementationSize);
       const index = nextImplementationIndex();
@@ -46,7 +63,7 @@ export function createImplementationFactory(
         if (rng.random() >= probability) {
           continue;
         }
-        if (remaining <= 1e-9) {
+        if (remaining <= remainingWorkTolerance) {
           break;
         }
         const extent = implementationExtent(index + needs.length, remaining);
@@ -55,11 +72,11 @@ export function createImplementationFactory(
       }
       return needs;
     },
-    planImplementation(work: number) {
+    planImplementation(work: number): () => AlignmentNeed[] {
       const index = nextImplementationIndex();
       return () => split(work, index);
     },
-    implementationNeeds(work: number) {
+    implementationNeeds(work: number): AlignmentNeed[] {
       return split(work, nextImplementationIndex());
     },
   };
@@ -69,24 +86,24 @@ export function createImplementationFactory(
 class Implementation implements AlignmentNeed {
   readonly kind = 'implementation';
   readonly channel = Channel.FutureWhat;
-  readonly #amount: number;
-  readonly #cost: number;
+  private readonly amount: number;
+  private readonly buildingCost: number;
 
   constructor(amount: number, buildingRate: number) {
-    this.#amount = amount;
-    this.#cost = amount / buildingRate;
+    this.amount = amount;
+    this.buildingCost = amount / buildingRate;
   }
 
   cost(): number {
-    return this.#cost;
+    return this.buildingCost;
   }
 
   resolve(): Resolution {
     return {
-      implementationAdded: this.#amount,
+      implementationAdded: this.amount,
       implementationInvalidated: 0,
       scopeCorrection: 0,
-      newNeeds: [],
+      createNeeds: () => [],
     };
   }
 }

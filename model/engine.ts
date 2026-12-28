@@ -934,7 +934,7 @@ class Simulation {
     this.scopeCorrectionUnits += appliedScopeCorrection;
     this.resizeImplementation(
       Math.max(0, this.understoodScope - this.exposedWork()),
-      resolution.newNeeds);
+      resolution.createNeeds());
     if (appliedScopeCorrection > 0 && !this.fixedScope) {
       for (const channel of detectionChannels) {
         this.hiddenNeeds[channel] += uncertaintyShare * this.configuration.density

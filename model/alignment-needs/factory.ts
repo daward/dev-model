@@ -10,9 +10,9 @@ export function createNeedFactory(
   nextImplementationIndex: () => number = () => 0,
 ): NeedFactory {
   const implementation = createImplementationFactory(
-    configuration, seed, nextImplementationIndex);
+      configuration, seed, nextImplementationIndex);
   const questions = createQuestionFactory(
-    configuration, implementation.planImplementation);
+      configuration, implementation.planImplementation);
 
   return {
     ...questions,
