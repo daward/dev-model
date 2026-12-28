@@ -21,6 +21,7 @@ interface ProjectExposure extends QuestionDiscovery {
   actualRemaining(): number;
   reconcileScope(): void;
   discoverImplementation(probability: number): void;
+  requiresImplementationDiscovery(): boolean;
 }
 
 /** The channels share exposure, confidence and the transfer of hidden needs. */
@@ -195,13 +196,13 @@ export class DetectionChannels implements DetectionExecution {
   }
 
   investments(
-    needs: Pick<NeedFactory, 'estimateQuestion'> & {readonly requiresImplementationDiscovery: boolean},
+    needs: Pick<NeedFactory, 'estimateQuestion'>,
     policy: DetectionPolicy,
   ) {
     const context = () => ({project: this.project.context(), needs, codeReview: this.review});
     const acquisition = this.channels[Channel.FutureWhat].implementationDiscovery(
         () => this.project.context(), this, {
-          availability: () => needs.requiresImplementationDiscovery
+          availability: () => this.project.requiresImplementationDiscovery()
               ? 'required' : 'unavailable',
           afterExecution: () => {
             if (policy.inPeriod) {
@@ -216,7 +217,7 @@ export class DetectionChannels implements DetectionExecution {
           if (!policy.scheduled) {
             return 'optional';
           }
-          return policy.allowsDetection(true) && !needs.requiresImplementationDiscovery
+          return policy.allowsDetection(true) && !this.project.requiresImplementationDiscovery()
               ? 'required' : 'unavailable';
         },
         afterExecution: () => policy.recordDetection(),

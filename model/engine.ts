@@ -24,7 +24,9 @@ import {
 } from './random.js';
 import {InvestmentQueue} from './investment-queue.js';
 import {
-  AlignmentNeeds,
+  AlignmentReport,
+  ImplementationWork,
+  QuestionCollection,
   questionStatistics,
 } from './alignment-needs/index.js';
 import type {Investment, InvestmentContext} from './types.js';
@@ -51,7 +53,9 @@ class Simulation {
   private expenditure: number;
   private elapsed: number;
   private readonly queue = new InvestmentQueue();
-  private readonly alignmentNeeds: AlignmentNeeds;
+  private readonly implementation: ImplementationWork;
+  private readonly questions: QuestionCollection;
+  private readonly alignmentReport: AlignmentReport;
   private readonly investmentContext: InvestmentContext;
   private readonly startingExpenditure: number;
   private readonly startingExposedWork: number;
@@ -101,13 +105,15 @@ class Simulation {
       initialAccepted,
       snapshot,
       elapsed: () => this.elapsed,
-      restoreComplexity: amount => this.alignmentNeeds.restoreComplexity(amount),
-      context: () => this.alignmentNeeds.context(),
-      actualRemaining: () => this.alignmentNeeds.actualRemaining,
-      discoverQuestion: (channel, random) => this.alignmentNeeds.discoverQuestion(channel, random),
-      reconcileScope: () => this.alignmentNeeds.reconcileScope(),
+      restoreComplexity: amount => this.implementation.restoreComplexity(amount),
+      context: () => this.implementation.context(),
+      actualRemaining: () => this.questions.actualRemaining,
+      discoverQuestion: (channel, random) => this.questions.discoverQuestion(channel, random),
+      reconcileScope: () => this.questions.reconcileScope(),
       discoverImplementation: probability =>
-        this.alignmentNeeds.discoverImplementation(probability),
+        this.implementation.discoverImplementation(probability),
+      requiresImplementationDiscovery: () =>
+        this.implementation.requiresImplementationDiscovery,
     }, discoveryStreams);
     this.project = createProject({
       actualScope: configuration.T0,
@@ -116,30 +122,32 @@ class Simulation {
     });
     this.validateEconomicConfiguration();
     this.expenditure = snapshot?.expenditure ?? 0;
-    this.alignmentNeeds = new AlignmentNeeds(configuration, seed, {
+    this.implementation = new ImplementationWork(configuration, seed, {
       queue: this.queue,
-      releasePolicy: this.releasePolicy,
-      channels: this.channels.questionChannels,
       state: this.project,
       canBuild: () => !this.detectionPolicy.inPeriod,
       acceptance: this.channels.acceptance,
-      addScope: amount => this.channels.addScope(amount),
-      questionExecution: {
-        duringResolution: effort => this.channels.duringResolution(effort),
-      },
-      implementationExecution: {
-        start: () => this.recordFirstBuild(),
-        duringImplementation: (effort, amount) =>
-          this.channels.duringImplementation(effort, amount),
-      },
+      start: () => this.recordFirstBuild(),
+      duringImplementation: (effort, amount) =>
+        this.channels.duringImplementation(effort, amount),
       log: (action, details) => this.log(action, details),
     });
+    this.questions = new QuestionCollection(configuration, seed, {
+      queue: this.queue,
+      state: this.project,
+      releasePolicy: this.releasePolicy,
+      channels: this.channels.questionChannels,
+      acceptance: this.channels.acceptance,
+      addScope: amount => this.channels.addScope(amount),
+      duringResolution: effort => this.channels.duringResolution(effort),
+    }, this.implementation);
     for (const investment of this.channels.investments(
-        this.alignmentNeeds, this.detectionPolicy)) {
+        this.questions, this.detectionPolicy)) {
       this.queue.add(investment);
     }
     if (snapshot) {
-      this.alignmentNeeds.restore(snapshot);
+      this.questions.restore(snapshot);
+      this.implementation.restore(snapshot);
     }
     this.reconcileInitialScope();
     this.channels.validateAcceptance();
@@ -153,12 +161,16 @@ class Simulation {
     this.budget = options.budget
       ?? 10 * configuration.T0 / configuration.kB;
     this.startElapsed = this.elapsed;
-    this.alignmentNeeds.recordInitialState(!!snapshot?.implementation);
+    this.alignmentReport = new AlignmentReport(
+        this.project, this.implementation, this.questions, {
+          fixedScope: this.fixedScope,
+          restoredImplementation: !!snapshot?.implementation,
+        });
     this.deferUntilBuiltUnits = options.timingFirstAction?.deferBuild ?? 0;
     const forcedResolution = options.timingFirstAction?.resolve;
     if (forcedResolution !== undefined) {
       this.forcedActions.push(() => {
-        const need = this.alignmentNeeds.questions[forcedResolution];
+        const need = this.questions.questions[forcedResolution];
         check(!!need, 'resolution requires a known need');
         return need;
       });
@@ -198,13 +210,13 @@ class Simulation {
       const expectedCorrection = questionStatistics(this.configuration, Channel.FutureWhat)
         .expectedScopeCorrection;
       const initialScope = this.configuration.initial_understood_scope ?? Math.max(
-        this.alignmentNeeds.acceptedWork,
+        this.implementation.acceptedWork,
         this.project.actualScope
         - this.channels.futureWhatHiddenNeeds * expectedCorrection
       );
       check(
         Number.isFinite(initialScope)
-        && initialScope >= this.alignmentNeeds.acceptedWork,
+        && initialScope >= this.implementation.acceptedWork,
         'invalid initial understood scope'
       );
       this.project.correctUnderstoodScope(initialScope - this.project.understoodScope);
@@ -220,15 +232,15 @@ class Simulation {
 
   private log(action: string, details: Record<string, number> = {}) {
     if (this.options.trace || this.options.onEvent) {
-      const needs = this.alignmentNeeds.summarizeNeeds();
+      const needs = this.alignmentReport.summarizeNeeds();
       const event = {
         action,
         expenditure: this.expenditure,
-        acceptedWork: this.alignmentNeeds.acceptedWork,
+        acceptedWork: this.implementation.acceptedWork,
         understoodScope: this.project.understoodScope,
         ...this.channels.acceptanceState(this.elapsed),
         ...this.channels.confidenceState,
-        ...(this.fixedScope ? this.alignmentNeeds.actualState : {}),
+        ...(this.fixedScope ? this.questions.actualState : {}),
         open_alignment_needs: needs.open,
         open_implementation_needs: needs.implementationOpen,
         open_question_needs: needs.openQuestions,
@@ -291,12 +303,13 @@ class Simulation {
 
   private snapshot(): Snapshot {
     return ({
-      acceptedWork: this.alignmentNeeds.acceptedWork,
+      acceptedWork: this.implementation.acceptedWork,
       understoodScope: this.project.understoodScope,
       hiddenNeeds: this.channels.hiddenNeeds,
       expenditure: this.expenditure,
-      ...this.alignmentNeeds.snapshot(),
-      remainingImplementation: this.alignmentNeeds.remainingWork,
+      ...this.questions.snapshot(),
+      ...this.implementation.snapshot(),
+      remainingImplementation: this.implementation.remainingWork,
       ...this.channels.acceptanceSnapshot(),
       elapsedDays: this.elapsed,
       ...(this.detectionPolicy.scheduled ? {
@@ -309,8 +322,8 @@ class Simulation {
     return {
       total: this.expenditure,
       limit: this.budget,
-      building: this.alignmentNeeds.buildingEffort,
-      resolution: this.alignmentNeeds.resolutionEffort,
+      building: this.implementation.buildingEffort,
+      resolution: this.questions.resolutionEffort,
       ...this.channels.expenditureSummary,
       beforeFirstBuild: this.firstBuild ?? 0,
       ...(this.fixedScope && audit ? {
@@ -350,7 +363,7 @@ class Simulation {
 
   private result(complete: boolean): SimulationResult {
     const audit = complete
-        ? this.alignmentNeeds.audit(this.channels.hiddenNeeds)
+        ? this.questions.audit(this.channels.hiddenNeeds)
         : undefined;
     const release = this.summarizeRelease();
     const timing = this.summarizeTiming();
@@ -361,10 +374,10 @@ class Simulation {
     return {
       days: reviews ? this.elapsed : this.expenditure / this.configuration.R,
       expenditure: this.summarizeExpenditure(audit),
-      implementation: this.alignmentNeeds.summarizeImplementation(
+      implementation: this.alignmentReport.summarizeImplementation(
           audit, this.options.trace ?? false),
       confidence: this.channels.summarizeConfidence(confidenceDays, elapsed > 0),
-      alignmentNeeds: this.alignmentNeeds.summarizeNeeds(),
+      alignmentNeeds: this.alignmentReport.summarizeNeeds(),
       ...(audit ? {audit} : {}),
       ...(release ? {release} : {}),
       ...(reviews ? {reviews} : {}),
@@ -394,7 +407,7 @@ class Simulation {
   }
 
   private step(): SimulationResult | undefined {
-    const remainingWork = this.alignmentNeeds.remainingWork;
+    const remainingWork = this.implementation.remainingWork;
     this.recordProgress(remainingWork);
     this.recordCheckpoints();
     this.queue.prepare();
@@ -404,13 +417,13 @@ class Simulation {
       return undefined;
     }
 
-    const atRelease = this.alignmentNeeds.readyForRelease;
+    const atRelease = this.implementation.readyForRelease;
     this.updateSchedule(atRelease);
     if (atRelease) {
       if (this.releasePolicy.prepareRelease(
           {
-            questions: () => this.alignmentNeeds.questions,
-            context: this.alignmentNeeds.context(),
+            questions: () => this.questions.questions,
+            context: this.implementation.context(),
             channels: this.channels,
           }, this.investmentContext)) {
         this.checkAccounting();
@@ -419,7 +432,7 @@ class Simulation {
       return undefined;
     }
 
-    const allowOptional = this.alignmentNeeds.builtUnits + 1e-9 >= this.deferUntilBuiltUnits;
+    const allowOptional = this.implementation.builtUnits + 1e-9 >= this.deferUntilBuiltUnits;
     const action = this.queue.best(allowOptional);
     const forced = this.forcedActions.shift();
     if (forced) {
@@ -448,11 +461,11 @@ class Simulation {
 
   private recordTimingDecision(action: Investment | undefined, remainingWork: number): void {
     if (!this.options.timingLookahead || remainingWork <= 1e-9 ||
-        this.alignmentNeeds.questions.some(need => need === action)) {
+        this.questions.questions.some(need => need === action)) {
       return;
     }
     this.timingDecisions++;
-    if ((!action || action === this.alignmentNeeds.nextImplementation()) && this.alignmentNeeds.identifiedWork > 1e-9) {
+    if ((!action || action === this.implementation.nextImplementation()) && this.implementation.identifiedWork > 1e-9) {
       this.timingDeferrals++;
     }
   }
@@ -467,7 +480,7 @@ class Simulation {
       };
     }
     check(
-      this.alignmentNeeds.identifiedWork <= remainingWork + 1e-6,
+      this.implementation.identifiedWork <= remainingWork + 1e-6,
       'queue balance'
     );
 
@@ -479,15 +492,15 @@ class Simulation {
       const checkpoint: ResearchCheckpoint = {
         checkpoint: this.checkpointTargets[this.nextCheckpointIndex],
         expenditure: this.expenditure,
-        buildingEffort: this.alignmentNeeds.buildingEffort,
+        buildingEffort: this.implementation.buildingEffort,
         existingDetectionEffort: detection.existingDetection,
         futureDetectionEffort: detection.futureDetection,
-        resolutionEffort: this.alignmentNeeds.resolutionEffort,
+        resolutionEffort: this.questions.resolutionEffort,
         reviewEffort: this.channels.reviewEffort,
-        acceptedWork: this.alignmentNeeds.acceptedWork,
+        acceptedWork: this.implementation.acceptedWork,
         understoodScope: this.project.understoodScope,
-        pendingWork: this.alignmentNeeds.pendingWork,
-        ...(this.fixedScope ? this.alignmentNeeds.actualState : {})
+        pendingWork: this.implementation.pendingWork,
+        ...(this.fixedScope ? this.questions.actualState : {})
       };
       this.checkpoints.push(checkpoint);
       this.options.onCheckpoint?.({...checkpoint}, this.snapshot());
@@ -506,13 +519,13 @@ class Simulation {
     const detection = this.channels.expenditureSummary;
     check(
       Math.abs(
-        this.expenditure - this.startingExpenditure - this.alignmentNeeds.buildingEffort -
-        detection.existingDetection - detection.futureDetection - this.alignmentNeeds.resolutionEffort - this.channels.reviewEffort
+        this.expenditure - this.startingExpenditure - this.implementation.buildingEffort -
+        detection.existingDetection - detection.futureDetection - this.questions.resolutionEffort - this.channels.reviewEffort
       ) < 1e-6 &&
-      Math.abs(this.project.completedWork - this.startingExposedWork - this.alignmentNeeds.builtUnits
-        + this.alignmentNeeds.invalidatedWork) < 1e-6 &&
-      Math.abs(this.project.understoodScope - this.alignmentNeeds.initialUnderstoodScope
-        - this.alignmentNeeds.correctedScope) < 1e-6,
+      Math.abs(this.project.completedWork - this.startingExposedWork - this.implementation.builtUnits
+        + this.questions.invalidatedWork) < 1e-6 &&
+      Math.abs(this.project.understoodScope - this.alignmentReport.initialUnderstoodScope
+        - this.questions.correctedScope) < 1e-6,
       'accounting'
     );
 

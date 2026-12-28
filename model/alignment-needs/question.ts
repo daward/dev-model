@@ -13,6 +13,9 @@ import type {
   InvestmentContext,
   InvestmentAvailability,
   NeedFactory,
+  ImplementationNeed,
+  Project,
+  WorkAcceptance,
   QuestionSnapshot,
   Resolution,
   ResolutionContext,
@@ -23,7 +26,11 @@ export interface QuestionExecution {
   readonly tracksActualScope: boolean;
   duringResolution(effort: number): void;
   recordEffort(effort: number): void;
-  apply(resolution: Resolution): number;
+  readonly state: Project;
+  readonly acceptance: WorkAcceptance;
+  recordResolution(loss: number, correction: number): void;
+  resizeImplementation(previousRemaining: number, needs: ImplementationNeed[]): void;
+  addScope(amount: number): void;
 }
 
 type QuestionFactory = Pick<
@@ -203,13 +210,29 @@ class Question implements EstimatedQuestion {
     execution.recordEffort(cost);
     project.remove(this);
     const resolution = this.resolve(this.readContext());
-    const appliedCorrection = execution.apply(resolution);
+    const appliedCorrection = this.applyResolution(resolution, execution);
     project.log('resolve', {
       channel: this.channel,
       n: appliedCorrection,
       invalidatedWork: resolution.implementationInvalidated,
       ...(execution.tracksActualScope ? {cost} : {}),
     });
+  }
+
+  private applyResolution(resolution: Resolution, execution: QuestionExecution): number {
+    const {state, acceptance} = execution;
+    const previousRemaining = Math.max(0, state.understoodScope - state.completedWork);
+    const loss = resolution.implementationInvalidated;
+    const fraction = state.completedWork > 0 ? loss / state.completedWork : 0;
+    state.invalidateWork(loss);
+    acceptance.invalidate(fraction);
+    const correction = state.correctUnderstoodScope(resolution.scopeCorrection);
+    execution.recordResolution(loss, correction);
+    execution.resizeImplementation(previousRemaining, resolution.createNeeds());
+    if (correction > 0 && !execution.tracksActualScope) {
+      execution.addScope(correction);
+    }
+    return correction;
   }
 
   /** Compare resolving now with carrying this question to release. */
