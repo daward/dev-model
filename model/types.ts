@@ -1,16 +1,23 @@
-import type {Mark,ExaminationPolicyState} from './config.js';
-import type {NeedComplexity} from './economics.js';
-import type {BuildQueue,StoryResolution} from './build-queue.js';
-
-export interface PendingReview extends Partial<NeedComplexity> { amount: number; ready: number; opportunities: number; }
+import type { Mark, ExaminationPolicyState } from './config.js';
+import type { NeedComplexity } from './economics.js';
+import type { BuildQueue, StoryResolution } from './build-queue.js';
+export interface PendingReview extends Partial<NeedComplexity> {
+    amount: number;
+    ready: number;
+    opportunities: number;
+}
 export interface Snapshot {
     pending?: PendingReview[];
     openPending?: number;
     openOpportunities?: number;
     elapsed?: number;
+    /** Accepted implementation (work units). */
     I: number;
+    /** Understood scope (work units). */
     T: number;
+    /** Expected hidden alignment needs by channel. */
     H: number[];
+    /** Expenditure (person-days). */
     E: number;
     known: Mark[];
     gross: number;
@@ -30,8 +37,8 @@ export interface ResearchCheckpoint {
     investment: number;
     scope: number;
     pending: number;
-    actual_scope?:number;
-    actual_remaining_work?:number;
+    actual_scope?: number;
+    actual_remaining_work?: number;
 }
 export interface Forecast {
     checkpoint: number;
@@ -47,7 +54,10 @@ export interface Forecast {
     lo_days?: number;
     hi_days?: number;
     pending?: number;
-    CIwhat?:number; CIhow?:number; CFwhat?:number; CFhow?:number;
+    CIwhat?: number;
+    CIhow?: number;
+    CFwhat?: number;
+    CFhow?: number;
 }
 export interface Event {
     action: string;
@@ -91,9 +101,19 @@ export interface Options {
     /** Deprecated timing option; all economic decisions use direct marginal value. */
     timingAnalytic?: boolean | 'resolution-aware' | 'repeated';
     /** Deprecated research option; no action forecast or sampling is performed. */
-    timingLookahead?: {samples:number; maxStories:number};
+    timingLookahead?: {
+        samples: number;
+        maxStories: number;
+    };
     /** Internal counterfactual first action, not a production timing policy. */
-    timingFirstAction?: { review?: {j:number;x:number}; resolve?:number; deferBuild?:number };
+    timingFirstAction?: {
+        review?: {
+            j: number;
+            x: number;
+        };
+        resolve?: number;
+        deferBuild?: number;
+    };
     trace?: boolean;
     onEvent?: (event: Event) => void;
     snapshot?: Snapshot;

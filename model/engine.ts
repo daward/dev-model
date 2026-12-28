@@ -1,379 +1,905 @@
-import type {Config,Mark} from './config.js';
-import type {Options,Result,Event,Forecast,ResearchCheckpoint,Snapshot} from './types.js';
-import {check,sum,range,best} from './common.js';
-import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,resolutionExpense,detectionValue,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,reviewDiscoveryFraction,detectionRate,decay,flow,detectionEffectiveness,efficientDetectionEffort,detectionDurations} from './economics.js';
-import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier,Random,seedOf} from './random.js';
-import {BuildQueue,implementationExtent,IMPLEMENTATION_NEED_MEAN} from './build-queue.js';
-import type {BuildingUncertainty} from './build-queue.js';
-import {acceptancePlan,acceptanceIncrement} from './acceptance.js';
-import type {Candidate} from './timing.js';
-import {captureForecast} from './forecast.js';
-import {assembleResult} from './result.js';
+import type { Config, Mark } from './config.js';
+import type { Options, Result, Event, Forecast, ResearchCheckpoint, Snapshot } from './types.js';
+import { check, sum, best } from './common.js';
+import {
+    Channel,
+    detectionChannels,
+    isExisting,
+    uncertaintyShare,
+    boundedScopeCorrection,
+    combined,
+    confidence,
+    detectionSensitivity,
+    detectionCost,
+    examinationSize,
+    questionComplexity,
+    invalidatedWork,
+    resolutionWork,
+    resolutionExpense,
+    detectionValue,
+    knownResolutionEconomics,
+    knownConsequenceValue,
+    resolveAtRelease,
+    implementationComplexity,
+    reviewCost,
+    reviewDiscoveryFraction,
+    detectionRate,
+    decay,
+    flow,
+    detectionEffectiveness,
+    efficientDetectionEffort,
+    detectionDurations
+} from './economics.js';
+import { scopeDistribution, prior, DiscoveryStreams, buildMultiplier, Random, seedOf } from './random.js';
+import { BuildQueue, implementationExtent, IMPLEMENTATION_NEED_MEAN } from './build-queue.js';
+import type { BuildingUncertainty } from './build-queue.js';
+import { acceptancePlan, acceptanceIncrement } from './acceptance.js';
+import type { Candidate } from './timing.js';
+import { captureForecast } from './forecast.js';
+import { assembleResult } from './result.js';
+export function simulate(configuration: Config, seed: number, options: Options = {}): Result {
+    const trigger = configuration.examination_trigger ?? 'economic';
+    const interval = configuration.examination_interval;
+    const scheduled = trigger !== 'economic';
+    const fixedScope = configuration.world_model === 'fixed_scope';
+    const trackActualScope = fixedScope || configuration.world_model === 'actual_scope';
+    check(configuration.world_model === undefined || configuration.world_model === 'legacy' || trackActualScope, 'invalid world model');
+    check(
+        ['economic', 'progress', 'time'].includes(trigger) &&
+        (scheduled ? Number.isFinite(interval) && interval! >= .01 && (trigger !== 'progress' || interval! <= 100) : interval === undefined),
+        'invalid examination policy'
+    );
+    const restoredSchedule = options.snapshot?.examination_policy_state;
+    check(!scheduled || !options.snapshot || !!restoredSchedule, 'scheduled examination snapshot requires policy state');
+    check(
+        !restoredSchedule || (scheduled && Number.isSafeInteger(restoredSchedule.next) && restoredSchedule.next >= 0 && typeof restoredSchedule.active === 'boolean' && (!restoredSchedule.active || restoredSchedule.next > 0)),
+        'invalid examination policy state'
+    );
+    let nextExamination = restoredSchedule?.next ?? 0;
+    let examinationActive = restoredSchedule?.active ?? false;
+    let examinationPeriods = 0;
+    let scheduledDetectionPerformed = restoredSchedule?.reviewed ?? false;
+    const discoveryStreams = new DiscoveryStreams(seed);
+    const consequencePriors = Array.from({ length: Object.keys(Channel).length }, (_, channel) => prior(configuration, channel));
+    const decayRates = decay(configuration);
+    check(
+        Number.isFinite(configuration.scope_change_magnitude) &&
+        configuration.scope_change_magnitude >= 0 &&
+        Number.isFinite(configuration.confidence_decay) &&
+        configuration.confidence_decay >= 0 &&
+        configuration.R > 0 &&
+        configuration.kB > 0 &&
+        detectionChannels.every(channel => {
+            const effectiveness = detectionEffectiveness(configuration, channel);
+            const sensitivity = detectionSensitivity(configuration, channel);
+            return Number.isFinite(effectiveness) &&
+                effectiveness >= 0 &&
+                effectiveness <= 1 &&
+                detectionCost(configuration, channel) >= 0 &&
+                Number.isFinite(sensitivity) &&
+                sensitivity > 0;
+        }) &&
+        configuration.kR > 0 &&
+        configuration.thetaI > 0 &&
+        configuration.thetaF > 0 &&
+        configuration.CG > 0 &&
+        configuration.CG < 1 &&
+        configuration.build_variability >= 0 &&
+        configuration.build_variability < 1,
+        'invalid configuration'
+    );
 
-export function simulate(p: Config, seed: number, o: Options = {}): Result {
-    const trigger=p.examination_trigger??'economic', interval=p.examination_interval;
-    const scheduled=trigger!=='economic', fixedScope=p.world_model==='fixed_scope', trackActual=fixedScope||p.world_model==='actual_scope';
-    check(p.world_model===undefined||p.world_model==='legacy'||trackActual,'invalid world model');
-    check(['economic','progress','time'].includes(trigger) &&
-        (scheduled ? Number.isFinite(interval)&&interval!>=.01&&(trigger!=='progress'||interval!<=100) : interval===undefined), 'invalid examination policy');
-    const restored=o.snapshot?.examination_policy_state;
-    check(!scheduled||!o.snapshot||!!restored,'scheduled examination snapshot requires policy state');
-    check(!restored||(scheduled&&Number.isSafeInteger(restored.next)&&restored.next>=0&&typeof restored.active==='boolean'&&(!restored.active||restored.next>0)),'invalid examination policy state');
-    let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0, periodReviewed=restored?.reviewed??false;
-    const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), d = decay(p);
-    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => Number.isFinite(detectionEffectiveness(p,j)) && detectionEffectiveness(p,j)>=0 && detectionEffectiveness(p,j)<=1 && detectionCost(p,j) >= 0 && Number.isFinite(detectionSensitivity(p,j)) && detectionSensitivity(p,j)>0) && p.kR > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
-    // H is the expected number of hidden alignment needs. Confidence is
-    // P(no hidden needs) = exp(-H); neither H nor discovery counts depend on
-    // the probability that a need has a particular consequence.
-    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
-    if(fixedScope&&!o.snapshot){
+    // Hidden needs are a Poisson mean. Confidence is the probability of zero
+    // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
+    let acceptedWork = options.snapshot?.I ?? configuration.I0;
+    let understoodScope = options.snapshot?.T ?? configuration.T0;
+    const hiddenNeeds = options.snapshot?.H.slice() ?? Array.from(
+        { length: Object.keys(Channel).length },
+        (_, channel) => {
+            if (channel === Channel.CodeReview) {
+                return 0;
+            }
+
+            const initialConfidence = isExisting(channel) ? configuration.CI0 : configuration.CF0;
+            if (initialConfidence !== null) {
+                return uncertaintyShare * -Math.log(initialConfidence);
+            }
+
+            // Initial needs are proportional to the relevant scope, divided
+            // equally between what and how. Legacy worlds use total scope.
+            let relevantScope = understoodScope;
+            if (fixedScope) {
+                relevantScope = isExisting(channel)
+                    ? acceptedWork
+                    : Math.max(0, configuration.T0 - acceptedWork);
+            }
+            return uncertaintyShare * (configuration.density * relevantScope);
+        }
+    );
+    let expenditure = options.snapshot?.E ?? 0;
+    let knownNeeds = options.snapshot?.known.map(x => [...x] as Mark) ?? [];
+    let totalBuiltUnits = options.snapshot?.gross ?? 0;
+    let nextBuildUnit = options.snapshot?.trial ?? 1;
+    if (fixedScope && !options.snapshot) {
         // The initial understood estimate uses the existing scope-change prior,
         // not a second random world or pre-generated list of uncertainties.
-        const expectedCorrection=sum(scopeDistribution(p,1).map(([probability,change])=>probability*change));
-        T=p.initial_understood_scope??Math.max(I,p.T0-H[1]*expectedCorrection);
-        check(Number.isFinite(T)&&T>=I,'invalid initial understood scope');
-        if(H[0]+H[1]<=1e-12)check(Math.abs(T-p.T0)<1e-8,'perfect understanding requires the true scope estimate');
+        const expectedCorrection = sum(scopeDistribution(configuration, Channel.FutureWhat).map(([probability, change]) => probability * change));
+        understoodScope = configuration.initial_understood_scope ?? Math.max(acceptedWork, configuration.T0 - hiddenNeeds[Channel.FutureWhat] * expectedCorrection);
+        check(Number.isFinite(understoodScope) && understoodScope >= acceptedWork, 'invalid initial understood scope');
+        if (hiddenNeeds[Channel.ExistingWhat] + hiddenNeeds[Channel.FutureWhat] <= 1e-12) {
+            check(Math.abs(understoodScope - configuration.T0) < 1e-8, 'perfect understanding requires the true scope estimate');
+        }
     }
-    if(fixedScope&&o.snapshot){
-        let gap=p.T0-T;
-        for(const [j,,n] of known){check(Math.abs(n-boundedScopeCorrection(j,n,gap))<1e-8,'snapshot scope correction exceeds fixed target');gap-=n;}
+    if (fixedScope && options.snapshot) {
+        let scopeGap = configuration.T0 - understoodScope;
+        for (const [channel, , scopeCorrection] of knownNeeds) {
+            check(Math.abs(scopeCorrection - boundedScopeCorrection(channel, scopeCorrection, scopeGap)) < 1e-8, 'snapshot scope correction exceeds fixed target');
+            scopeGap -= scopeCorrection;
+        }
     }
-    const gated = p.reviewRequired ?? false, latency = p.tDB ?? 0, reviewerCost = p.fDB ?? .25, reviewRate = p.kDB ?? 5;
-    check(!gated || (p.R >= 2 && Number.isFinite(latency) && latency >= 0 && Number.isFinite(reviewerCost) && reviewerCost > 0 && Number.isFinite(reviewRate) && reviewRate >= 0), 'invalid review configuration');
-    let elapsed = o.snapshot?.elapsed ?? E/p.R, openPending = o.snapshot?.openPending ?? 0, openOpportunities = o.snapshot?.openOpportunities ?? 0;
-    const pending = o.snapshot?.pending?.map(x=>({...x})) ?? [];
-    const P = () => openPending + sum(pending.map(x=>x.amount));
-    const exposed = () => I + P();
-    examinationSize(1,p.requirements_complexity); examinationSize(1,p.code_complexity);
+    const reviewRequired = configuration.reviewRequired ?? false;
+    const latency = configuration.tDB ?? 0;
+    const reviewerCost = configuration.fDB ?? .25;
+    const reviewRate = configuration.kDB ?? 5;
+    check(
+        !reviewRequired || (configuration.R >= 2 && Number.isFinite(latency) && latency >= 0 && Number.isFinite(reviewerCost) && reviewerCost > 0 && Number.isFinite(reviewRate) && reviewRate >= 0),
+        'invalid review configuration'
+    );
+    let elapsed = options.snapshot?.elapsed ?? expenditure / configuration.R;
+    let unsubmittedWork = options.snapshot?.openPending ?? 0;
+    let unsubmittedReviewOpportunities = options.snapshot?.openOpportunities ?? 0;
+    const pendingReviews = options.snapshot?.pending?.map(x => ({ ...x })) ?? [];
+    const pendingWork = () => unsubmittedWork + sum(pendingReviews.map(x => x.amount));
+    const exposedWork = () => acceptedWork + pendingWork();
+    examinationSize(1, configuration.requirements_complexity);
+    examinationSize(1, configuration.code_complexity);
     // Only already-realized discoveries are counted. Undiscovered consequences are
     // still drawn by the existing stochastic examination mechanism, not seeded.
-    let actualScope=fixedScope?p.T0:T+sum(known.map(item=>item[2]));
-    const actualRemaining=()=>{
+    let actualScope = fixedScope ? configuration.T0 : understoodScope + sum(knownNeeds.map(item => item[2]));
+    const actualRemaining = () => {
         // Existing unresolved consequences may require rebuilding. Reuse the
         // same invalidation formula as the audit, without generating any marks.
-        let valid=exposed();
-        for(const [j,,,r] of known)valid-=invalidatedWork(p,j,valid,r);
-        return Math.max(0,Math.max(0,actualScope)-valid);
+        let validWork = exposedWork();
+        for (const [channel, , , severity] of knownNeeds) {
+            validWork -= invalidatedWork(configuration, channel, validWork, severity);
+        }
+        return Math.max(0, Math.max(0, actualScope) - validWork);
     };
-    const actualState=()=>({actual_scope:Math.max(0,actualScope),actual_remaining_work:actualRemaining(),...(fixedScope?{actual_useful_work:Math.max(0,p.T0-actualRemaining()),actual_unnecessary_work:Math.max(0,exposed()-(p.T0-actualRemaining()))}:{})});
-    const initialActual=trackActual?actualState():undefined;
-    const detectionSize = (j:number) => examinationSize(isExisting(j) ? exposed() : T-exposed(),questionComplexity(p,j));
-    const physicalSize = (j:number) => trackActual&&!isExisting(j)?examinationSize(actualRemaining(),questionComplexity(p,j)):detectionSize(j);
-    const submit = (item?:BuildingUncertainty) => { if(openPending > 1e-9) {const complexity=item?{requirements_complexity:item.requirements_complexity,code_complexity:item.code_complexity}:implementationComplexity(p,openPending,T);pending.push({amount:openPending,ready:elapsed+latency,opportunities:openOpportunities,...complexity});openPending=0;openOpportunities=0;} };
-    if(o.snapshot&&!o.snapshot.queue&&openPending>1e-9)throw Error('Snapshot must include active implementation need');
-    const queue = o.snapshot?.queue?.copy() ?? new BuildQueue(Math.max(0, T - exposed())), startE = E, startI = exposed(), startT = T, budget = o.budget ?? 10 * p.T0 / p.kB;
-    const identifyImplementation=(amount:number)=>{
-        const extent=implementationExtent(seed,queue.added,amount);
-        return queue.identifyFromDetection(extent,p,T);
+    const actualState = () => ({
+        actual_scope: Math.max(0, actualScope),
+        actual_remaining_work: actualRemaining(),
+        ...(fixedScope ? {
+            actual_useful_work: Math.max(0, configuration.T0 - actualRemaining()),
+            actual_unnecessary_work: Math.max(0, exposedWork() - (configuration.T0 - actualRemaining()))
+        } : {})
+    });
+    const initialActual = trackActualScope ? actualState() : undefined;
+    const detectionSize = (channel: number) => examinationSize(isExisting(channel) ? exposedWork() : understoodScope - exposedWork(), questionComplexity(configuration, channel));
+    const actualDetectionSize = (channel: number) => trackActualScope && !isExisting(channel) ? examinationSize(actualRemaining(), questionComplexity(configuration, channel)) : detectionSize(channel);
+    const submitForReview = (item?: BuildingUncertainty) => {
+        if (unsubmittedWork > 1e-9) {
+            const complexity = item ? {
+                requirements_complexity: item.requirements_complexity,
+                code_complexity: item.code_complexity
+            } : implementationComplexity(configuration, unsubmittedWork, understoodScope);
+            pendingReviews.push({
+                amount: unsubmittedWork,
+                ready: elapsed + latency,
+                opportunities: unsubmittedReviewOpportunities,
+                ...complexity
+            });
+            unsubmittedWork = 0;
+            unsubmittedReviewOpportunities = 0;
+        }
+    };
+    if (options.snapshot && !options.snapshot.queue && unsubmittedWork > 1e-9) {
+        throw Error('Snapshot must include active implementation need');
+    }
+    const queue = options.snapshot?.queue?.copy() ?? new BuildQueue(Math.max(0, understoodScope - exposedWork()));
+    const startingExpenditure = expenditure;
+    const startingExposedWork = exposedWork();
+    const startingScope = understoodScope;
+    const budget = options.budget ?? 10 * configuration.T0 / configuration.kB;
+    const identifyImplementation = (amount: number) => {
+        const extent = implementationExtent(seed, queue.added, amount);
+        return queue.identifyFromDetection(extent, configuration, understoodScope);
     };
     // A separate stream keeps implementation acquisition independent of question discovery.
-    const implementationDiscovery = new Random(seedOf(seed,1000037,712));
-    function discoverImplementation(probability:number) {
-        const unknown=queue.unidentified;
-        const opportunities=Math.ceil(unknown/IMPLEMENTATION_NEED_MEAN);
-        for(let i=0;i<opportunities;i++) {
-            if(implementationDiscovery.random()>=probability)continue;
-            if(!identifyImplementation(queue.unidentified))break;
-            const item=queue.items[queue.items.length-1];
-            log('implementation_need_identified',{size:item.initial,requirements_complexity:item.requirements_complexity,code_complexity:item.code_complexity,channel:1});
+    const implementationDiscovery = new Random(seedOf(seed, 1000037, 712));
+    function discoverImplementation(probability: number) {
+        const unknown = queue.unidentified;
+        const opportunities = Math.ceil(unknown / IMPLEMENTATION_NEED_MEAN);
+        for (let i = 0; i < opportunities; i++) {
+            if (implementationDiscovery.random() >= probability) {
+                continue;
+            }
+            if (!identifyImplementation(queue.unidentified)) {
+                break;
+            }
+            const item = queue.items[queue.items.length - 1];
+            log(
+                'implementation_need_identified',
+                {
+                    size: item.initial,
+                    requirements_complexity: item.requirements_complexity,
+                    code_complexity: item.code_complexity,
+                    channel: Channel.FutureWhat
+                }
+            );
         }
     }
-    function resizeImplementation(target:number) {
-        const active=queue.items[0],increase=queue.resize(target);
-        if(gated&&openPending>1e-9&&active&&!queue.items.includes(active))submit(active);
-        let remainder=increase;
-        while(remainder>1e-9){
-            const previous=queue.identified;
-            if(!identifyImplementation(remainder))break;
-            remainder-=queue.identified-previous;
+    function resizeImplementation(target: number) {
+        const active = queue.items[0];
+        const increase = queue.resize(target);
+        if (reviewRequired && unsubmittedWork > 1e-9 && active && !queue.items.includes(active)) {
+            submitForReview(active);
+        }
+        let remainder = increase;
+        while (remainder > 1e-9) {
+            const previous = queue.identified;
+            if (!identifyImplementation(remainder)) {
+                break;
+            }
+            remainder -= queue.identified - previous;
         }
     }
-    let carriedRate = o.snapshot?.carried_rate ?? null;
-    const currentMultiplier = () => carriedRate ?? buildMultiplier(seed, Math.trunc(trial), p.build_variability);
-    const startElapsed=elapsed; let reviewEffort=0, idleDays=0, reviewedBatches=0, peakPending=P(), pendingArea=0;
-    const initialIdentified=known.length+(o.snapshot?.queue?0:pending.length);
-    const examination = [0,0,0,0,0];
-    let B = 0, D = 0, F = 0, Z = 0, L = 0, N = 0, builtUnits = 0, firstBuild: number | undefined, firstCF: number | undefined;
-    let timingDecisions=0, timingDeferrals=0, deferUntil=o.timingFirstAction?.deferBuild??0, forcedReview=o.timingFirstAction?.review, forcedResolution=o.timingFirstAction?.resolve;
-
-
-    let firstImplementationEffort:number|undefined, firstImplementationDay:number|undefined, firstImplementationCI:number|undefined, firstImplementationCF:number|undefined;
-    const events: Event[] = [], areas = [0, 0], gaps = [0, 0], counts = [0, 0, 0, 0, 0], forecasts: Forecast[] = [], cp = o.checkpoints ?? [];
+    let carriedRate = options.snapshot?.carried_rate ?? null;
+    const currentMultiplier = () => carriedRate ?? buildMultiplier(seed, Math.trunc(nextBuildUnit), configuration.build_variability);
+    const startElapsed = elapsed;
+    let reviewEffort = 0;
+    let idleDays = 0;
+    let reviewedBatches = 0;
+    let peakPending = pendingWork();
+    let pendingArea = 0;
+    const initialIdentified = knownNeeds.length + (options.snapshot?.queue ? 0 : pendingReviews.length);
+    const detectionEffortByChannel = [0, 0, 0, 0, 0];
+    let buildingEffort = 0;
+    let existingDetectionEffort = 0;
+    let futureDetectionEffort = 0;
+    let resolutionEffort = 0;
+    let invalidatedWorkUnits = 0;
+    let scopeCorrectionUnits = 0;
+    let builtUnits = 0;
+    let firstBuild: number | undefined;
+    let confidenceAtFirstBuild: number | undefined;
+    let timingDecisions = 0;
+    let timingDeferrals = 0;
+    let deferUntilBuiltUnits = options.timingFirstAction?.deferBuild ?? 0;
+    let forcedDetectionAction = options.timingFirstAction?.review;
+    let forcedResolutionIndex = options.timingFirstAction?.resolve;
+    let firstImplementationEffort: number | undefined;
+    let firstImplementationDay: number | undefined;
+    let existingConfidenceAtFirstImplementation: number | undefined;
+    let futureConfidenceAtFirstImplementation: number | undefined;
+    const events: Event[] = [];
+    const confidenceIntegral = [0, 0];
+    const confidenceGapIntegral = [0, 0];
+    const discoveryCounts = [0, 0, 0, 0, 0];
+    const forecasts: Forecast[] = [];
+    const checkpointTargets = options.checkpoints ?? [];
     const checkpoints: ResearchCheckpoint[] = [];
-    let ci = 0;
-    const branches = o.branches ?? 0;
-    const log = (action: string, kw: Record<string, number> = {}) => { if (o.trace || o.onEvent) {
-        const event = { action, E, I, T, ...(gated?{P:P(), day:elapsed}:{}), CI: confidence(H,0), CF: confidence(H,1), CIwhat:Math.exp(-H[0]), CIhow:Math.exp(-H[3]), CFwhat:Math.exp(-H[1]), CFhow:Math.exp(-H[4]), ...(trackActual?actualState():{}), open_alignment_needs:known.length+queue.items.length+pending.length, open_implementation_needs:queue.items.length+pending.length, open_question_needs:known.length, identified_alignment_needs:initialIdentified+queue.added+sum(counts), ...kw };
-        if (o.trace) events.push(event);
-        o.onEvent?.(event);
-    } };
-    const schedulePosition=()=>trigger==='time'?elapsed:T>1e-9?100*exposed()/T:100;
-    const due=()=>scheduled&&(trigger!=='progress'||nextExamination*interval!<100-1e-9)&&schedulePosition()+1e-9>=nextExamination*interval!;
+    let nextCheckpointIndex = 0;
+    const branches = options.branches ?? 0;
+    const log = (action: string, details: Record<string, number> = {}) => {
+        if (options.trace || options.onEvent) {
+            const event = {
+                action,
+                E: expenditure,
+                I: acceptedWork,
+                T: understoodScope,
+                ...(reviewRequired ? { P: pendingWork(), day: elapsed } : {}),
+                CI: confidence(hiddenNeeds, Channel.ExistingWhat),
+                CF: confidence(hiddenNeeds, Channel.FutureWhat),
+                CIwhat: Math.exp(-hiddenNeeds[Channel.ExistingWhat]),
+                CIhow: Math.exp(-hiddenNeeds[Channel.ExistingHow]),
+                CFwhat: Math.exp(-hiddenNeeds[Channel.FutureWhat]),
+                CFhow: Math.exp(-hiddenNeeds[Channel.FutureHow]),
+                ...(trackActualScope ? actualState() : {}),
+                open_alignment_needs: knownNeeds.length + queue.items.length + pendingReviews.length,
+                open_implementation_needs: queue.items.length + pendingReviews.length,
+                open_question_needs: knownNeeds.length,
+                identified_alignment_needs: initialIdentified + queue.added + sum(discoveryCounts),
+                ...details
+            };
+            if (options.trace) {
+                events.push(event);
+            }
+            options.onEvent?.(event);
+        }
+    };
+    const schedulePosition = () => trigger === 'time' ? elapsed : understoodScope > 1e-9 ? 100 * exposedWork() / understoodScope : 100;
+    const due = () => scheduled && (trigger !== 'progress' || nextExamination * interval! < 100 - 1e-9) && schedulePosition() + 1e-9 >= nextExamination * interval!;
     function consumeDue() {
-        nextExamination=Math.max(nextExamination,Math.floor((schedulePosition()+1e-9)/interval!)+1);
+        nextExamination = Math.max(nextExamination, Math.floor((schedulePosition() + 1e-9) / interval!) + 1);
     }
     function closeExamination() {
-        if(!scheduled||!examinationActive)return;
-        consumeDue();examinationActive=false;
-        log('examination_period_end',{position:schedulePosition(),next_trigger:nextExamination*interval!});
-    }
-    function spend(x: number, j = -1, built = 0, resolving = false) { if (E + x > budget + 1e-8)
-        throw Error('resource limit'); const old = H.slice(); let removed = 0; for (const k of ids) {
-        const [h, v] = flow(H[k], fixedScope&&isExisting(k)&&p.CI0===null&&exposed()<=1e-9&&built===0?0:d[k] / p.R, k === j && physicalSize(k) > 0 ? detectionRate(p,k) / physicalSize(k) : 0, x);
-        H[k] = h;
-        if (k === j)
-            removed = v;
-    }
-    // During building or resolution only, add existing-what hazard at the
-    // ordinary channel decay rate times (1 - future-what confidence).
-    // Integrate over the action since future-what confidence itself decays.
-    if(p.action_dependent_decay && (built>0 || resolving) && (!fixedScope||p.CI0!==null||exposed()>1e-9||built>0)){
-        const a=d[1]*x/p.R;
-        H[0]+=Math.max(0,a+Math.exp(-old[1])*Math.expm1(-a));
-    }
-    // Building moves exposure, not known questions. Conserve total hazard for
-    // each what/how pair; use actual remaining work in the actual-scope world.
-    if(p.risk_transfer_on_build && built>0){
-        const remaining=trackActual?actualRemaining():Math.max(0,T-exposed());
-        const fraction=remaining>0?Math.min(1,built/remaining):1;
-        for(const j of [1,4]){
-            const moved=H[j]*fraction;
-            H[j]-=moved; H[j-1]+=moved;
+        if (!scheduled || !examinationActive) {
+            return;
         }
+        consumeDue();
+        examinationActive = false;
+        log('examination_period_end', { position: schedulePosition(), next_trigger: nextExamination * interval! });
     }
-    pendingArea += P()*x/p.R; if(gated) openPending += built; else I += built; peakPending=Math.max(peakPending,P()); for (const k of [0,1]) {
-        const c = (confidence(old,k) + confidence(H,k)) / 2;
-        areas[k] += x / p.R * c;
-        gaps[k] += x / p.R * T * (1 - c);
-    } E += x; elapsed += x/p.R; return removed; }
-    function idleUntil(day:number) {
-        const dt=Math.max(0,day-elapsed); check(dt>0,'nonpositive idle');
-        pendingArea+=P()*dt;
-        const old=H.slice();for(const k of ids)if(!fixedScope||!isExisting(k)||p.CI0!==null||exposed()>1e-9)H[k]+=d[k]*dt;for(const k of [0,1]){const c=(confidence(old,k)+confidence(H,k))/2;areas[k]+=dt*c;gaps[k]+=dt*T*(1-c);}
-        elapsed+=dt; idleDays+=dt; log('wait_review',{duration:dt});
+    function spend(effort: number, detectionChannel = -1, workBuilt = 0, resolvingNeed = false) {
+        if (expenditure + effort > budget + 1e-8) {
+            throw Error('resource limit');
+        }
+        const previousHiddenNeeds = hiddenNeeds.slice();
+        let removed = 0;
+        for (const channel of detectionChannels) {
+            // Existing work does not acquire risk before any work exists.
+            const noExistingWork = fixedScope && isExisting(channel) &&
+                configuration.CI0 === null && exposedWork() <= 1e-9 && workBuilt === 0;
+            const decayPerEffort = noExistingWork ? 0 : decayRates[channel] / configuration.R;
+            const detectionPerEffort = channel === detectionChannel && actualDetectionSize(channel) > 0
+                ? detectionRate(configuration, channel) / actualDetectionSize(channel)
+                : 0;
+            const [remainingHiddenNeeds, discoveredHazard] = flow(
+                hiddenNeeds[channel], decayPerEffort, detectionPerEffort, effort
+            );
+            hiddenNeeds[channel] = remainingHiddenNeeds;
+            if (channel === detectionChannel) {
+                removed = discoveredHazard;
+            }
+        }
+        // During building or resolution only, add existing-what hazard at the
+        // ordinary channel decay rate times (1 - future-what confidence).
+        // Integrate over the action since future-what confidence itself decays.
+        if (configuration.action_dependent_decay && (workBuilt > 0 || resolvingNeed) && (!fixedScope || configuration.CI0 !== null || exposedWork() > 1e-9 || workBuilt > 0)) {
+            const additionalHazard = decayRates[Channel.FutureWhat] * effort / configuration.R;
+            hiddenNeeds[Channel.ExistingWhat] += Math.max(0, additionalHazard + Math.exp(-previousHiddenNeeds[Channel.FutureWhat]) * Math.expm1(-additionalHazard));
+        }
+        // Building moves exposure, not known questions. Conserve total hazard for
+        // each what/how pair; use actual remaining work in the actual-scope world.
+        if (configuration.risk_transfer_on_build && workBuilt > 0) {
+            const remaining = trackActualScope ? actualRemaining() : Math.max(0, understoodScope - exposedWork());
+            const fraction = remaining > 0 ? Math.min(1, workBuilt / remaining) : 1;
+            for (const [futureChannel, existingChannel] of [
+                [Channel.FutureWhat, Channel.ExistingWhat],
+                [Channel.FutureHow, Channel.ExistingHow]
+            ]) {
+                const transferredNeeds = hiddenNeeds[futureChannel] * fraction;
+                hiddenNeeds[futureChannel] -= transferredNeeds;
+                hiddenNeeds[existingChannel] += transferredNeeds;
+            }
+        }
+        pendingArea += pendingWork() * effort / configuration.R;
+        if (reviewRequired) {
+            unsubmittedWork += workBuilt;
+        }
+        else {
+            acceptedWork += workBuilt;
+        }
+        peakPending = Math.max(peakPending, pendingWork());
+        for (const channel of [Channel.ExistingWhat, Channel.FutureWhat]) {
+            const averageConfidence = (confidence(previousHiddenNeeds, channel) + confidence(hiddenNeeds, channel)) / 2;
+            confidenceIntegral[channel] += effort / configuration.R * averageConfidence;
+            confidenceGapIntegral[channel] += effort / configuration.R * understoodScope * (1 - averageConfidence);
+        }
+        expenditure += effort;
+        elapsed += effort / configuration.R;
+        return removed;
+    }
+    function idleUntil(day: number) {
+        const idleDuration = Math.max(0, day - elapsed);
+        check(idleDuration > 0, 'nonpositive idle');
+        pendingArea += pendingWork() * idleDuration;
+        const previousHiddenNeeds = hiddenNeeds.slice();
+        for (const channel of detectionChannels)
+            if (!fixedScope || !isExisting(channel) || configuration.CI0 !== null || exposedWork() > 1e-9) {
+                hiddenNeeds[channel] += decayRates[channel] * idleDuration;
+            }
+        for (const channel of [Channel.ExistingWhat, Channel.FutureWhat]) {
+            const averageConfidence = (confidence(previousHiddenNeeds, channel) + confidence(hiddenNeeds, channel)) / 2;
+            confidenceIntegral[channel] += idleDuration * averageConfidence;
+            confidenceGapIntegral[channel] += idleDuration * understoodScope * (1 - averageConfidence);
+        }
+        elapsed += idleDuration;
+        idleDays += idleDuration;
+        log('wait_review', { duration: idleDuration });
     }
     function completeReview() {
-        const batch=pending[0]; check(batch.ready<=elapsed+1e-9,'review not ready');
-        const complexity={requirements_complexity:batch.requirements_complexity??implementationComplexity(p,batch.amount,T).requirements_complexity,code_complexity:batch.code_complexity??implementationComplexity(p,batch.amount,T).code_complexity};
-        const cost=reviewCost(p,batch.amount,complexity); spend(cost); reviewEffort+=cost;
+        const batch = pendingReviews[0];
+        check(batch.ready <= elapsed + 1e-9, 'review not ready');
+        const complexity = {
+            requirements_complexity: batch.requirements_complexity ?? implementationComplexity(configuration, batch.amount, understoodScope).requirements_complexity,
+            code_complexity: batch.code_complexity ?? implementationComplexity(configuration, batch.amount, understoodScope).code_complexity
+        };
+        const cost = reviewCost(configuration, batch.amount, complexity);
+        spend(cost);
+        reviewEffort += cost;
         // Feedback applies only after reviewer effort has been spent; confidence gain is independent of deliberate examination.
-        const removed=H[3]*reviewDiscoveryFraction(p,exposed(),batch.opportunities);
-        H[3]-=removed; const found=discover(2,removed);
-        pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost,...complexity});
+        const removed = hiddenNeeds[Channel.ExistingHow] * reviewDiscoveryFraction(configuration, exposedWork(), batch.opportunities);
+        hiddenNeeds[Channel.ExistingHow] -= removed;
+        const found = discover(Channel.CodeReview, removed);
+        pendingReviews.shift();
+        acceptedWork += batch.amount;
+        reviewedBatches++;
+        log('code_review', {
+            accepted: batch.amount, found, cost, ...complexity
+        });
     }
-    function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); counts[j] += n; for (let i = 0; i < n; i++)
-        {
-            const item=s.mark(p,j);
-            if(trackActual){
-                if(fixedScope){
+    function discover(channel: number, expectedDiscoveries: number) {
+        const discoveredCount = discoveryStreams.poisson(channel, Math.max(0, expectedDiscoveries));
+        discoveryCounts[channel] += discoveredCount;
+        for (let i = 0; i < discoveredCount; i++) {
+            const item = discoveryStreams.mark(configuration, channel);
+            if (trackActualScope) {
+                if (fixedScope) {
                     // Revealed scope corrects a scalar estimate of the fixed target.
                     // Already discovered corrections are reserved until resolution.
-                    const gap=p.T0-T-sum(known.map(item=>item[2]));
-                    item[2]=boundedScopeCorrection(j,item[2],gap);
-                }else actualScope+=item[2]; // historical realization mode
-                known.push(item);
-                item[1]=resolutionWork(p,j,isExisting(j)?exposed():actualRemaining());
-            }else{
-                item[1]=resolutionWork(p,j,isExisting(j)?exposed():T-exposed());known.push(item);
+                    const scopeGap = configuration.T0 - understoodScope - sum(knownNeeds.map(item => item[2]));
+                    item[2] = boundedScopeCorrection(channel, item[2], scopeGap);
+                }
+                else {
+                    actualScope += item[2];
+                } // historical realization mode
+                knownNeeds.push(item);
+                item[1] = resolutionWork(configuration, channel, isExisting(channel) ? exposedWork() : actualRemaining());
             }
-        } return n; }
-    function examine(j: number, x: number, incidental = false, physical = false) { if (incidental) {
-        if (!T)
-            return;
-        const removed = H[j] * (-Math.expm1(-(p.kDB ?? (detectionRate(p,j) * (p.incidentalScale ?? 1))) * x / detectionSize(j)));
-        H[j] -= removed;
-        log('incidental', { channel: j, found: discover(2, removed) });
-        return;
-    } const overhead=detectionCost(p,j); spend(overhead); examination[j]+=overhead; if(isExisting(j)) D+=overhead; else F+=overhead;
-    const size=physicalSize(j);
-    const scale=trackActual&&!isExisting(j)?size/detectionSize(j):1;
-    const estimated=physical?x/scale:x;
-    if(!physical)x*=scale;
-    const removed=spend(x,j); examination[j]+=x; if(isExisting(j)) D+=x; else F+=x;
-    const n=discover(j,removed);
-        if(fixedScope&&(j===0||j===1)&&H[0]+H[1]<=1e-10){
-            const correction=p.T0-T-sum(known.map(item=>item[2]));
-            if(Math.abs(correction)>1e-9){T+=correction;N+=correction;resizeImplementation(Math.max(0,T-exposed()));}
+            else {
+                item[1] = resolutionWork(configuration, channel, isExisting(channel) ? exposedWork() : understoodScope - exposedWork());
+                knownNeeds.push(item);
+            }
         }
-        log('review' , { channel: j, found: n, cost: x + overhead, ...(trackActual?{estimated_cost:estimated+overhead}:{}) });
-        // Future-what detection identifies work as well as uncovering discrepancies.
-        if(j===1&&queue.unidentified>1e-9)
-            discoverImplementation(-Math.expm1(-detectionRate(p,j)*x/size));
+        return discoveredCount;
     }
-    const reviewCandidates = (mandatory=false) => {
-        const actions:Candidate[]=[];
-        if(scheduled&&(!mandatory||!examinationActive||periodReviewed))return actions;
-        for(const j of ids){
-            const A=exposed(), scope=isExisting(j)?A:T-A;
-            const rate=detectionRate(p,j)/detectionSize(j);
-            if(scope<=1e-9||rate<=0||(!mandatory&&H[j]<=0))continue;
-            const value=detectionValue(p,j,A,T,m[j][2]);
-            const priority=mandatory?1:detectionSensitivity(p,j);
-            for(const x of detectionDurations(rate)){
-                const cost=detectionCost(p,j)+x;
+    function detect(channel: number, activeEffort: number, incidental = false, physicalEffort = false) {
+        if (incidental) {
+            if (!understoodScope) {
+                return;
+            }
+            const incidentalRate = configuration.kDB ??
+                (detectionRate(configuration, channel) * (configuration.incidentalScale ?? 1));
+            const removed = hiddenNeeds[channel] *
+                (-Math.expm1(-incidentalRate * activeEffort / detectionSize(channel)));
+            hiddenNeeds[channel] -= removed;
+            log('incidental', { channel: channel, found: discover(Channel.CodeReview, removed) });
+            return;
+        }
+        const overhead = detectionCost(configuration, channel);
+        spend(overhead);
+        detectionEffortByChannel[channel] += overhead;
+        if (isExisting(channel)) {
+            existingDetectionEffort += overhead;
+        }
+        else {
+            futureDetectionEffort += overhead;
+        }
+        const size = actualDetectionSize(channel);
+        const scale = trackActualScope && !isExisting(channel) ? size / detectionSize(channel) : 1;
+        const estimated = physicalEffort ? activeEffort / scale : activeEffort;
+        if (!physicalEffort) {
+            activeEffort *= scale;
+        }
+        const removed = spend(activeEffort, channel);
+        detectionEffortByChannel[channel] += activeEffort;
+        if (isExisting(channel)) {
+            existingDetectionEffort += activeEffort;
+        }
+        else {
+            futureDetectionEffort += activeEffort;
+        }
+        const discoveredCount = discover(channel, removed);
+        if (fixedScope && (channel === Channel.ExistingWhat || channel === Channel.FutureWhat) && hiddenNeeds[Channel.ExistingWhat] + hiddenNeeds[Channel.FutureWhat] <= 1e-10) {
+            const correction = configuration.T0 - understoodScope - sum(knownNeeds.map(item => item[2]));
+            if (Math.abs(correction) > 1e-9) {
+                understoodScope += correction;
+                scopeCorrectionUnits += correction;
+                resizeImplementation(Math.max(0, understoodScope - exposedWork()));
+            }
+        }
+        log(
+            'review',
+            {
+                channel: channel,
+                found: discoveredCount,
+                cost: activeEffort + overhead,
+                ...(trackActualScope ? { estimated_cost: estimated + overhead } : {})
+            }
+        );
+        // Future-what detection identifies work as well as uncovering discrepancies.
+        if (channel === Channel.FutureWhat && queue.unidentified > 1e-9) {
+            discoverImplementation(-Math.expm1(-detectionRate(configuration, channel) * activeEffort / size));
+        }
+    }
+    const detectionCandidates = (mandatory = false) => {
+        const actions: Candidate[] = [];
+        if (scheduled && (!mandatory || !examinationActive || scheduledDetectionPerformed)) {
+            return actions;
+        }
+        for (const channel of detectionChannels) {
+            const currentExposure = exposedWork();
+            const relevantScope = isExisting(channel) ? currentExposure : understoodScope - currentExposure;
+            const rate = detectionRate(configuration, channel) / detectionSize(channel);
+            if (relevantScope <= 1e-9 || rate <= 0 || (!mandatory && hiddenNeeds[channel] <= 0)) {
+                continue;
+            }
+            const [, , meanSeverity] = consequencePriors[channel];
+            const savingsPerDiscovery = detectionValue(configuration, channel, currentExposure, understoodScope, meanSeverity);
+            const sensitivity = mandatory ? 1 : detectionSensitivity(configuration, channel);
+            for (const activeEffort of detectionDurations(rate)) {
+                const cost = detectionCost(configuration, channel) + activeEffort;
                 // Only existing risk is a saving; problems created by spending
                 // time on detection cannot pay for the detection itself.
-                const discoveries=flow(H[j],0,rate,x)[1];
-                const benefit=discoveries*value;
-                const net=benefit-priority*cost;
-                if(net>0||mandatory)actions.push({kind:'review',j,x,net,benefit,cost});
+                const discoveries = flow(hiddenNeeds[channel], 0, rate, activeEffort)[1];
+                const benefit = discoveries * savingsPerDiscovery;
+                const net = benefit - sensitivity * cost;
+                if (net > 0 || mandatory) {
+                    actions.push({
+                        kind: 'review',
+                        channel,
+                        effort: activeEffort,
+                        net,
+                        benefit,
+                        cost
+                    });
+                }
             }
         }
         return actions;
     };
     function selectAction() {
-        const actions=reviewCandidates();
-        for(const item of known){
-            const {cost,benefit,net}=knownResolutionEconomics(p,item,exposed(),T);
-            if(net>0)actions.push({kind:'resolve',j:item[0],x:0,item,net,benefit,cost});
+        const actions = detectionCandidates();
+        for (const item of knownNeeds) {
+            const { cost, benefit, net } = knownResolutionEconomics(configuration, item, exposedWork(), understoodScope);
+            if (net > 0) {
+                actions.push({
+                    kind: 'resolve',
+                    channel: item[0],
+                    effort: 0,
+                    item,
+                    net,
+                    benefit,
+                    cost
+                });
+            }
         }
         // Building earns its required implementation cost, so its incremental
         // value is zero. Prefer a positive saving; otherwise build if legal.
-        return best(actions,a=>{
-            switch(p.decision_policy){
-                case 'efficiency':return [a.net/a.cost];
-                case 'exposure':return [a.kind==='review'?T*(-Math.expm1(-H[a.j])):0,a.net];
-                case 'resolution_first':return [Number(a.kind==='resolve'),a.net/a.cost];
-                case 'consequence_first':return [Number(a.kind==='resolve'),a.benefit,a.net/a.cost];
-                default:return [a.net];
+        return best(
+            actions,
+            candidate => {
+                switch (configuration.decision_policy) {
+                    case 'efficiency': return [candidate.net / candidate.cost];
+                    case 'exposure': return [candidate.kind === 'review' ? understoodScope * (-Math.expm1(-hiddenNeeds[candidate.channel])) : 0, candidate.net];
+                    case 'resolution_first': return [Number(candidate.kind === 'resolve'), candidate.net / candidate.cost];
+                    case 'consequence_first': return [Number(candidate.kind === 'resolve'), candidate.benefit, candidate.net / candidate.cost];
+                    default: return [candidate.net];
+                }
             }
-        });
+        );
     }
-    function resolve(item:Mark){
-        const [j,c,n,r]=item,cost=resolutionExpense(p,item);
-        spend(cost,-1,0,true);
-        Z += cost;
-        known.splice(known.indexOf(item), 1);
-        const loss = invalidatedWork(p,j,exposed(),r), fraction=exposed()>0?loss/exposed():0;
-        I -= fraction*I;
-        if(gated) {openPending*=1-fraction; for(const b of pending)b.amount*=1-fraction;}
-        const actual = Math.max(-T, n);
-        T += actual;
+    function resolve(item: Mark) {
+        const [channel, , scopeCorrection, severity] = item;
+        const cost = resolutionExpense(configuration, item);
+        spend(cost, -1, 0, true);
+        resolutionEffort += cost;
+        knownNeeds.splice(knownNeeds.indexOf(item), 1);
+        const loss = invalidatedWork(configuration, channel, exposedWork(), severity);
+        const fraction = exposedWork() > 0 ? loss / exposedWork() : 0;
+        acceptedWork -= fraction * acceptedWork;
+        if (reviewRequired) {
+            unsubmittedWork *= 1 - fraction;
+            for (const batch of pendingReviews) {
+                batch.amount *= 1 - fraction;
+            }
+        }
+        const appliedScopeCorrection = Math.max(-understoodScope, scopeCorrection);
+        understoodScope += appliedScopeCorrection;
         // Normally resolution transfers an already-realized change into T.
         // If clipping prevents removing nonexistent scope, reconcile the
         // excess with the scalar so it cannot create phantom work.
-        if(trackActual&&!fixedScope)actualScope+=actual-n;
-        L += loss;
-        N += actual;
-        resizeImplementation(Math.max(0, T - exposed()));
-        if (actual > 0 && !fixedScope)
-            for (const k of ids)
-                H[k] += uncertaintyShare * p.density * actual;
-        log('resolve', { channel: j, n: actual, rework: loss, ...(trackActual?{cost}:{}) });
+        if (trackActualScope && !fixedScope) {
+            actualScope += appliedScopeCorrection - scopeCorrection;
+        }
+        invalidatedWorkUnits += loss;
+        scopeCorrectionUnits += appliedScopeCorrection;
+        resizeImplementation(Math.max(0, understoodScope - exposedWork()));
+        if (appliedScopeCorrection > 0 && !fixedScope) {
+            for (const channel of detectionChannels) {
+                hiddenNeeds[channel] += uncertaintyShare * configuration.density * appliedScopeCorrection;
+            }
+        }
+        log('resolve', {
+            channel: channel,
+            n: appliedScopeCorrection,
+            rework: loss,
+            ...(trackActualScope ? { cost } : {})
+        });
     }
-    const snapshot=():Snapshot=>({I,T,H,E,known,gross,trial,queue,pending,openPending,openOpportunities,elapsed,carried_rate:gross>trial-1+1e-9?currentMultiplier():null,...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive,reviewed:periodReviewed}}:{})});
-    function capture(nxt:number){forecasts.push(captureForecast(p,seed,o,nxt,snapshot(),budget,branches,fixedScope,gated,P(),simulate));}
-    const result=(complete:boolean)=>assembleResult(p,seed,o,complete,{I, T, budget, examination, counts, E, elapsed, startElapsed, startE, gated, reviewEffort, idleDays, reviewedBatches, peakPending, pendingArea, P, L, N, B, D, F, Z, firstBuild, firstCF, H, areas, gaps, forecasts, queue, builtUnits, firstImplementationEffort, firstImplementationDay, firstImplementationCI, firstImplementationCF, initialIdentified, pending, known, scheduled, examinationPeriods, timingDecisions, timingDeferrals, trackActual, actualState, initialActual, fixedScope, startT, cp, checkpoints, events});
+    const snapshot = (): Snapshot => ({
+        I: acceptedWork,
+        T: understoodScope,
+        H: hiddenNeeds,
+        E: expenditure,
+        known: knownNeeds,
+        gross: totalBuiltUnits,
+        trial: nextBuildUnit,
+        queue,
+        pending: pendingReviews,
+        openPending: unsubmittedWork,
+        openOpportunities: unsubmittedReviewOpportunities,
+        elapsed,
+        carried_rate: totalBuiltUnits > nextBuildUnit - 1 + 1e-9 ? currentMultiplier() : null,
+        ...(scheduled ? {
+            examination_policy_state: {
+                next: nextExamination,
+                active: examinationActive,
+                reviewed: scheduledDetectionPerformed
+            }
+        } : {})
+    });
+    function capture(checkpoint: number) {
+        forecasts.push(captureForecast(configuration, seed, options, checkpoint, snapshot(), budget, branches, fixedScope, reviewRequired, pendingWork(), simulate));
+    }
+    const result = (complete: boolean) => assembleResult(
+        configuration,
+        seed,
+        options,
+        complete,
+        {
+            acceptedWork,
+            understoodScope,
+            budget,
+            detectionEffortByChannel,
+            discoveryCounts,
+            expenditure,
+            elapsed,
+            startElapsed,
+            startingExpenditure,
+            reviewRequired,
+            reviewEffort,
+            idleDays,
+            reviewedBatches,
+            peakPending,
+            pendingArea,
+            pendingWork,
+            invalidatedWorkUnits,
+            scopeCorrectionUnits,
+            buildingEffort,
+            existingDetectionEffort,
+            futureDetectionEffort,
+            resolutionEffort,
+            firstBuild,
+            confidenceAtFirstBuild,
+            hiddenNeeds,
+            confidenceIntegral,
+            confidenceGapIntegral,
+            forecasts,
+            queue,
+            builtUnits,
+            firstImplementationEffort,
+            firstImplementationDay,
+            existingConfidenceAtFirstImplementation,
+            futureConfidenceAtFirstImplementation,
+            initialIdentified,
+            pendingReviews,
+            knownNeeds,
+            scheduled,
+            examinationPeriods,
+            timingDecisions,
+            timingDeferrals,
+            trackActualScope,
+            actualState,
+            initialActual,
+            fixedScope,
+            startingScope,
+            checkpointTargets,
+            checkpoints,
+            events
+        }
+    );
+    // Execute one legal action at a time until release or the expenditure limit.
     log('initial');
     try {
-    for (let step = 0; step < 100000; step++) {
-        const W = queue.remaining;
-        if(W<=1e-9&&firstImplementationEffort===undefined){
-            firstImplementationEffort=E;firstImplementationDay=elapsed;firstImplementationCI=confidence(H,0);firstImplementationCF=confidence(H,1);
-        }
-        check(Math.abs(W - Math.max(0, T - exposed())) < 1e-6 && queue.identified<=W+1e-6, 'queue balance');
-        while (ci < cp.length && E >= cp[ci] - 1e-9) {
-            checkpoints.push({checkpoint:cp[ci], expenditure:E, build:B, detect_I:D, detect_F:F, resolution:Z, review_effort:reviewEffort, investment:I, scope:T, pending:P(),...(trackActual?actualState():{})});
-            if (branches)
-                capture(cp[ci]);
-            ci++;
-        }
-        if(gated && W<=1e-9) submit();
-        if(gated && pending.length && pending[0].ready<=elapsed+1e-9) {completeReview();continue;}
-        const atRelease = W <= 1e-9 && P() <= 1e-9;
-        if(scheduled){
-            if(atRelease){closeExamination();if(due())consumeDue();}
-            else if(!examinationActive&&due()){
-                const milestone=nextExamination*interval!;
-                consumeDue();examinationActive=true;examinationPeriods++;periodReviewed=false;
-                log('examination_period_start',{milestone,position:schedulePosition()});
+        for (let step = 0; step < 100000; step++) {
+            const remainingWork = queue.remaining;
+            if (remainingWork <= 1e-9 && firstImplementationEffort === undefined) {
+                firstImplementationEffort = expenditure;
+                firstImplementationDay = elapsed;
+                existingConfidenceAtFirstImplementation = confidence(hiddenNeeds, Channel.ExistingWhat);
+                futureConfidenceAtFirstImplementation = confidence(hiddenNeeds, Channel.FutureWhat);
             }
-        }
-        const action = !atRelease && builtUnits+1e-9>=deferUntil ? selectAction() : undefined, eligible = atRelease ? known.filter(item=>resolveAtRelease(p,item,exposed())) : [];
-        if(!atRelease&&forcedResolution!==undefined){
-            const item=known[forcedResolution];check(!!item,'resolution requires a known need');
-            forcedResolution=undefined;resolve(item);continue;
-        }
-        if(!atRelease&&forcedReview){const r=forcedReview;forcedReview=undefined;examine(r.j,r.x);if(scheduled)periodReviewed=true;continue;}
-        if(atRelease&&eligible.length){
-            resolve(best(eligible,item=>{
-                const cost=resolutionExpense(p,item),v=knownConsequenceValue(p,item,exposed()),net=v-p.thetaR*cost;
-                switch(p.decision_policy){
-                    case 'legacy':return [-cost];
-                    case 'efficiency':
-                    case 'resolution_first':return [net/cost];
-                    case 'consequence_first':return [v,net/cost];
-                    default:return [net];
+            check(Math.abs(remainingWork - Math.max(0, understoodScope - exposedWork())) < 1e-6 && queue.identified <= remainingWork + 1e-6, 'queue balance');
+            while (nextCheckpointIndex < checkpointTargets.length && expenditure >= checkpointTargets[nextCheckpointIndex] - 1e-9) {
+                checkpoints.push({
+                    checkpoint: checkpointTargets[nextCheckpointIndex],
+                    expenditure: expenditure,
+                    build: buildingEffort,
+                    detect_I: existingDetectionEffort,
+                    detect_F: futureDetectionEffort,
+                    resolution: resolutionEffort,
+                    review_effort: reviewEffort,
+                    investment: acceptedWork,
+                    scope: understoodScope,
+                    pending: pendingWork(),
+                    ...(trackActualScope ? actualState() : {})
+                });
+                if (branches) {
+                    capture(checkpointTargets[nextCheckpointIndex]);
                 }
-            })!);
-            continue;
-        }
-        if(action?.kind==='resolve'){resolve(action.item!);continue;}
-        if (atRelease) {
-            if (Math.max(combined(H,0),combined(H,1)) <= -Math.log(p.CG) + 1e-10 && !eligible.length) {
-                check(Math.abs(E - startE - B - D - F - Z - reviewEffort) < 1e-6 && Math.abs(I - startI - builtUnits + L) < 1e-6 && Math.abs(T - startT - N) < 1e-6, 'accounting');
-                return result(true);
+                nextCheckpointIndex++;
             }
-            const sizes=Array.from({length:5},(_,j)=>physicalSize(j));
-            const opt=acceptancePlan(p,sizes,H);
-            if(opt?.length){const count=known.length;for(const [j,t] of opt){examine(j,t-detectionCost(p,j),false,true);if(known.length!==count)break;}continue;}
-            const [j,x]=acceptanceIncrement(p,sizes,H);examine(j,x,false,true);
-            continue;
-        }
-        if(o.timingLookahead&&W>1e-9){
-            timingDecisions++;
-            if(!action&&queue.identified>1e-9)timingDeferrals++;
-        }
-        if(action?.kind==='review'){examine(action.j,action.x);continue;}
-        // With no identified implementation, building is not a legal action.
-        // Acquire work through future-what detection; choose the existing examination
-        // duration that minimizes effort per expected fraction of work identified.
-        if(W>1e-9&&queue.identified<=1e-9) {
-            const b=detectionRate(p,1)/detectionSize(1), f=detectionCost(p,1);
-            if(b<=0)throw Error('resource limit');
-            examine(1,efficientDetectionEffort(b,f));
-            if(examinationActive)periodReviewed=true;
-            continue;
-        }
-        // A scheduled checkpoint always executes one examination, independent of
-        // the economic trigger or examination priorities. The neutral score only
-        // allocates that examination to a channel and amount of investigation.
-        let review:Candidate|undefined;
-        if(scheduled)review=best(reviewCandidates(true),a=>[a.net]);
-        if(review){examine(review.j,review.x);periodReviewed=true;continue;}
-        closeExamination();
-        if(gated && W<=1e-9) {
-            check(pending.length>0,'missing pending review');
-            const until=trigger==='time'?Math.min(pending[0].ready,nextExamination*interval!):pending[0].ready;
-            idleUntil(until);continue;
-        }
-        if (firstBuild === undefined) {
-            firstBuild = E;
-            firstCF = confidence(H,1);
-        }
-        const item=queue.items[0];
-        check(!!item&&item.remaining>1e-9,'building requires detected implementation work');
-        const b = Math.min(W, trial - gross, item.remaining), cost = b / p.kB * currentMultiplier();
-        spend(cost, -1, b);
-        B += cost;
-        builtUnits += b;
-        const implementationCompleted=queue.consume(b, cost);
-        gross += b;
-        if(gated && implementationCompleted) submit(item);
-        log('build');
-        if (gross >= trial - 1e-9) {
-            trial++;
-            carriedRate = null;
-            const opportunity=Number(s.b.random()<p.betaB);
-            if(opportunity>0){
-                if(gated) {if(implementationCompleted&&pending.length)pending[pending.length-1].opportunities+=opportunity;else openOpportunities+=opportunity;}
-                else examine(3,opportunity/p.kB,true);
+            if (reviewRequired && remainingWork <= 1e-9) {
+                submitForReview();
+            }
+            if (reviewRequired && pendingReviews.length && pendingReviews[0].ready <= elapsed + 1e-9) {
+                completeReview();
+                continue;
+            }
+            const atRelease = remainingWork <= 1e-9 && pendingWork() <= 1e-9;
+            if (scheduled) {
+                if (atRelease) {
+                    closeExamination();
+                    if (due()) {
+                        consumeDue();
+                    }
+                }
+                else if (!examinationActive && due()) {
+                    const milestone = nextExamination * interval!;
+                    consumeDue();
+                    examinationActive = true;
+                    examinationPeriods++;
+                    scheduledDetectionPerformed = false;
+                    log('examination_period_start', { milestone, position: schedulePosition() });
+                }
+            }
+            const action = !atRelease && builtUnits + 1e-9 >= deferUntilBuiltUnits ? selectAction() : undefined;
+            const eligible = atRelease ? knownNeeds.filter(item => resolveAtRelease(configuration, item, exposedWork())) : [];
+            if (!atRelease && forcedResolutionIndex !== undefined) {
+                const item = knownNeeds[forcedResolutionIndex];
+                check(!!item, 'resolution requires a known need');
+                forcedResolutionIndex = undefined;
+                resolve(item);
+                continue;
+            }
+            if (!atRelease && forcedDetectionAction) {
+                const forcedDetection = forcedDetectionAction;
+                forcedDetectionAction = undefined;
+                detect(forcedDetection.j, forcedDetection.x);
+                if (scheduled) {
+                    scheduledDetectionPerformed = true;
+                }
+                continue;
+            }
+            if (atRelease && eligible.length) {
+                resolve(best(
+                    eligible,
+                    item => {
+                        const cost = resolutionExpense(configuration, item);
+                        const consequenceValue = knownConsequenceValue(configuration, item, exposedWork());
+                        const net = consequenceValue - configuration.thetaR * cost;
+                        switch (configuration.decision_policy) {
+                            case 'legacy': return [-cost];
+                            case 'efficiency':
+                            case 'resolution_first': return [net / cost];
+                            case 'consequence_first': return [consequenceValue, net / cost];
+                            default: return [net];
+                        }
+                    }
+                )!);
+                continue;
+            }
+            if (action?.kind === 'resolve') {
+                resolve(action.item!);
+                continue;
+            }
+            if (atRelease) {
+                if (Math.max(combined(hiddenNeeds, Channel.ExistingWhat), combined(hiddenNeeds, Channel.FutureWhat)) <= -Math.log(configuration.CG) + 1e-10 && !eligible.length) {
+                    check(
+                        Math.abs(
+                            expenditure - startingExpenditure - buildingEffort -
+                            existingDetectionEffort - futureDetectionEffort - resolutionEffort - reviewEffort
+                        ) < 1e-6 &&
+                        Math.abs(acceptedWork - startingExposedWork - builtUnits + invalidatedWorkUnits) < 1e-6 &&
+                        Math.abs(understoodScope - startingScope - scopeCorrectionUnits) < 1e-6,
+                        'accounting'
+                    );
+                    return result(true);
+                }
+                const sizes = Array.from({ length: Object.keys(Channel).length }, (_, channel) => actualDetectionSize(channel));
+                const releaseDetectionPlan = acceptancePlan(configuration, sizes, hiddenNeeds);
+                if (releaseDetectionPlan?.length) {
+                    const count = knownNeeds.length;
+                    for (const [channel, totalCost] of releaseDetectionPlan) {
+                        detect(channel, totalCost - detectionCost(configuration, channel), false, true);
+                        if (knownNeeds.length !== count) {
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                const [channel, detectionEffort] = acceptanceIncrement(configuration, sizes, hiddenNeeds);
+                detect(channel, detectionEffort, false, true);
+                continue;
+            }
+            if (options.timingLookahead && remainingWork > 1e-9) {
+                timingDecisions++;
+                if (!action && queue.identified > 1e-9) {
+                    timingDeferrals++;
+                }
+            }
+            if (action?.kind === 'review') {
+                detect(action.channel, action.effort);
+                continue;
+            }
+            // With no identified implementation, building is not a legal action.
+            // Acquire work through future-what detection; choose the existing examination
+            // duration that minimizes effort per expected fraction of work identified.
+            if (remainingWork > 1e-9 && queue.identified <= 1e-9) {
+                const rate = detectionRate(configuration, Channel.FutureWhat) / detectionSize(Channel.FutureWhat);
+                const setupCost = detectionCost(configuration, Channel.FutureWhat);
+                if (rate <= 0) {
+                    throw Error('resource limit');
+                }
+                detect(Channel.FutureWhat, efficientDetectionEffort(rate, setupCost));
+                if (examinationActive) {
+                    scheduledDetectionPerformed = true;
+                }
+                continue;
+            }
+            // A scheduled checkpoint always executes one examination, independent of
+            // the economic trigger or examination priorities. The neutral score only
+            // allocates that examination to a channel and amount of investigation.
+            let review: Candidate | undefined;
+            if (scheduled) {
+                review = best(detectionCandidates(true), candidate => [candidate.net]);
+            }
+            if (review) {
+                detect(review.channel, review.effort);
+                scheduledDetectionPerformed = true;
+                continue;
+            }
+            closeExamination();
+            if (reviewRequired && remainingWork <= 1e-9) {
+                check(pendingReviews.length > 0, 'missing pending review');
+                const until = trigger === 'time' ? Math.min(pendingReviews[0].ready, nextExamination * interval!) : pendingReviews[0].ready;
+                idleUntil(until);
+                continue;
+            }
+            if (firstBuild === undefined) {
+                firstBuild = expenditure;
+                confidenceAtFirstBuild = confidence(hiddenNeeds, Channel.FutureWhat);
+            }
+            const item = queue.items[0];
+            check(!!item && item.remaining > 1e-9, 'building requires detected implementation work');
+            const buildUnits = Math.min(remainingWork, nextBuildUnit - totalBuiltUnits, item.remaining);
+            const cost = buildUnits / configuration.kB * currentMultiplier();
+            spend(cost, -1, buildUnits);
+            buildingEffort += cost;
+            builtUnits += buildUnits;
+            const implementationCompleted = queue.consume(buildUnits, cost);
+            totalBuiltUnits += buildUnits;
+            if (reviewRequired && implementationCompleted) {
+                submitForReview(item);
+            }
+            log('build');
+            if (totalBuiltUnits >= nextBuildUnit - 1e-9) {
+                nextBuildUnit++;
+                carriedRate = null;
+                const opportunity = Number(discoveryStreams.b.random() < configuration.betaB);
+                if (opportunity > 0) {
+                    if (reviewRequired) {
+                        if (implementationCompleted && pendingReviews.length) {
+                            pendingReviews[pendingReviews.length - 1].opportunities += opportunity;
+                        }
+                        else {
+                            unsubmittedReviewOpportunities += opportunity;
+                        }
+                    }
+                    else {
+                        detect(Channel.ExistingHow, opportunity / configuration.kB, true);
+                    }
+                }
             }
         }
+        throw Error('step limit');
     }
-    throw Error('step limit');
-    } catch (e) {
-        if (o.onPartial && e instanceof Error && ['resource limit','step limit'].includes(e.message)) o.onPartial(result(false), e.message);
-        throw e;
+    catch (error) {
+        if (options.onPartial && error instanceof Error && ['resource limit', 'step limit'].includes(error.message)) {
+            options.onPartial(result(false), error.message);
+        }
+        throw error;
     }
 }
