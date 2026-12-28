@@ -18,18 +18,17 @@ export {
   examinationSize,
   questionComplexity,
   affectedWork,
-  invalidatedWork,
-  resolutionWork,
   implementationComplexity,
   IMPLEMENTATION_NEED_MEAN,
-  implementationExtent,
   prior,
+  createNeedFactory,
 } from './model/alignment-need.js';
 export type {
   AlignmentNeed,
   NeedComplexity,
   QuestionSnapshot,
   Resolution,
+  ResolutionContext,
   StoryResolution,
 } from './model/alignment-need.js';
 export {buildMultiplier} from './model/random.js';

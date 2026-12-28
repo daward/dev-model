@@ -6,6 +6,7 @@ import {Random, seedOf} from './random.js';
 /** A discovered piece of work, whether implementation or a question. */
 export interface AlignmentNeed {
   readonly kind: 'implementation' | 'question';
+  readonly channel: number;
   cost(): number;
   resolve(context: ResolutionContext): Resolution;
 }
@@ -21,9 +22,7 @@ export interface Resolution {
 export interface ResolutionContext {
   exposedWork: number;
   understoodScope: number;
-  remainingImplementation: number;
-  seed: number;
-  nextImplementationIndex: number;
+  remainingImplementation?: number;
 }
 
 /** Serialized question data. Only the snapshot boundary needs these fields. */
@@ -73,19 +72,18 @@ export function affectedWork(size: number, complexity: number): number {
 function consequenceProbability(channel: number): number {
   return channel === Channel.CodeReview ? .25 : .45;
 }
-export function invalidatedWork(
-  configuration: Config,
-  channel: number,
+function invalidatedWork(
   size: number,
-  severity: number
+  complexity: number,
+  severity: number,
 ): number {
   return Math.min(
     Math.max(0, size),
-    affectedWork(size, questionComplexity(configuration, channel)) * severity
+    affectedWork(size, complexity) * severity,
   );
 }
 /** Resolution work is determined at discovery, before team effectiveness and fixed overhead. */
-export function resolutionWork(
+function resolutionWork(
   configuration: Config,
   channel: number,
   size: number
@@ -118,7 +116,7 @@ export interface StoryResolution extends NeedComplexity {
 /** Fixed modeling convention, not a tunable process or capability parameter. */
 export const IMPLEMENTATION_NEED_MEAN = 3;
 /** Uniform +/-50%; independent of examination and building random streams. */
-export function implementationExtent(
+function implementationExtent(
   seed: number,
   index: number,
   remaining: number
@@ -130,178 +128,172 @@ export function implementationExtent(
   );
 }
 
-/** A question's work and severity are established at discovery. */
-export class QuestionNeed implements AlignmentNeed {
-  readonly kind = 'question';
+/** Current facts at the moment a question is discovered. */
+export interface DiscoveryContext {
+  exposedWork: number;
+  understoodScope: number;
+  actual?: {scope: number; validWork: number};
+  scopeGap?: number;
+}
 
-  constructor(
-    private readonly configuration: Config,
-    private readonly data: QuestionSnapshot,
-  ) {}
+export interface NeedFactory {
+  discoverQuestion(
+    channel: number, rng: Random, context: DiscoveryContext,
+  ): AlignmentNeed;
+  estimateQuestion(channel: number, size: number): AlignmentNeed;
+  restoreQuestion(snapshot: QuestionSnapshot): AlignmentNeed;
+  discoverImplementation(availableWork: number): AlignmentNeed;
+  implementationNeeds(work: number): AlignmentNeed[];
+}
 
-  get channel(): number {
-    return this.data.channel;
-  }
-
-  get scopeCorrection(): number {
-    return this.data.scopeCorrection;
-  }
-
-  cost(): number {
-    return this.configuration.fR +
-        this.data.resolutionWork / this.configuration.kR;
-  }
-
-  invalidatedWork(exposedWork: number): number {
-    return invalidatedWork(
-      this.configuration, this.channel, exposedWork, this.data.severity);
-  }
-
-  fitsScopeGap(gap: number): boolean {
-    return Math.abs(this.scopeCorrection -
-        boundedScopeCorrection(this.channel, this.scopeCorrection, gap)) < 1e-8;
-  }
-
-  /** Size the resolution once the discovered consequences are known. */
-  withDiscoverySize(size: number): QuestionNeed {
-    return new QuestionNeed(this.configuration, {
-      ...this.data,
-      resolutionWork: resolutionWork(this.configuration, this.channel, size),
+/** Construct complete needs; neither their storage nor their sizing policy
+ * becomes part of their public interface.
+ */
+export function createNeedFactory(
+  configuration: Config,
+  seed: number,
+  nextImplementationIndex: () => number = () => 0,
+): NeedFactory {
+  function implementation(amount: number): AlignmentNeed {
+    const cost = amount / configuration.kB;
+    return Object.freeze({
+      kind: 'implementation' as const,
+      channel: Channel.FutureWhat,
+      cost: () => cost,
+      resolve: () => ({
+        implementationAdded: amount,
+        implementationInvalidated: 0,
+        scopeCorrection: 0,
+        newNeeds: [],
+      }),
     });
   }
 
-  resolve(context: ResolutionContext) {
-    const invalidated = this.invalidatedWork(context.exposedWork);
-    const scopeCorrection =
-        Math.max(-context.understoodScope, this.scopeCorrection);
-    const scope = context.understoodScope + scopeCorrection;
-    const remaining = Math.max(0, scope - (context.exposedWork - invalidated));
-    const additional = Math.max(0, remaining - context.remainingImplementation);
+  function split(work: number, index: number): AlignmentNeed[] {
+    const needs: AlignmentNeed[] = [];
+    let remaining = work;
+    while (remaining > 1e-9) {
+      const extent = implementationExtent(seed, index + needs.length, remaining);
+      needs.push(implementation(extent));
+      remaining -= extent;
+    }
+    return needs;
+  }
+
+  function question(data: QuestionSnapshot): AlignmentNeed {
+    return Object.freeze(new Question(configuration, data, work => {
+      const index = nextImplementationIndex();
+      return () => split(work, index);
+    }));
+  }
+
+  return {
+    discoverQuestion(channel, rng, context) {
+      const data = drawQuestion(channel, configuration, rng, context.scopeGap);
+      const {exposedWork, understoodScope, actual} = context;
+      let size = exposedWork;
+      if (channel === Channel.FutureWhat || channel === Channel.FutureHow) {
+        size = understoodScope - exposedWork;
+        if (actual) {
+          const correction = configuration.world_model === 'fixed_scope'
+            ? 0 : data.scopeCorrection;
+          const scope = Math.max(0, actual.scope + correction);
+          const validWork = actual.validWork - invalidatedWork(
+            actual.validWork, questionComplexity(configuration, channel), data.severity);
+          size = Math.max(0, scope - validWork);
+        }
+      }
+      return question({
+        ...data,
+        resolutionWork: resolutionWork(configuration, channel, size),
+      });
+    },
+    estimateQuestion(channel, size) {
+      return question({
+        channel,
+        severity: consequenceProbability(channel) / 2,
+        scopeCorrection: 0,
+        resolutionWork: resolutionWork(configuration, channel, size),
+      });
+    },
+    restoreQuestion: question,
+    discoverImplementation(availableWork) {
+      return implementation(
+        implementationExtent(seed, nextImplementationIndex(), availableWork));
+    },
+    implementationNeeds(work) {
+      return split(work, nextImplementationIndex());
+    },
+  };
+}
+
+/** Private representation. The snapshot adapter is the only access to data. */
+class Question implements AlignmentNeed {
+  readonly kind = 'question';
+  readonly channel: number;
+  readonly #data: QuestionSnapshot;
+  readonly #cost: number;
+  readonly #complexity: number;
+  readonly #planImplementation: (work: number) => () => AlignmentNeed[];
+
+  constructor(
+    configuration: Config,
+    data: QuestionSnapshot,
+    planImplementation: (work: number) => () => AlignmentNeed[],
+  ) {
+    this.#data = {...data};
+    this.#cost = configuration.fR + data.resolutionWork / configuration.kR;
+    this.#complexity = questionComplexity(configuration, data.channel);
+    this.#planImplementation = planImplementation;
+    this.channel = data.channel;
+  }
+
+  cost(): number {
+    return this.#cost;
+  }
+
+  resolve(context: ResolutionContext): Resolution {
+    const {exposedWork, understoodScope} = context;
+    const scopeCorrection = this.#data.scopeCorrection;
+    const loss = invalidatedWork(
+      exposedWork, this.#complexity, this.#data.severity);
+    const scope = Math.max(0, understoodScope + scopeCorrection);
+    const currentRemaining = context.remainingImplementation ??
+        Math.max(0, understoodScope - exposedWork);
+    const remaining = Math.max(0, scope - (exposedWork - loss));
+    const createNeeds = this.#planImplementation(
+      Math.max(0, remaining - currentRemaining));
 
     return {
       implementationAdded: 0,
-      implementationInvalidated: invalidated,
+      implementationInvalidated: loss,
       scopeCorrection,
-      newNeeds: implementationNeeds(
-        this.configuration, scope, additional,
-        context.seed, context.nextImplementationIndex),
+      // Valuation inspects the changes without allocating implementation.
+      // Only applying a resolution materializes its seeded work items.
+      get newNeeds() {
+        return createNeeds();
+      },
     };
   }
 
-  snapshot(): QuestionSnapshot {
-    return {...this.data};
+  static snapshot(need: AlignmentNeed): QuestionSnapshot {
+    if (!(need instanceof Question)) {
+      throw Error('expected a question');
+    }
+    return {...need.#data};
   }
 }
 
-/** Implementation can be completed incrementally before review. */
-export class ImplementationNeed implements AlignmentNeed {
-  readonly kind = 'implementation';
-  private workRemaining: number;
-  private built = 0;
-  private spent = 0;
-  private readonly needComplexity: NeedComplexity;
-
-  constructor(
-    private readonly configuration: Config,
-    readonly initial: number,
-    private readonly scope: number,
-  ) {
-    this.workRemaining = initial;
-    this.needComplexity = implementationComplexity(configuration, initial, scope);
-  }
-
-  static discover(
-    configuration: Config,
-    scope: number,
-    availableWork: number,
-    seed: number,
-    index: number,
-  ): ImplementationNeed {
-    const extent = implementationExtent(seed, index, availableWork);
-    return new ImplementationNeed(configuration, extent, scope);
-  }
-
-  get complexity(): NeedComplexity {
-    return {...this.needComplexity};
-  }
-
-  get remaining(): number {
-    return this.workRemaining;
-  }
-
-  /** Nominal cost of remaining implementation, or the next partial build. */
-  cost(workUnits = this.remaining): number {
-    return workUnits / this.configuration.kB;
-  }
-
-  resolve(): Resolution {
-    return {
-      implementationAdded: this.remaining,
-      implementationInvalidated: 0,
-      scopeCorrection: 0,
-      newNeeds: [],
-    };
-  }
-
-  consume(amount: number, effort: number): void {
-    this.workRemaining -= amount;
-    this.built += amount;
-    this.spent += effort;
-  }
-
-  cancel(amount: number): void {
-    this.workRemaining -= amount;
-  }
-
-  storyResolution(): StoryResolution {
-    return {
-      initial: this.initial,
-      built: this.built,
-      effort: this.spent,
-      ...this.complexity,
-    };
-  }
-
-  copy(): ImplementationNeed {
-    const copy = new ImplementationNeed(
-      this.configuration, this.initial, this.scope);
-    copy.workRemaining = this.remaining;
-    copy.built = this.built;
-    copy.spent = this.spent;
-    return copy;
-  }
+export function snapshotQuestion(need: AlignmentNeed): QuestionSnapshot {
+  return Question.snapshot(need);
 }
 
-/** Divide newly identified work using the existing seeded size distribution. */
-export function implementationNeeds(
-  configuration: Config,
-  scope: number,
-  work: number,
-  seed: number,
-  nextIndex: number,
-): ImplementationNeed[] {
-  const needs: ImplementationNeed[] = [];
-  let remaining = work;
-  while (remaining > 1e-9) {
-    const need = ImplementationNeed.discover(
-      configuration, scope, remaining, seed, nextIndex + needs.length);
-    needs.push(need);
-    remaining -= need.remaining;
-  }
-  return needs;
-}
-
-export function estimatedQuestion(
-  configuration: Config,
-  channel: number,
-  size: number,
-): QuestionNeed {
-  return new QuestionNeed(configuration, {
-    channel,
-    severity: consequenceProbability(channel) / 2,
-    scopeCorrection: 0,
-    resolutionWork: resolutionWork(configuration, channel, size),
-  });
+export function validateQuestionSnapshot(
+  snapshot: QuestionSnapshot, scopeGap: number,
+): void {
+  check(Math.abs(snapshot.scopeCorrection - boundedScopeCorrection(
+    snapshot.channel, snapshot.scopeCorrection, scopeGap)) < 1e-8,
+    'snapshot scope correction exceeds fixed target');
 }
 
 export function expectedScopeCorrection(
@@ -357,12 +349,12 @@ export function prior(
     invalidationProbability / 2
   ];
 }
-export function drawQuestion(
-  configuration: Config,
+function drawQuestion(
   channel: number,
+  configuration: Config,
   rng: Random,
   scopeGap?: number,
-): QuestionNeed {
+): QuestionSnapshot {
   const scopeChanges = scopeDistribution(configuration, channel);
   const invalidationProbability = consequenceProbability(channel);
   let drawPosition = rng.random() * sum(scopeChanges.map(change => change.probability));
@@ -381,7 +373,5 @@ export function drawQuestion(
   if (scopeGap !== undefined) {
     scopeCorrection = boundedScopeCorrection(channel, scopeCorrection, scopeGap);
   }
-  return new QuestionNeed(configuration, {
-    channel, resolutionWork: 0, scopeCorrection, severity,
-  });
+  return {channel, resolutionWork: 0, scopeCorrection, severity};
 }

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate,resolutionWork} from '../dist/model.js';
+import {config,simulate,createNeedFactory} from '../dist/model.js';
 import {migrateEnvironment} from '../dist/ui/configuration.js';
 import {prior} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
@@ -25,7 +25,7 @@ test('wrong what and how decisions invalidate actual work according to their own
  }
 });
 
-test('resolution work depends only on appropriate complexity and relevant size',()=>{const p=config({requirements_complexity:0,code_complexity:1});for(const j of [0,1])near(resolutionWork(p,j,100),1);for(const j of [2,3,4])near(resolutionWork(p,j,100),100);near(resolutionWork(p,3,0),0);near(resolutionWork(config({code_complexity:.5}),3,100),10);const env=migrateEnvironment({c_range:[1,2],c_range_B:[1,2],channels:[{resolution:[1,2]},{},{},{}]});assert.ok(!('c_range' in env)&&!('c_range_B' in env)&&!('channels' in env));});
+test('resolution work depends only on appropriate complexity and relevant size',()=>{const resolutionWork=(p,j,size)=>(createNeedFactory(p,0).estimateQuestion(j,size).cost()-p.fR)*p.kR;const p=config({requirements_complexity:0,code_complexity:1});for(const j of [0,1])near(resolutionWork(p,j,100),1);for(const j of [2,3,4])near(resolutionWork(p,j,100),100);near(resolutionWork(p,3,0),0);near(resolutionWork(config({code_complexity:.5}),3,100),10);const env=migrateEnvironment({c_range:[1,2],c_range_B:[1,2],channels:[{resolution:[1,2]},{},{},{}]});assert.ok(!('c_range' in env)&&!('c_range_B' in env)&&!('channels' in env));});
 
 test('one scope magnitude scales expected absolute scope changes in every channel',()=>{for(const j of [0,1,2,3,4]){const normal=prior(config({scope_change_magnitude:1}),j),large=prior(config({scope_change_magnitude:2}),j),zero=prior(config({scope_change_magnitude:0}),j);near(large[1],normal[1]*2);near(zero[1],0);near(large[0],normal[0]);}});
 

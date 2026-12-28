@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
-import {simulate,examinationSize,affectedWork,invalidatedWork,config,questionComplexity} from '../dist/model.js';
+import {simulate,examinationSize,affectedWork,createNeedFactory,config,questionComplexity} from '../dist/model.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,confidence_decay:0}};
@@ -127,6 +127,10 @@ test('requirements and code complexity independently govern examination and loss
  for(const j of [0,1,2,3,4]){
   const isWhat=j===0||j===1;
   assert.equal(questionComplexity(a,j),isWhat?0:1);
+  const invalidatedWork=(configuration,channel,exposedWork,severity)=>
+    createNeedFactory(configuration,0).restoreQuestion({channel,severity,
+      scopeCorrection:0,resolutionWork:0}).resolve({exposedWork,
+      understoodScope:exposedWork}).implementationInvalidated;
   assert.equal(invalidatedWork(a,j,100,1),isWhat?1:100);
   assert.equal(invalidatedWork(b,j,100,1),isWhat?100:1);
   assert.equal(invalidatedWork(a,j,0,1),0);

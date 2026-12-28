@@ -21,8 +21,8 @@ import type {BuildQueue} from './build-queue.js';
 import {sum} from './common.js';
 import {Channel, confidence, ids} from './economics.js';
 import {Streams, seedOf} from './random.js';
-import {drawQuestion, prior} from './alignment-need.js';
-import type {QuestionNeed} from './alignment-need.js';
+import {createNeedFactory, prior} from './alignment-need.js';
+import type {AlignmentNeed} from './alignment-need.js';
 
 /** Audit delivery quality using the observed needs and sampled latent needs. */
 export function deliveryQuality(
@@ -30,17 +30,20 @@ export function deliveryQuality(
   acceptedWork: number,
   understoodScope: number,
   hiddenNeeds: number[],
-  knownNeeds: QuestionNeed[],
+  knownNeeds: AlignmentNeed[],
   seed: number,
 ): DeliveryAudit {
   const audit = new Streams(seedOf(seed, 104729, 987654321));
-  const latentNeeds: QuestionNeed[] = [];
+  const factory = createNeedFactory(configuration, seed);
+  const latentNeeds: AlignmentNeed[] = [];
   for (const channel of ids) {
     for (let k = audit.poisson(hiddenNeeds[channel]); k > 0; k--) {
-      latentNeeds.push(drawQuestion(configuration, channel, audit.q));
+      latentNeeds.push(factory.discoverQuestion(channel, audit.q, {
+        exposedWork: acceptedWork, understoodScope,
+      }));
     }
   }
-  function evaluate(items: QuestionNeed[]): ConsequenceSummary {
+  function evaluate(items: AlignmentNeed[]): ConsequenceSummary {
     let validWork = acceptedWork;
     let scope = configuration.world_model === 'fixed_scope'
       ? configuration.T0
@@ -50,8 +53,8 @@ export function deliveryQuality(
     let bugs = 0;
     let changes = 0;
     for (const need of items) {
-      const {scopeCorrection} = need;
-      const loss = need.invalidatedWork(validWork);
+      const resolution = need.resolve({exposedWork: validWork, understoodScope: scope});
+      const {scopeCorrection, implementationInvalidated: loss} = resolution;
       validWork -= loss;
       if (configuration.world_model !== 'fixed_scope') {
         scope += Math.max(-scope, scopeCorrection);
@@ -146,7 +149,7 @@ interface ResultState {
   forecasts: Forecast[];
   queue: BuildQueue;
   pendingReviews: PendingReview[];
-  knownNeeds: QuestionNeed[];
+  knownNeeds: AlignmentNeed[];
   actualState: () => ActualState;
   initialActual: ActualState | undefined;
   checkpoints: ResearchCheckpoint[];
@@ -263,7 +266,7 @@ function summarizeConfidence(
 function summarizeAlignmentNeeds(state: ResultState): AlignmentNeedsSummary {
   const discoveries = state.discoveryCounts;
   const implementationOpen =
-      state.queue.items.length + state.pendingReviews.length;
+      state.queue.count + state.pendingReviews.length;
   return {
     identified: state.initialIdentified + state.queue.added + sum(discoveries),
     open: implementationOpen + state.knownNeeds.length,

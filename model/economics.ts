@@ -1,11 +1,10 @@
 import type {Config} from './config.js';
 import {Channel, detectionChannels, isExisting} from './channels.js';
 import {
-  estimatedQuestion,
   implementationComplexity,
   examinationSize,
 } from './alignment-need.js';
-import type {QuestionNeed, NeedComplexity} from './alignment-need.js';
+import type {AlignmentNeed, NeedComplexity, NeedFactory, ResolutionContext} from './alignment-need.js';
 export {Channel, detectionChannels, ids, isExisting} from './channels.js';
 
 const channelConfiguration = (configuration: Config, channel: number) => configuration.channels?.[detectionChannels.indexOf(channel)];
@@ -45,21 +44,21 @@ export function detectionCost(configuration: Config, channel: number): number {
 /** Value of a specific known consequence at delivery, not the prior mean of a channel. */
 export function knownConsequenceValue(
   configuration: Config,
-  item: QuestionNeed,
-  exposed: number
+  item: AlignmentNeed,
+  context: ResolutionContext,
 ): number {
-  const {scopeCorrection} = item;
-  return (item.invalidatedWork(exposed)
-    + Math.abs(scopeCorrection))
+  const resolution = item.resolve(context);
+  return (resolution.implementationInvalidated + Math.abs(resolution.scopeCorrection))
     / configuration.kB;
 }
 export function resolveAtRelease(
   configuration: Config,
-  item: QuestionNeed,
-  exposed: number
+  item: AlignmentNeed,
+  context: ResolutionContext,
 ): boolean {
   return configuration.release_rule === 'strict'
-    || knownConsequenceValue(configuration, item, exposed) > configuration.thetaR * item.cost();
+    || knownConsequenceValue(configuration, item, context)
+        > configuration.thetaR * item.cost();
 }
 /** Compare remaining expenditure if this known need is resolved now or at delivery.
  * Resolution work is already determined at discovery. A scope correction changes
@@ -69,11 +68,11 @@ export function resolveAtRelease(
  */
 export function knownResolutionEconomics(
   configuration: Config,
-  item: QuestionNeed,
+  item: AlignmentNeed,
   exposedWork: number,
   understoodScope: number
 ) {
-  const {scopeCorrection} = item;
+  const {scopeCorrection} = item.resolve({exposedWork, understoodScope});
   const cost = item.cost();
   const correctedScope = Math.max(0, understoodScope + scopeCorrection);
   const { kB: buildingRate, thetaR: resolutionSensitivity } = configuration;
@@ -82,10 +81,10 @@ export function knownResolutionEconomics(
     return Math.max(
       0,
       correctedScope - exposure
-      + item.invalidatedWork(exposure)
+      + item.resolve({exposedWork: exposure, understoodScope}).implementationInvalidated
     ) / buildingRate;
   }
-  const release = resolveAtRelease(configuration, item, finalExposure);
+  const release = resolveAtRelease(configuration, item, {exposedWork: finalExposure, understoodScope});
   const costNow = cost + remainingBuildCost(exposedWork);
   const costLater = (release ? cost : 0)
     + (finalExposure - exposedWork) / buildingRate
@@ -117,6 +116,7 @@ export function detectionValue(
   channel: number,
   exposedWork: number,
   understoodScope: number,
+  factory: NeedFactory,
 ): number {
   const relevantScopeNow = isExisting(channel)
     ? exposedWork
@@ -125,10 +125,8 @@ export function detectionValue(
     ? understoodScope
     : 0;
 
-  const earlyNeed = estimatedQuestion(
-    configuration, channel, relevantScopeNow);
-  const lateNeed = estimatedQuestion(
-    configuration, channel, relevantScopeLater);
+  const earlyNeed = factory.estimateQuestion(channel, relevantScopeNow);
+  const lateNeed = factory.estimateQuestion(channel, relevantScopeLater);
 
   const early = knownResolutionEconomics(
     configuration,
@@ -162,11 +160,7 @@ export function detectionValue(
       reviewOpportunities
     );
 
-    const reviewNeed = estimatedQuestion(
-      configuration,
-      Channel.CodeReview,
-      expectedReviewExposure,
-    );
+    const reviewNeed = factory.estimateQuestion(Channel.CodeReview, expectedReviewExposure);
     const review = knownResolutionEconomics(
       configuration,
       reviewNeed,
