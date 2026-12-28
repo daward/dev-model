@@ -92,29 +92,13 @@ export function createNeedFactory(
     return needs;
   }
 
-  function question(data: QuestionSnapshot): AlignmentNeed {
-    return Object.freeze(new Question(configuration, data, work => {
-      const index = nextImplementationIndex();
-      return () => split(work, index);
-    }));
-  }
+  const questions = createQuestionFactory(configuration, work => {
+    const index = nextImplementationIndex();
+    return () => split(work, index);
+  });
 
   return {
-    discoverQuestion(channel, rng, context) {
-      return question(Question.discoveredData(configuration, channel, rng, context));
-    },
-    estimateQuestion(channel, size) {
-      return question(Question.estimatedData(configuration, channel, size));
-    },
-    restoreQuestions(snapshots, scopeGap) {
-      return snapshots.map(snapshot => {
-        if (scopeGap !== undefined) {
-          Question.validateSnapshot(snapshot, scopeGap);
-          scopeGap -= snapshot.scopeCorrection;
-        }
-        return question(snapshot);
-      });
-    },
+    ...questions,
     discoverImplementation(availableWork, probability, rng) {
       const needs: AlignmentNeed[] = [];
       const opportunities = Math.ceil(availableWork / meanImplementationSize);
@@ -139,139 +123,136 @@ export function createNeedFactory(
   };
 }
 
-/** Private representation. The snapshot adapter is the only access to data. */
-class Question implements AlignmentNeed {
-  readonly kind = 'question';
-  readonly channel: number;
-  readonly #data: QuestionSnapshot;
-  readonly #cost: number;
-  readonly #complexity: number;
-  readonly #planImplementation: (work: number) => () => AlignmentNeed[];
+// Serialization has access to the original question data without adding
+// a snapshot method or an exposed field to each need.
+const questionSnapshots = new WeakMap<AlignmentNeed, QuestionSnapshot>();
 
-  constructor(
-    configuration: Config,
-    data: QuestionSnapshot,
-    planImplementation: (work: number) => () => AlignmentNeed[],
-  ) {
-    this.#data = {...data};
-    this.#cost = configuration.fR + data.resolutionWork / configuration.kR;
-    this.#complexity = questionComplexity(configuration, data.channel);
-    this.#planImplementation = planImplementation;
-    this.channel = data.channel;
-  }
-
-  /** Determine resolution difficulty once, at discovery. */
-  static discoveredData(
-    configuration: Config,
-    channel: number,
-    rng: Random,
-    context: DiscoveryContext,
-  ): QuestionSnapshot {
-    const consequences = drawConsequences(configuration, channel, rng);
-    const {severity} = consequences;
-    const {exposedWork, understoodScope, actual, scopeGap} = context;
-    const scopeCorrection = scopeGap === undefined
-      ? consequences.scopeCorrection
-      : Question.#boundedScopeCorrection(
-        channel, consequences.scopeCorrection, scopeGap);
-    const complexity = questionComplexity(configuration, channel);
-    let size = exposedWork;
-
-    if (channel === Channel.FutureWhat || channel === Channel.FutureHow) {
-      size = understoodScope - exposedWork;
-      if (actual) {
-        const correction = configuration.world_model === 'fixed_scope'
-          ? 0 : scopeCorrection;
-        const scope = Math.max(0, actual.scope + correction);
-        const validWork = actual.validWork - Question.#affectedWork(
-          actual.validWork, complexity, severity);
-        size = Math.max(0, scope - validWork);
-      }
-    }
-
-    return {
-      channel,
-      severity,
-      scopeCorrection,
-      resolutionWork: Question.#affectedWork(size, complexity),
-    };
-  }
-
-  static estimatedData(
-    configuration: Config,
-    channel: number,
-    size: number,
-  ): QuestionSnapshot {
-    return {
-      channel,
-      severity: invalidationProbability(channel) / 2,
-      scopeCorrection: 0,
-      resolutionWork: Question.#affectedWork(
-        size, questionComplexity(configuration, channel)),
-    };
-  }
-
+function createQuestionFactory(
+  configuration: Config,
+  planImplementation: (work: number) => () => AlignmentNeed[],
+) {
   /** Resolution addresses the affected area; invalidation affects only
    * the consequential fraction of that area.
    */
-  static #affectedWork(size: number, complexity: number, severity = 1): number {
+  function affectedWork(size: number, complexity: number, severity = 1): number {
     const available = Math.max(0, size);
     const affected = Math.min(available, examinationSize(available, complexity));
     return Math.min(available, affected * severity);
   }
 
   /** Fixed scope can be revealed, never created or destroyed. */
-  static #boundedScopeCorrection(channel: number, magnitude: number, gap: number) {
+  function boundedScopeCorrection(
+    channel: number, magnitude: number, gap: number,
+  ): number {
     return channel === Channel.ExistingWhat || channel === Channel.FutureWhat
       ? Math.sign(gap) * Math.min(Math.abs(gap), Math.abs(magnitude))
       : 0;
   }
 
-  static validateSnapshot(snapshot: QuestionSnapshot, scopeGap: number): void {
-    const bounded = Question.#boundedScopeCorrection(
-      snapshot.channel, snapshot.scopeCorrection, scopeGap);
-    check(Math.abs(snapshot.scopeCorrection - bounded) < 1e-8,
-      'snapshot scope correction exceeds fixed target');
-  }
+  function question(snapshot: QuestionSnapshot): AlignmentNeed {
+    const data = Object.freeze({...snapshot});
+    const cost = configuration.fR + data.resolutionWork / configuration.kR;
+    const complexity = questionComplexity(configuration, data.channel);
 
-  cost(): number {
-    return this.#cost;
-  }
+    const need: AlignmentNeed = Object.freeze({
+      kind: 'question',
+      channel: data.channel,
+      cost: () => cost,
+      resolve(context: ResolutionContext): Resolution {
+        const {exposedWork, understoodScope} = context;
+        const {scopeCorrection, severity} = data;
+        const loss = affectedWork(exposedWork, complexity, severity);
+        const scope = Math.max(0, understoodScope + scopeCorrection);
+        const currentRemaining = context.remainingImplementation ??
+            Math.max(0, understoodScope - exposedWork);
+        const remaining = Math.max(0, scope - (exposedWork - loss));
+        const createNeeds = planImplementation(
+          Math.max(0, remaining - currentRemaining));
 
-  resolve(context: ResolutionContext): Resolution {
-    const {exposedWork, understoodScope} = context;
-    const scopeCorrection = this.#data.scopeCorrection;
-    const loss = Question.#affectedWork(
-      exposedWork, this.#complexity, this.#data.severity);
-    const scope = Math.max(0, understoodScope + scopeCorrection);
-    const currentRemaining = context.remainingImplementation ??
-        Math.max(0, understoodScope - exposedWork);
-    const remaining = Math.max(0, scope - (exposedWork - loss));
-    const createNeeds = this.#planImplementation(
-      Math.max(0, remaining - currentRemaining));
-
-    return {
-      implementationAdded: 0,
-      implementationInvalidated: loss,
-      scopeCorrection,
-      // Valuation inspects the changes without allocating implementation.
-      // Only applying a resolution materializes its seeded work items.
-      get newNeeds() {
-        return createNeeds();
+        return {
+          implementationAdded: 0,
+          implementationInvalidated: loss,
+          scopeCorrection,
+          // Valuation inspects the changes without allocating implementation.
+          get newNeeds() {
+            return createNeeds();
+          },
+        };
       },
-    };
+    });
+
+    questionSnapshots.set(need, data);
+    return need;
   }
 
-  static snapshot(need: AlignmentNeed): QuestionSnapshot {
-    if (!(need instanceof Question)) {
-      throw Error('expected a question');
-    }
-    return {...need.#data};
-  }
+  return {
+    /** Determine resolution difficulty once, at discovery. */
+    discoverQuestion(
+      channel: number, rng: Random, context: DiscoveryContext,
+    ): AlignmentNeed {
+      const consequences = drawConsequences(configuration, channel, rng);
+      const {severity} = consequences;
+      const {exposedWork, understoodScope, actual, scopeGap} = context;
+      const scopeCorrection = scopeGap === undefined
+        ? consequences.scopeCorrection
+        : boundedScopeCorrection(channel, consequences.scopeCorrection, scopeGap);
+      const complexity = questionComplexity(configuration, channel);
+      let size = exposedWork;
+
+      if (channel === Channel.FutureWhat || channel === Channel.FutureHow) {
+        size = understoodScope - exposedWork;
+        if (actual) {
+          const correction = configuration.world_model === 'fixed_scope'
+            ? 0 : scopeCorrection;
+          const scope = Math.max(0, actual.scope + correction);
+          const validWork = actual.validWork - affectedWork(
+            actual.validWork, complexity, severity);
+          size = Math.max(0, scope - validWork);
+        }
+      }
+
+      return question({
+        channel,
+        severity,
+        scopeCorrection,
+        resolutionWork: affectedWork(size, complexity),
+      });
+    },
+
+    estimateQuestion(channel: number, size: number): AlignmentNeed {
+      return question({
+        channel,
+        severity: invalidationProbability(channel) / 2,
+        scopeCorrection: 0,
+        resolutionWork: affectedWork(
+          size, questionComplexity(configuration, channel)),
+      });
+    },
+
+    restoreQuestions(
+      snapshots: readonly QuestionSnapshot[],
+      scopeGap?: number,
+    ): AlignmentNeed[] {
+      return snapshots.map(snapshot => {
+        if (scopeGap !== undefined) {
+          const bounded = boundedScopeCorrection(
+            snapshot.channel, snapshot.scopeCorrection, scopeGap);
+          check(Math.abs(snapshot.scopeCorrection - bounded) < 1e-8,
+            'snapshot scope correction exceeds fixed target');
+          scopeGap -= snapshot.scopeCorrection;
+        }
+        return question(snapshot);
+      });
+    },
+  };
 }
 
 export function snapshotQuestion(need: AlignmentNeed): QuestionSnapshot {
-  return Question.snapshot(need);
+  const data = questionSnapshots.get(need);
+  if (!data) {
+    throw Error('expected a question');
+  }
+  return {...data};
 }
 
 // Fixed stochastic shape; a single environmental multiplier scales the size of scope changes.
