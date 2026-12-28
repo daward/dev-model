@@ -4,6 +4,16 @@ import type {InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot} f
 import type {Random} from '../random.js';
 import type {Config} from '../config.js';
 import type {DetectionChannel} from './channel.js';
+import type {DetectionChannels} from './channels.js';
+
+interface ReviewExecution {
+  readonly channels: Pick<
+    DetectionChannels, 'elapse' | 'scope' | 'discoverByReview' |
+    'discoverQuestions' | 'learnByDoing'
+  >;
+  restoreComplexity(amount: number): NeedComplexity;
+  accept(amount: number): void;
+}
 
 /** Detection triggered by reviewing completed implementation. */
 export class CodeReview {
@@ -23,7 +33,11 @@ export class CodeReview {
   // Observed team-61 gross review-session P90/P10 = 147.2/6, rounded.
   private readonly maxCostMultiplier = 24.5;
 
-  constructor(configuration: Config, snapshot: ReviewSnapshot = {}) {
+  constructor(
+    configuration: Config,
+    snapshot: ReviewSnapshot = {},
+    private readonly execution?: ReviewExecution,
+  ) {
     this.minimumCost = configuration.fDB ?? 0.25;
     this.rate = configuration.kDB ?? 5;
     this.buildingRate = configuration.kB;
@@ -35,6 +49,13 @@ export class CodeReview {
     this.unsubmittedOpportunities = snapshot.unsubmittedReviewOpportunities ?? 0;
     this.pendingReviews = snapshot.pendingReviews?.map(review => ({...review})) ?? [];
     this.feedbackProbability = configuration.betaB;
+  }
+
+  private get dependencies(): ReviewExecution {
+    if (!this.execution) {
+      throw new Error('code review has no execution dependencies');
+    }
+    return this.execution;
   }
 
   get valid(): boolean {
@@ -81,12 +102,12 @@ export class CodeReview {
     return 0;
   }
 
-  submit(elapsed: number, project: InvestmentContext, complexity?: NeedComplexity): void {
+  submit(elapsed: number, complexity?: NeedComplexity): void {
     if (!this.required || !this.hasUnsubmittedWork) {
       return;
     }
     const needComplexity = complexity ??
-        project.implementation.restoreComplexity(this.unsubmittedWork);
+        this.dependencies.restoreComplexity(this.unsubmittedWork);
     this.pendingReviews.push({
       workUnits: this.unsubmittedWork,
       readyDay: elapsed + this.latency,
@@ -113,7 +134,7 @@ export class CodeReview {
       return false;
     }
     if (remainingWork <= 1e-9) {
-      this.submit(elapsed, project);
+      this.submit(elapsed);
     }
     const batch = this.pendingReviews[0];
     if (!batch || !(batch.readyDay <= elapsed + 1e-9)) {
@@ -139,21 +160,21 @@ export class CodeReview {
   }
 
   private execute(batch: PendingReview, project: InvestmentContext): void {
-    const complexity = this.complexity(batch, project);
+    const complexity = this.complexity(batch);
     const cost = this.cost(batch.workUnits, complexity);
-    project.spend(cost, () => project.channels.elapse(cost));
+    project.spend(cost, () => this.dependencies.channels.elapse(cost));
     this.spentEffort += cost;
     const probability = this.discoveryProbability(
-        project.channels.scope(Channel.ExistingHow), batch.feedbackOpportunities);
-    const expected = project.channels.discoverByReview(probability);
-    const found = project.channels.discoverQuestions(Channel.CodeReview, expected, project.detection);
+        this.dependencies.channels.scope(Channel.ExistingHow), batch.feedbackOpportunities);
+    const expected = this.dependencies.channels.discoverByReview(probability);
+    const found = this.dependencies.channels.discoverQuestions(Channel.CodeReview, expected);
     this.pendingReviews.shift();
-    project.implementation.accept(batch.workUnits);
+    this.dependencies.accept(batch.workUnits);
     this.reviewedBatches++;
     project.log('code_review', {accepted: batch.workUnits, found, cost, ...complexity});
   }
 
-  private complexity(batch: PendingReview, project: InvestmentContext): NeedComplexity {
+  private complexity(batch: PendingReview): NeedComplexity {
     const {requirementsComplexity, codeComplexity} = batch;
     if (requirementsComplexity !== undefined && codeComplexity !== undefined) {
       return {
@@ -162,7 +183,7 @@ export class CodeReview {
       };
     }
     // Older snapshots do not store the complexity of already-built work.
-    const restored = project.implementation.restoreComplexity(batch.workUnits);
+    const restored = this.dependencies.restoreComplexity(batch.workUnits);
     return {
       requirements_complexity: requirementsComplexity ?? restored.requirements_complexity,
       code_complexity: codeComplexity ?? restored.code_complexity,
@@ -183,11 +204,11 @@ export class CodeReview {
       }
       return;
     }
-    const expected = project.channels.learnByDoing(opportunities / this.buildingRate);
+    const expected = this.dependencies.channels.learnByDoing(opportunities / this.buildingRate);
     if (expected !== undefined) {
       project.log('incidental', {
         channel: Channel.ExistingHow,
-        found: project.channels.discoverQuestions(Channel.CodeReview, expected, project.detection),
+        found: this.dependencies.channels.discoverQuestions(Channel.CodeReview, expected),
       });
     }
   }

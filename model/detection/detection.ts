@@ -2,6 +2,18 @@ import {Channel, isExisting} from '../types.js';
 import type {Detection, InvestmentContext} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 
+export interface DetectionExecution {
+  readonly tracksActualScope: boolean;
+  scope(channel: Channel): number;
+  actualScope(channel: Channel): number;
+  elapse(effort: number): void;
+  detect(channel: Channel, effort: number): number;
+  discoverQuestions(channel: Channel, expected: number): number;
+  recordEffort(channel: Channel, effort: number): void;
+  reconcileScope(): void;
+  discoverImplementation(probability: number): void;
+}
+
 export interface DetectionQuote {
   readonly effort: number;
   readonly value: number;
@@ -16,6 +28,7 @@ export class DetectionInvestment implements Detection {
   constructor(
     private readonly source: DetectionChannel,
     private readonly value: () => DetectionQuote | undefined,
+    private readonly detection: DetectionExecution,
     private readonly physicalEffort = false,
   ) {
     this.channel = source.id;
@@ -31,20 +44,20 @@ export class DetectionInvestment implements Detection {
     if (!quote) {
       throw new Error('detection is unavailable');
     }
-    const detection = project.detection;
+    const detection = this.detection;
     const overhead = this.source.setupCost;
-    project.spend(overhead, () => project.channels.elapse(overhead));
+    project.spend(overhead, () => detection.elapse(overhead));
     detection.recordEffort(this.channel, overhead);
 
-    const actualScope = project.channels.actualScope(this.channel);
-    const scale = project.tracksActualScope && !isExisting(this.channel)
-        ? this.source.effortScale(project.channels.scope(this.channel), actualScope) : 1;
+    const actualScope = detection.actualScope(this.channel);
+    const scale = detection.tracksActualScope && !isExisting(this.channel)
+        ? this.source.effortScale(detection.scope(this.channel), actualScope) : 1;
     const effort = this.physicalEffort ? quote.effort : quote.effort * scale;
     const estimated = this.physicalEffort ? quote.effort / scale : quote.effort;
     const expected = project.spend(effort, () =>
-      project.channels.detect(this.channel, effort));
+      detection.detect(this.channel, effort));
     detection.recordEffort(this.channel, effort);
-    const found = project.channels.discoverQuestions(this.channel, expected, detection);
+    const found = detection.discoverQuestions(this.channel, expected);
     if (this.channel === Channel.ExistingWhat || this.channel === Channel.FutureWhat) {
       detection.reconcileScope();
     }
@@ -52,7 +65,7 @@ export class DetectionInvestment implements Detection {
       channel: this.channel,
       found,
       cost: effort + overhead,
-      ...(project.tracksActualScope ? {estimated_cost: estimated + overhead} : {}),
+      ...(detection.tracksActualScope ? {estimated_cost: estimated + overhead} : {}),
     });
 
     if (this.channel === Channel.FutureWhat) {

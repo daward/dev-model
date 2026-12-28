@@ -114,7 +114,6 @@ class Simulation {
       'unsupported decision policy'
     );
     this.releasePolicy = new ReleasePolicy(configuration);
-    this.codeReview = new CodeReview(configuration, snapshot);
     const discoveryStreams = new DiscoveryStreams(seed);
     this.feedbackRandom = discoveryStreams.b;
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
@@ -127,7 +126,19 @@ class Simulation {
       hiddenNeeds: snapshot?.hiddenNeeds,
       context: () => this.resolutionContext(),
       actualRemaining: () => this.actualRemaining(),
+      recordEffort: (channel, effort) => this.recordDetectionEffort(channel, effort),
+      createQuestion: (channel, random) =>
+        this.alignmentNeeds.createQuestion(channel, random, this.discoveryContext()),
+      recordQuestion: need => this.recordQuestion(need),
+      reconcileScope: () => this.reconcileDiscoveredScope(),
+      discoverImplementation: probability =>
+        this.alignmentNeeds.discoverImplementation(probability),
     }, discoveryStreams);
+    this.codeReview = new CodeReview(configuration, snapshot, {
+      channels: this.channels,
+      restoreComplexity: amount => this.alignmentNeeds.restoreComplexity(amount),
+      accept: amount => { this.acceptedWork += amount; },
+    });
     this.validateEconomicConfiguration();
     this.expenditure = snapshot?.expenditure ?? 0;
     this.alignmentNeeds = new AlignmentNeeds(configuration, seed, {
@@ -135,10 +146,22 @@ class Simulation {
       releasePolicy: this.releasePolicy,
       channels: this.channels.questionChannels,
       context: () => this.resolutionContext(),
+      questionExecution: {
+        tracksActualScope: this.trackActualScope,
+        duringResolution: effort => this.channels.duringResolution(effort),
+        recordEffort: effort => { this.resolutionEffort += effort; },
+        apply: resolution => this.applyResolution(resolution),
+      },
+      implementationExecution: {
+        start: () => this.recordFirstBuild(),
+        duringImplementation: (effort, amount) =>
+          this.channels.duringImplementation(effort, amount),
+        recordProgress: amount => { this.acceptedWork += this.codeReview.recordWork(amount); },
+      },
       remainingWork: () => this.remainingWork,
       setRemainingWork: amount => { this.remainingWork = amount; },
       submitForReview: complexity =>
-        this.codeReview.submit(this.elapsed, this.investmentContext, complexity),
+        this.codeReview.submit(this.elapsed, complexity),
       feedback: completed =>
         this.codeReview.feedback(this.investmentContext, completed, this.feedbackRandom),
       log: (action, details) => this.log(action, details),
@@ -363,31 +386,8 @@ class Simulation {
   private createInvestmentContext(): InvestmentContext {
     return {
       spend: (effort, work) => this.spend(effort, work),
-      channels: this.channels,
-      tracksActualScope: this.trackActualScope,
-      detection: {
-        recordEffort: (channel, effort) => this.recordDetectionEffort(channel, effort),
-        createQuestion: (channel, random) =>
-          this.alignmentNeeds.createQuestion(channel, random, this.discoveryContext()),
-        recordQuestion: need => this.recordQuestion(need),
-        reconcileScope: () => this.reconcileDiscoveredScope(),
-        discoverImplementation: probability =>
-          this.alignmentNeeds.discoverImplementation(probability),
-      },
-      resolution: {
-        recordEffort: effort => { this.resolutionEffort += effort; },
-        remove: need => this.queue.remove(need),
-        apply: resolution => this.applyResolution(resolution),
-      },
-      implementation: {
-        amount: need => this.alignmentNeeds.prepareImplementation(need),
-        multiplier: () => this.alignmentNeeds.multiplier(),
-        start: () => this.recordFirstBuild(),
-        recordProgress: amount => { this.acceptedWork += this.codeReview.recordWork(amount); },
-        accept: amount => { this.acceptedWork += amount; },
-        restoreComplexity: amount => this.alignmentNeeds.restoreComplexity(amount),
-        complete: (need, progress) => this.alignmentNeeds.complete(need, progress),
-      },
+      add: investment => this.queue.add(investment),
+      remove: investment => this.queue.remove(investment),
       log: (action, details) => this.log(action, details),
     };
   }
@@ -546,7 +546,11 @@ class Simulation {
     this.updateSchedule(atRelease);
     if (atRelease) {
       if (this.releasePolicy.prepareRelease(
-          () => this.alignmentNeeds.questions, this.resolutionContext(), this.investmentContext)) {
+          {
+            questions: () => this.alignmentNeeds.questions,
+            context: this.resolutionContext(),
+            channels: this.channels,
+          }, this.investmentContext)) {
         this.checkAccounting();
         return this.result(true);
       }

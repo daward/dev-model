@@ -6,7 +6,7 @@ import {
   effectiveConfidenceDecay,
 } from './configuration.js';
 import {DetectionInvestment} from './detection.js';
-import type {DetectionQuote} from './detection.js';
+import type {DetectionExecution, DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
 import type {Detection, DetectionChannel as ChannelContract, NeedFactory, ResolutionContext} from '../types.js';
@@ -136,22 +136,28 @@ export class DetectionChannel implements ChannelContract {
   }
 
   /** Offer the most valuable amount of detection effort in this channel. */
-  investment(context: () => DetectionContext, checkpoint = false): Detection {
-    return new DetectionInvestment(this, () => this.quote(context(), checkpoint));
+  investment(
+    context: () => DetectionContext, execution: DetectionExecution, checkpoint = false,
+  ): Detection {
+    return new DetectionInvestment(this, () => this.quote(context(), checkpoint), execution);
   }
 
-  implementationDiscovery(context: () => ResolutionContext): Detection | undefined {
+  implementationDiscovery(
+    context: () => ResolutionContext, execution: DetectionExecution,
+  ): Detection | undefined {
     if (this.id !== Channel.FutureWhat) {
       return undefined;
     }
     return new DetectionInvestment(this, () => {
       const {understoodScope, exposedWork} = context();
       return {effort: this.efficientEffort(understoodScope - exposedWork), value: 0};
-    });
+    }, execution);
   }
 
-  investmentForEffort(effort: number, physicalEffort = false): Detection {
-    return new DetectionInvestment(this, () => ({effort, value: 0}), physicalEffort);
+  investmentForEffort(
+    effort: number, execution: DetectionExecution, physicalEffort = false,
+  ): Detection {
+    return new DetectionInvestment(this, () => ({effort, value: 0}), execution, physicalEffort);
   }
 
   private quote(context: DetectionContext, checkpoint: boolean): DetectionQuote | undefined {

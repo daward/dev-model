@@ -1,25 +1,29 @@
 import {Channel, detectionChannels, isExisting} from '../types.js';
-import type {DetectionChannel as ChannelContract, DetectionState, NeedFactory, QuestionDiscovery, ResolutionContext} from '../types.js';
+import type {DetectionChannel as ChannelContract, NeedFactory, QuestionDiscovery, ResolutionContext} from '../types.js';
 import type {Config} from '../config.js';
 import type {DiscoveryStreams} from '../random.js';
 import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';
+import type {DetectionExecution} from './detection.js';
 import type {CodeReview} from './code-review.js';
 import {planReleaseDetection} from './acceptance.js';
 
-interface ProjectExposure {
+interface ProjectExposure extends QuestionDiscovery {
   readonly initialScope: number;
   readonly initialAccepted: number;
   readonly hiddenNeeds?: readonly number[];
   context(): ResolutionContext;
   actualRemaining(): number;
+  recordEffort(channel: Channel, effort: number): void;
+  reconcileScope(): void;
+  discoverImplementation(probability: number): void;
 }
 
 /** The channels share exposure, confidence and the transfer of hidden needs. */
-export class DetectionChannels implements DetectionState {
+export class DetectionChannels implements DetectionExecution {
   private readonly channels: DetectionChannel[];
   private readonly fixedScope: boolean;
-  private readonly tracksActualScope: boolean;
+  readonly tracksActualScope: boolean;
   private readonly discoveries = [0, 0, 0, 0, 0];
   readonly confidenceIntegral = [0, 0];
   readonly confidenceGapIntegral = [0, 0];
@@ -109,14 +113,14 @@ export class DetectionChannels implements DetectionState {
     const context = () => ({project: this.project.context(), needs, codeReview});
     return {
       opportunities: detectionChannels.map(channel =>
-        this.channels[channel].investment(context, scheduled)),
+        this.channels[channel].investment(context, this, scheduled)),
       acquisition: this.channels[Channel.FutureWhat].implementationDiscovery(
-          () => this.project.context()),
+          () => this.project.context(), this),
     };
   }
 
   investmentForEffort(channel: Channel, effort: number, physical = false) {
-    return this.channels[channel].investmentForEffort(effort, physical);
+    return this.channels[channel].investmentForEffort(effort, this, physical);
   }
 
   releaseInvestments(target: number) {
@@ -181,13 +185,25 @@ export class DetectionChannels implements DetectionState {
     return this.discoveries.slice();
   }
 
-  discoverQuestions(channel: Channel, expected: number, discovery: QuestionDiscovery): number {
+  recordEffort(channel: Channel, effort: number): void {
+    this.project.recordEffort(channel, effort);
+  }
+
+  reconcileScope(): void {
+    this.project.reconcileScope();
+  }
+
+  discoverImplementation(probability: number): void {
+    this.project.discoverImplementation(probability);
+  }
+
+  discoverQuestions(channel: Channel, expected: number): number {
     const count = this.streams.poisson(channel, Math.max(0, expected));
     this.discoveries[channel] += count;
     // Each question may change the facts used to create the next one.
     for (let i = 0; i < count; i++) {
-      const question = discovery.createQuestion(channel, this.streams.mark(channel));
-      discovery.recordQuestion(question);
+      const question = this.project.createQuestion(channel, this.streams.mark(channel));
+      this.project.recordQuestion(question);
     }
     return count;
   }

@@ -34,27 +34,8 @@ export interface Investment {
 /** Project state changes available to investments during execution. */
 export interface InvestmentContext {
   spend<T>(effort: number, work: () => T): T;
-  readonly channels: DetectionState;
-  readonly tracksActualScope: boolean;
-  detection: QuestionDiscovery & {
-    recordEffort(channel: Channel, effort: number): void;
-    reconcileScope(): void;
-    discoverImplementation(probability: number): void;
-  };
-  resolution: {
-    recordEffort(effort: number): void;
-    remove(need: AlignmentNeed): void;
-    apply(resolution: Resolution): number;
-  };
-  implementation: {
-    amount(need: ImplementationNeed): number;
-    multiplier(): number;
-    start(): void;
-    recordProgress(amount: number): void;
-    accept(amount: number): void;
-    restoreComplexity(amount: number): NeedComplexity;
-    complete(need: ImplementationNeed, progress: ImplementationProgress): void;
-  };
+  add(investment: Investment): void;
+  remove(investment: Investment): void;
   log(action: string, details?: Record<string, number>): void;
 }
 
@@ -62,21 +43,6 @@ export interface InvestmentContext {
 export interface QuestionDiscovery {
   createQuestion(channel: Channel, random: Random): AlignmentNeed;
   recordQuestion(need: AlignmentNeed): void;
-}
-
-/** Effects of work and detection on the project's hidden needs. */
-export interface DetectionState {
-  scope(channel: Channel): number;
-  actualScope(channel: Channel): number;
-  elapse(effort: number): void;
-  detect(channel: Channel, effort: number): number;
-  discoverQuestions(channel: Channel, expected: number, discovery: QuestionDiscovery): number;
-  duringResolution(effort: number): void;
-  duringImplementation(effort: number, amount: number): void;
-  discoverByReview(probability: number): number;
-  learnByDoing(effort: number): number | undefined;
-  meetsConfidence(target: number): boolean;
-  releaseInvestments(target: number): Investment[];
 }
 
 /** Channel information required by discovered questions. */
@@ -113,7 +79,17 @@ export interface ImplementationNeed extends AlignmentNeed {
   readonly started: boolean;
   limitTo(amount: number): ImplementationNeed;
   reduceRemaining(amount: number): void;
-  copy(): ImplementationNeed;
+  copy(execution?: ImplementationExecution): ImplementationNeed;
+}
+
+/** Dependencies of identified implementation work. */
+export interface ImplementationExecution {
+  amount(need: ImplementationNeed): number;
+  multiplier(): number;
+  start(): void;
+  duringImplementation(effort: number, amount: number): void;
+  recordProgress(amount: number): void;
+  complete(need: ImplementationNeed, progress: ImplementationProgress): void;
 }
 
 /** Progress made by one execution of an implementation need. */

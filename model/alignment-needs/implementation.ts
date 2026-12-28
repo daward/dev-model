@@ -2,7 +2,7 @@ import {Channel} from '../types.js';
 import type {Config} from '../config.js';
 import {check} from '../common.js';
 import {Random, seedOf} from '../random.js';
-import type {ImplementationNeed, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
+import type {ImplementationExecution, ImplementationNeed, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -20,7 +20,11 @@ interface ImplementationFactory extends Pick<
 export function createImplementationFactory(
   configuration: Config,
   seed: number,
-  project: {nextImplementationIndex: () => number; readContext: () => ResolutionContext},
+  project: {
+    nextImplementationIndex: () => number;
+    readContext: () => ResolutionContext;
+    execution?: ImplementationExecution;
+  },
 ): ImplementationFactory {
   // Illustrative implementation-need size, independent of examination streams.
   const meanImplementationSize = 3;
@@ -46,7 +50,7 @@ export function createImplementationFactory(
       buildingRate: configuration.kB,
       requirementsComplexity: configuration.requirements_complexity,
       codeComplexity: configuration.code_complexity,
-    });
+    }, project.execution);
   }
 
   function split(work: number, index: number): ImplementationNeed[] {
@@ -104,6 +108,7 @@ class Implementation implements ImplementationNeed {
   private built = 0;
   private effort = 0;
   readonly complexity: NeedComplexity;
+  readonly #execution?: ImplementationExecution;
 
   constructor(
     amount: number,
@@ -113,7 +118,9 @@ class Implementation implements ImplementationNeed {
       requirementsComplexity: number;
       codeComplexity: number;
     },
+    execution?: ImplementationExecution,
   ) {
+    this.#execution = execution;
     this.amount = amount;
     this.remainingAmount = amount;
     this.buildingCost = amount / project.buildingRate;
@@ -137,8 +144,8 @@ class Implementation implements ImplementationNeed {
     this.remainingAmount -= amount;
   }
 
-  copy(): ImplementationNeed {
-    const need = new Implementation(this.amount, this.project);
+  copy(execution?: ImplementationExecution): ImplementationNeed {
+    const need = new Implementation(this.amount, this.project, execution);
     need.remainingAmount = this.remainingAmount;
     need.built = this.built;
     need.effort = this.effort;
@@ -147,7 +154,7 @@ class Implementation implements ImplementationNeed {
 
   limitTo(amount: number): ImplementationNeed {
     return amount < this.amount
-        ? new Implementation(amount, this.project) : this;
+        ? new Implementation(amount, this.project, this.#execution) : this;
   }
 
   cost(): number {
@@ -160,16 +167,20 @@ class Implementation implements ImplementationNeed {
   }
 
   execute(project: InvestmentContext): void {
-    const amount = project.implementation.amount(this);
+    const execution = this.#execution;
+    if (!execution) {
+      throw new Error('implementation has no execution dependencies');
+    }
+    const amount = execution.amount(this);
     const cost = this.cost() * (amount / this.amount)
-        * project.implementation.multiplier();
-    project.implementation.start();
+        * execution.multiplier();
+    execution.start();
     project.spend(cost, () => {
-      project.channels.duringImplementation(cost, amount);
-      project.implementation.recordProgress(amount);
+      execution.duringImplementation(cost, amount);
+      execution.recordProgress(amount);
     });
     const resolution = this.recordProgress(amount, cost);
-    project.implementation.complete(this, {amount, effort: cost, resolution});
+    execution.complete(this, {amount, effort: cost, resolution});
   }
 
   private recordProgress(amount: number, effort: number): StoryResolution | undefined {

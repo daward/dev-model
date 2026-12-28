@@ -1,5 +1,5 @@
 import {bestBy} from '../common.js';
-import type {AlignmentNeed, InvestmentContext, ReleaseRule, ResolutionContext} from '../types.js';
+import type {AlignmentNeed, Investment, InvestmentContext, ReleaseRule, ResolutionContext} from '../types.js';
 import type {Config} from '../config.js';
 
 /** Determines which known needs must be resolved before release. */
@@ -20,10 +20,17 @@ export class ReleasePolicy implements ReleaseRule {
 
   /** Perform work required for release, or confirm the project can be released. */
   prepareRelease(
-    questions: () => readonly AlignmentNeed[],
-    context: ResolutionContext,
+    state: {
+      questions(): readonly AlignmentNeed[];
+      context: ResolutionContext;
+      channels: {
+        meetsConfidence(target: number): boolean;
+        releaseInvestments(target: number): Investment[];
+      };
+    },
     project: InvestmentContext,
   ): boolean {
+    const {questions, context, channels} = state;
     const eligible = questions().filter(need => this.requiresResolution(need, context));
     if (eligible.length) {
       const investment = bestBy(eligible, need => this.legacyDecision
@@ -33,11 +40,11 @@ export class ReleasePolicy implements ReleaseRule {
       investment.execute(project);
       return false;
     }
-    if (project.channels.meetsConfidence(this.confidenceTarget)) {
+    if (channels.meetsConfidence(this.confidenceTarget)) {
       return true;
     }
     const count = questions().length;
-    for (const investment of project.channels.releaseInvestments(this.confidenceTarget)) {
+    for (const investment of channels.releaseInvestments(this.confidenceTarget)) {
       investment.execute(project);
       if (questions().length !== count) {
         break;

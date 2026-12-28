@@ -7,6 +7,7 @@ import type {
   Channel,
   DetectionChannel,
   DiscoveryContext,
+  ImplementationExecution,
   ImplementationNeed,
   ImplementationProgress,
   NeedComplexity,
@@ -18,12 +19,17 @@ import type {
 } from '../types.js';
 import {createNeedFactory} from './factory.js';
 import {snapshotQuestion} from './question.js';
+import type {QuestionExecution} from './question.js';
 
 interface ProjectNeeds {
   readonly queue: InvestmentQueue;
   readonly releasePolicy: ReleaseRule;
   readonly channels: readonly DetectionChannel[];
   context(): ResolutionContext;
+  readonly questionExecution: QuestionExecution;
+  readonly implementationExecution: Pick<
+    ImplementationExecution, 'start' | 'duringImplementation' | 'recordProgress'
+  >;
   remainingWork(): number;
   setRemainingWork(amount: number): void;
   submitForReview(complexity: NeedComplexity): void;
@@ -35,6 +41,7 @@ interface ProjectNeeds {
 export class AlignmentNeeds {
   private readonly investments: InvestmentQueue;
   private readonly factory: NeedFactory;
+  private readonly implementationExecution: ImplementationExecution;
   private readonly discovery: Random;
   private addedCount = 0;
   private completedCount = 0;
@@ -52,11 +59,19 @@ export class AlignmentNeeds {
     private readonly project: ProjectNeeds,
   ) {
     this.investments = project.queue;
+    this.implementationExecution = {
+      ...project.implementationExecution,
+      amount: need => this.prepareImplementation(need),
+      multiplier: () => this.multiplier(),
+      complete: (need, progress) => this.complete(need, progress),
+    };
     this.factory = createNeedFactory(configuration, seed, {
       releasePolicy: project.releasePolicy,
       channels: project.channels,
       nextImplementationIndex: () => this.addedCount,
       resolutionContext: () => project.context(),
+      questionExecution: project.questionExecution,
+      implementationExecution: this.implementationExecution,
     });
     // Independent of question discovery.
     this.discovery = new Random(seedOf(seed, 1000037, 712));
@@ -69,7 +84,7 @@ export class AlignmentNeeds {
       this.investments.add(question);
     }
     for (const need of snapshot.implementation?.implementations ?? []) {
-      this.investments.add(need.copy());
+      this.investments.add(need.copy(this.implementationExecution));
     }
     this.addedCount = snapshot.implementation?.added ?? 0;
     this.completedCount = snapshot.implementation?.completed ?? 0;
@@ -239,18 +254,18 @@ export class AlignmentNeeds {
     return needs[0]?.started ? [needs[0]] : needs;
   }
 
-  prepareImplementation(need: ImplementationNeed): number {
+  private prepareImplementation(need: ImplementationNeed): number {
     check(this.availableImplementation().includes(need) && need.remaining > 1e-9,
       'implementation need is not available');
     return Math.min(this.remainingWork, this.nextBuildUnit - this.totalBuiltUnits, need.remaining);
   }
 
-  multiplier(): number {
+  private multiplier(): number {
     return this.carriedRate ?? buildMultiplier(
         this.seed, Math.trunc(this.nextBuildUnit), this.configuration.build_variability);
   }
 
-  complete(need: ImplementationNeed, progress: ImplementationProgress): void {
+  private complete(need: ImplementationNeed, progress: ImplementationProgress): void {
     const {amount, effort, resolution} = progress;
     this.effort += effort;
     this.built += amount;

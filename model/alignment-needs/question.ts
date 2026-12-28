@@ -17,6 +17,13 @@ import type {
   ReleaseRule,
 } from '../types.js';
 
+export interface QuestionExecution {
+  readonly tracksActualScope: boolean;
+  duringResolution(effort: number): void;
+  recordEffort(effort: number): void;
+  apply(resolution: Resolution): number;
+}
+
 type QuestionFactory = Pick<
   NeedFactory, 'discoverQuestion' | 'estimateQuestion' | 'restoreQuestions'
 >;
@@ -39,6 +46,7 @@ export function createQuestionFactory(
     readContext: () => ResolutionContext;
     releasePolicy: ReleaseRule;
     channels: readonly DetectionChannel[];
+    execution?: QuestionExecution;
   },
 ): QuestionFactory {
   const distribution = new QuestionDistribution(
@@ -62,6 +70,7 @@ export function createQuestionFactory(
           readContext: project.readContext,
           releasePolicy: project.releasePolicy,
           complexity: project.channels[snapshot.channel].questionComplexity,
+          execution: project.execution,
         }));
   }
 
@@ -143,6 +152,7 @@ class Question implements EstimatedQuestion {
   private readonly releasePolicy: ReleaseRule;
   private readonly buildingRate: number;
   private readonly resolutionPriority: number;
+  private readonly execution?: QuestionExecution;
 
   constructor(
     configuration: Config,
@@ -152,6 +162,7 @@ class Question implements EstimatedQuestion {
       readContext: () => ResolutionContext;
       releasePolicy: ReleaseRule;
       complexity: number;
+      execution?: QuestionExecution;
     },
   ) {
     this.data = {...data};
@@ -164,6 +175,7 @@ class Question implements EstimatedQuestion {
     this.releasePolicy = project.releasePolicy;
     this.buildingRate = configuration.kB;
     this.resolutionPriority = configuration.thetaR;
+    this.execution = project.execution;
   }
 
   cost(): number {
@@ -176,17 +188,21 @@ class Question implements EstimatedQuestion {
   }
 
   execute(project: InvestmentContext): void {
+    const execution = this.execution;
+    if (!execution) {
+      throw new Error('question has no execution dependencies');
+    }
     const cost = this.cost();
-    project.spend(cost, () => project.channels.duringResolution(cost));
-    project.resolution.recordEffort(cost);
-    project.resolution.remove(this);
+    project.spend(cost, () => execution.duringResolution(cost));
+    execution.recordEffort(cost);
+    project.remove(this);
     const resolution = this.resolve(this.readContext());
-    const appliedCorrection = project.resolution.apply(resolution);
+    const appliedCorrection = execution.apply(resolution);
     project.log('resolve', {
       channel: this.channel,
       n: appliedCorrection,
       invalidatedWork: resolution.implementationInvalidated,
-      ...(project.tracksActualScope ? {cost} : {}),
+      ...(execution.tracksActualScope ? {cost} : {}),
     });
   }
 
