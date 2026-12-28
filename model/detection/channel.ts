@@ -1,5 +1,4 @@
-import {detectionChannels, isExisting} from '../channels.js';
-import {Channel} from '../types.js';
+import {Channel, detectionChannels, isExisting} from '../types.js';
 import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
 import type {Config} from '../config.js';
 import {
@@ -10,7 +9,7 @@ import {DetectionInvestment} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
 import type {Detection, NeedFactory, ResolutionContext} from '../types.js';
-import {bestInvestment} from '../investment.js';
+import {bestBy} from '../common.js';
 
 interface DetectionContext {
   readonly project: ResolutionContext;
@@ -155,7 +154,7 @@ export class DetectionChannel {
           benefit: option.expectedDiscoveries * value,
           priority: checkpoint ? 1 : this.priority,
         }));
-    return bestInvestment(investments);
+    return bestBy(investments, investment => investment.economicValue());
   }
 
   /** Expected savings from discovery now instead of later feedback. */

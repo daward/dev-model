@@ -7,16 +7,14 @@ import type {
   Snapshot,
   PendingReview
 } from './types.js';
-import { check, sum, best } from './common.js';
-import {detectionChannels, isExisting} from './channels.js';
-import {Channel} from './types.js';
+import {bestBy, check, sum} from './common.js';
+import {Channel, detectionChannels, isExisting} from './types.js';
 import {
   CodeReview,
   DetectionChannel,
   DetectionPolicy,
   planReleaseDetection,
 } from './detection/index.js';
-import {bestInvestment} from './investment.js';
 import {ReleasePolicy} from './release/index.js';
 import {
   DiscoveryStreams,
@@ -716,7 +714,7 @@ class Simulation {
     if (implementation) {
       investments.unshift(implementation);
     }
-    const selected = bestInvestment(investments);
+    const selected = bestBy(investments, investment => investment.economicValue());
     return selected && selected.economicValue() > 0 ? selected : implementation;
   }
 
@@ -971,7 +969,7 @@ class Simulation {
     const eligible = this.knownNeeds.filter(item =>
       this.releasePolicy.requiresResolution(item, this.resolutionContext()));
     if (eligible.length) {
-      this.resolve(best(
+      this.resolve(bestBy(
         eligible,
         item => {
           const cost = item.cost();
@@ -980,9 +978,9 @@ class Simulation {
             this.resolutionContext()
           );
           const net = consequenceValue - this.configuration.thetaR * cost;
-          return [this.configuration.decision_policy === 'legacy' ? -cost : net];
+          return this.configuration.decision_policy === 'legacy' ? -cost : net;
         }
-      )!);
+      ) ?? eligible[0]);
       return undefined;
     }
     if (Math.max(
@@ -1074,7 +1072,7 @@ class Simulation {
     // the economic trigger or detection priorities. The neutral score only
     // allocates that detection to a channel and amount of investigation.
     const review = this.detectionPolicy.scheduled
-      ? bestInvestment(this.detectionOpportunities(true))
+      ? bestBy(this.detectionOpportunities(true), investment => investment.economicValue())
       : undefined;
     if (review) {
       this.detect(review.channel, review.effort);

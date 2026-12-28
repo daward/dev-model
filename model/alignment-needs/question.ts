@@ -3,7 +3,7 @@ import {check} from '../common.js';
 import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
 import type {Config} from '../config.js';
 import type {Random} from '../random.js';
-import type {ImplementationPlanner} from './types.js';
+import type {ImplementationPlanner} from './implementation.js';
 import {QuestionDistribution} from './question-distribution.js';
 import type {
   AlignmentNeed,

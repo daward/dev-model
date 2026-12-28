@@ -12,6 +12,20 @@ export const Channel = {
 } as const;
 export type Channel = typeof Channel[keyof typeof Channel];
 
+/** Channels that can offer a detection investment; code review is triggered by building. */
+export const detectionChannels = [
+  Channel.ExistingWhat,
+  Channel.FutureWhat,
+  Channel.ExistingHow,
+  Channel.FutureHow,
+] as const;
+
+export function isExisting(channel: Channel): boolean {
+  return channel === Channel.ExistingWhat ||
+      channel === Channel.ExistingHow ||
+      channel === Channel.CodeReview;
+}
+
 /** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
   economicValue(): number;

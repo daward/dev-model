@@ -18,7 +18,7 @@ import type {
 } from './types.js';
 import type {BuildQueue} from './build-queue.js';
 import {sum} from './common.js';
-import {Channel, ids} from './channels.js';
+import {Channel, detectionChannels} from './types.js';
 import {Streams, seedOf} from './random.js';
 import {createNeedFactory, questionStatistics} from './alignment-needs/index.js';
 import type {AlignmentNeed} from './types.js';
@@ -38,7 +38,7 @@ export function deliveryQuality(
     releasePolicy: new ReleasePolicy(configuration),
   });
   const latentNeeds: AlignmentNeed[] = [];
-  for (const channel of ids) {
+  for (const channel of detectionChannels) {
     for (let k = audit.poisson(hiddenNeeds[channel]); k > 0; k--) {
       latentNeeds.push(factory.discoverQuestion(channel, audit.q, {
         exposedWork: acceptedWork, understoodScope,

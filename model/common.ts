@@ -1,23 +1,26 @@
-export const check = (condition: boolean, msg = 'invariant failed') => {
+export function check(condition: boolean, message = 'invariant failed'): void {
   if (!condition) {
-    throw Error(msg);
+    throw Error(message);
   }
-};
-export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-export const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
-function compare(a: number[], b: number[]) {
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) {
-      return a[i] - b[i];
-    }
-  }
-  return 0;
 }
-export function best<T>(items: T[], rank: (x: T) => number[]) {
-  let b: T | undefined;
-  for (const x of items)
-    if (b === undefined || compare(rank(x), rank(b)) > 0) {
-      b = x;
+
+export function sum(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
+
+/** Select the highest scalar value, retaining the first item on a tie. */
+export function bestBy<T>(
+  items: readonly T[],
+  value: (item: T) => number,
+): T | undefined {
+  let selected: T | undefined;
+  let highest = -Infinity;
+  for (const item of items) {
+    const score = value(item);
+    if (score > highest) {
+      selected = item;
+      highest = score;
     }
-  return b;
+  }
+  return selected;
 }

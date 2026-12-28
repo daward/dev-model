@@ -1,6 +1,5 @@
 import {sum} from '../common.js';
-import {ids} from '../channels.js';
-import {Channel} from '../types.js';
+import {Channel, detectionChannels} from '../types.js';
 import type {ReleaseDetection} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 import type {DetectionProjection} from './projection.js';
@@ -9,10 +8,10 @@ const confidenceChannelPairs = [
   {whatChannel: Channel.ExistingWhat, howChannel: Channel.ExistingHow},
   {whatChannel: Channel.FutureWhat, howChannel: Channel.FutureHow},
 ];
-const permutations = (channels: Channel[]): Channel[][] => channels.length
+const permutations = (channels: readonly Channel[]): Channel[][] => channels.length
   ? channels.flatMap(channel => permutations(channels.filter(k => k !== channel)).map(t => [channel, ...t]))
   : [[]];
-const orders = permutations(ids);
+const orders = permutations(detectionChannels);
 const pairs: Record<Exclude<Channel, typeof Channel.CodeReview>, Channel> = {
   [Channel.ExistingWhat]: Channel.ExistingHow,
   [Channel.ExistingHow]: Channel.ExistingWhat,
@@ -194,7 +193,7 @@ function meetsReleaseConfidence(
       continue;
     }
     const setupCost = detections[channel].setupCost;
-    for (const projectedChannel of ids) {
+    for (const projectedChannel of detectionChannels) {
       const hidden = projectedHiddenNeeds[projectedChannel];
       const detection = detections[projectedChannel];
       projectedHiddenNeeds[projectedChannel] = projectedChannel === channel
@@ -225,9 +224,9 @@ function acceptanceIncrement(
     0, h[Channel.FutureWhat] + h[Channel.FutureHow] - confidenceHazardLimit,
   );
   const initial = deficit(hiddenNeeds);
-  let best = {channel: ids[0], activeEffort: 0};
+  let best: ReleaseDetection = {channel: detectionChannels[0], activeEffort: 0};
   let score = -Infinity;
-  for (const channel of ids) {
+  for (const channel of detectionChannels) {
     const pairedChannel = pairs[channel];
     const detection = detections[channel];
     const setupCost = detection.setupCost;

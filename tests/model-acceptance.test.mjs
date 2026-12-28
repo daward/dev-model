@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {config} from '../dist/model.js';
-import {Channel, ids} from '../dist/model/channels.js';
+import {Channel, detectionChannels} from '../dist/model/types.js';
 import {DetectionChannel} from '../dist/model/detection/index.js';
 import {acceptancePlan} from '../dist/model/detection/acceptance.js';
 
@@ -18,7 +18,7 @@ function checkPlan(exams,h,plan){
  for(const {channel,totalCost} of plan){
   const setup=exams[channel].setupCost;
   assert.ok(totalCost>=setup);
-  for(const id of ids){
+  for(const id of detectionChannels){
    const exam=exams[id];
    state[id]=id===channel
     ? exam.project(exam.hiddenNeedsAfterWaiting(state[id],setup),totalCost-setup).remainingHiddenNeeds
