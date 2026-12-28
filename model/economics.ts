@@ -7,21 +7,6 @@ import {
 import type {NeedComplexity} from './complexity.js';
 import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-needs/index.js';
 
-// Compatibility for the existing mathematical API; detection lives in its
-// own domain now.
-export {Channel, detectionChannels, ids, isExisting} from './channels.js';
-export {
-  combined,
-  confidence,
-  decay,
-  detectionCost,
-  detectionEffectiveness,
-  detectionRate,
-  effectiveConfidenceDecay,
-  flow,
-  legacyDetectionEffectiveness,
-} from './detection/index.js';
-
 /** Value of a specific known consequence at delivery, not the prior mean of a channel. */
 export function knownConsequenceValue(
   configuration: Config,

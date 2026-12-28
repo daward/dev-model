@@ -7,11 +7,9 @@ export type {
   ExaminationPolicyState,
 } from './model/config.js';
 export {
-  detectionEffectiveness,
   legacyDetectionEffectiveness,
   effectiveConfidenceDecay,
-  flow,
-} from './model/detection/index.js';
+} from './model/detection/configuration.js';
 export {REVIEW_EFFORT_MAX_MULTIPLIER, reviewCost} from './model/economics.js';
 export {createNeedFactory} from './model/alignment-needs/index.js';
 export type {

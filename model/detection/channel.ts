@@ -1,146 +1,71 @@
 import {Channel, detectionChannels, isExisting} from '../channels.js';
 import {examinationSize, questionComplexity} from '../complexity.js';
 import type {Config} from '../config.js';
+import {
+  DETECTION_REFERENCE_SIZE,
+  effectiveConfidenceDecay,
+} from './configuration.js';
+import {Examination} from './examination.js';
 
-function channelConfiguration(configuration: Config, channel: number) {
-  return configuration.channels?.[detectionChannels.indexOf(channel)];
-}
-/** Lower sensitivity means greater willingness to invest in detection. */
-export function detectionSensitivity(
-  configuration: Config,
-  channel: number,
-): number {
-  switch (channel) {
-    case Channel.ExistingWhat:
-      return configuration.thetaIW ?? configuration.thetaI;
-    case Channel.FutureWhat:
-      return configuration.thetaFW ?? configuration.thetaF;
-    case Channel.ExistingHow:
-      return configuration.thetaIH ?? configuration.thetaI;
-    case Channel.FutureHow:
-      return configuration.thetaFH ?? configuration.thetaF;
-    default:
-      return isExisting(channel) ? configuration.thetaI : configuration.thetaF;
-  }
+interface InitialExposure {
+  readonly scope: number;
+  readonly hiddenNeeds?: number;
 }
 
-/**
- * Equal split of initial hidden needs and decay between what and how.
- * This is an illustrative modeling assumption, not a calibrated measurement.
- */
-export const uncertaintyShare = 0.5;
-/** Combine what and how for the corresponding stage. */
-export function combined(hiddenNeeds: number[], whatChannel: number): number {
-  return hiddenNeeds[whatChannel] + hiddenNeeds[whatChannel + 3];
-}
-export function confidence(hiddenNeeds: number[], channel: number): number {
-  return Math.exp(-combined(hiddenNeeds, channel));
-}
-export function detectionCost(configuration: Config, channel: number): number {
-  return channelConfiguration(configuration, channel)?.cost ??
-    (isExisting(channel) ? configuration.fDI : configuration.fDF) ??
-    configuration.fD;
-}
-/** Reference: 200 work units, complexity 0.5, one active person-day. */
-const DETECTION_REFERENCE_SIZE = Math.sqrt(200);
-export function detectionEffectiveness(
-  configuration: Config,
-  channel: number,
-): number {
-  return channelConfiguration(configuration, channel)?.rate ??
-    (isExisting(channel) ? configuration.kDI : configuration.kDF) ??
-    configuration.kD;
-}
-/** Convert the bounded detection fraction into an exponential rate. */
-export function detectionRate(configuration: Config, channel: number): number {
-  const effectiveness = Math.min(
-      1 - Number.EPSILON, detectionEffectiveness(configuration, channel));
-  return -Math.log1p(-effectiveness) * DETECTION_REFERENCE_SIZE;
-}
-
-/** Preserve the original detection rates when translating saved links. */
-export function legacyDetectionEffectiveness(rate: number): number {
-  return -Math.expm1(-rate / DETECTION_REFERENCE_SIZE);
-}
-
-/** The decay parameter is referenced to a ten-person team. */
-export function effectiveConfidenceDecay(
-  configuration: Pick<Config, 'confidence_decay' | 'R'>,
-): number {
-  return configuration.confidence_decay * configuration.R / 10;
-}
-
-function dailyDecay(configuration: Config, channel: number): number {
-  return channel === Channel.CodeReview
-      ? 0
-      : uncertaintyShare * effectiveConfidenceDecay(configuration);
-}
-
-/** Daily accumulation of hidden needs in each saved channel. */
-export function decay(configuration: Config): number[] {
-  return Array.from(
-      {length: 5}, (_, channel) => dailyDecay(configuration, channel));
-}
-
-/** Project the hidden needs and discoveries during an investment of effort. */
-export function flow(
-  hiddenNeeds: number,
-  decayPerEffort: number,
-  detectionRatePerEffort: number,
-  effort: number,
-): [remainingHiddenNeeds: number, discoveredNeeds: number] {
-  if (detectionRatePerEffort === 0) {
-    return [hiddenNeeds + decayPerEffort * effort, 0];
-  }
-  const detectionFraction = -Math.expm1(-detectionRatePerEffort * effort);
-  const remainingHiddenNeeds = hiddenNeeds * (1 - detectionFraction)
-    + decayPerEffort / detectionRatePerEffort * detectionFraction;
-  return [
-    remainingHiddenNeeds,
-    Math.max(
-      0,
-      hiddenNeeds + decayPerEffort * effort - remainingHiddenNeeds
-    )
-  ];
-}
-/** Shared numerical search grid for active detection durations. */
-function detectionDurations(rate: number): number[] {
-  return [0.125, 0.25, 0.5, 1, 2, 4].map(factor => factor / rate);
-}
-/** Choose the lowest effort per expected fraction discovered. */
-function efficientDetectionEffort(rate: number, setup: number): number {
-  let best = Infinity;
-  let effort = Infinity;
-  for (const activeEffort of detectionDurations(rate)) {
-    const cost = (setup + activeEffort) / (-Math.expm1(-rate * activeEffort));
-    if (cost < best) {
-      best = cost;
-      effort = activeEffort;
-    }
-  }
-  return effort;
-}
-
-/** One source of alignment needs and its detection capabilities. */
+/** A source of hidden alignment needs and the capability to discover them. */
 export class DetectionChannel {
-  readonly cost: number;
-  readonly effectiveness: number;
-  readonly sensitivity: number;
-  readonly rate: number;
-  readonly dailyDecay: number;
+  readonly id: number;
+  readonly setupCost: number;
+  private readonly effectiveness: number;
+  private readonly rate: number;
+  private readonly dailyDecay: number;
   private readonly capacity: number;
   private readonly complexity: number;
+  private readonly density: number;
+  private readonly incidentalRate: number;
+  // What and how share the initial and newly accumulated risk equally.
+  private readonly share = 0.5;
   private hidden: number;
 
-  constructor(configuration: Config, channel: number, hiddenNeeds: number) {
-    this.cost = detectionCost(configuration, channel);
-    this.effectiveness = detectionEffectiveness(configuration, channel);
-    this.sensitivity = detectionSensitivity(configuration, channel);
-    this.rate = detectionRate(configuration, channel);
-    this.dailyDecay = dailyDecay(configuration, channel);
+  constructor(configuration: Config, id: number, initial: InitialExposure) {
+    this.id = id;
+    const existing = isExisting(id);
+    const settings = configuration.channels?.[detectionChannels.indexOf(id)];
+    this.setupCost = settings?.cost
+        ?? (existing ? configuration.fDI : configuration.fDF)
+        ?? configuration.fD;
+    this.effectiveness = settings?.rate
+        ?? (existing ? configuration.kDI : configuration.kDF)
+        ?? configuration.kD;
+    this.rate = -Math.log1p(-Math.min(1 - Number.EPSILON, this.effectiveness))
+        * DETECTION_REFERENCE_SIZE;
+    this.dailyDecay = id === Channel.CodeReview
+        ? 0
+        : this.share * effectiveConfidenceDecay(configuration);
     this.capacity = configuration.R;
-    this.complexity = questionComplexity(configuration, channel);
-    this.hidden = hiddenNeeds;
+    this.complexity = questionComplexity(configuration, id);
+    this.density = configuration.density;
+    this.incidentalRate = configuration.kDB
+        ?? (this.rate * (configuration.incidentalScale ?? 1));
+    this.hidden = initial.hiddenNeeds
+        ?? this.initialNeeds(configuration, initial.scope);
+  }
+
+  private initialNeeds(configuration: Config, scope: number): number {
+    if (this.id === Channel.CodeReview) {
+      return 0;
+    }
+    const confidence = isExisting(this.id)
+        ? configuration.CI0 : configuration.CF0;
+    return confidence === null
+        ? this.share * (this.density * scope)
+        : this.share * -Math.log(confidence);
+  }
+
+  get valid(): boolean {
+    return Number.isFinite(this.effectiveness) &&
+        this.effectiveness >= 0 && this.effectiveness <= 1 &&
+        this.setupCost >= 0;
   }
 
   get hiddenNeeds(): number {
@@ -151,12 +76,29 @@ export class DetectionChannel {
     return Math.exp(-this.hidden);
   }
 
-  size(relevantScope: number): number {
-    return examinationSize(relevantScope, this.complexity);
+  confidenceWith(other: DetectionChannel): number {
+    return Math.exp(-(this.hidden + other.hidden));
   }
 
-  addHiddenNeeds(amount: number): void {
-    this.hidden += amount;
+  examination(scope: number): Examination {
+    return new Examination({
+      size: examinationSize(scope, this.complexity),
+      rate: this.rate,
+      dailyDecay: this.dailyDecay,
+      capacity: this.capacity,
+      setupCost: this.setupCost,
+    });
+  }
+
+  addScope(scope: number): void {
+    this.hidden += this.share * this.density * scope;
+  }
+
+  /** Future uncertainty can create existing risk during an action. */
+  addDependentDecay(effort: number, futureConfidence: number): void {
+    const hazard = this.dailyDecay * effort / this.capacity;
+    this.hidden += Math.max(
+        0, hazard + futureConfidence * Math.expm1(-hazard));
   }
 
   discoverFraction(fraction: number): number {
@@ -165,44 +107,37 @@ export class DetectionChannel {
     return discovered;
   }
 
+  learnByDoing(effort: number, scope: number): number {
+    const size = examinationSize(scope, this.complexity);
+    return this.discoverFraction(
+        -Math.expm1(-this.incidentalRate * effort / size));
+  }
+
   transferTo(target: DetectionChannel, fraction: number): void {
     const transferred = this.hidden * fraction;
     this.hidden -= transferred;
-    target.addHiddenNeeds(transferred);
+    target.hidden += transferred;
   }
 
   idle(days: number): void {
     this.hidden += this.dailyDecay * days;
   }
 
-  /** Accumulate and discover hidden needs during an action. */
-  advance(
+  /** Advance risk while working, without detection on this channel. */
+  elapse(effort: number, decayEnabled: boolean): void {
+    const decay = decayEnabled ? this.dailyDecay / this.capacity : 0;
+    this.hidden += decay * effort;
+  }
+
+  /** Advance this channel while actively examining it. */
+  detect(
+    examination: Examination,
     effort: number,
-    detectionSize: number,
     decayEnabled: boolean,
   ): number {
-    const decayPerEffort = decayEnabled ? this.dailyDecay / this.capacity : 0;
-    const rate = detectionSize > 0 ? this.rate / detectionSize : 0;
-    const [remaining, discovered] = flow(
-        this.hidden, decayPerEffort, rate, effort);
+    const {remaining, discovered} = examination.project(
+        this.hidden, effort, decayEnabled);
     this.hidden = remaining;
     return discovered;
-  }
-
-  /** Estimate discoveries from existing risk, without including decay. */
-  expectedDiscoveries(effort: number, size: number): number {
-    return flow(this.hidden, 0, this.rate / size, effort)[1];
-  }
-
-  discoveryFraction(effort: number, size: number): number {
-    return -Math.expm1(-this.rate * effort / size);
-  }
-
-  durations(size: number): number[] {
-    return detectionDurations(this.rate / size);
-  }
-
-  efficientEffort(size: number): number {
-    return efficientDetectionEffort(this.rate / size, this.cost);
   }
 }

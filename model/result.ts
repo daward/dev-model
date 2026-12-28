@@ -20,7 +20,6 @@ import type {
 import type {BuildQueue} from './build-queue.js';
 import {sum} from './common.js';
 import {Channel, ids} from './channels.js';
-import {confidence} from './detection/index.js';
 import {Streams, seedOf} from './random.js';
 import {createNeedFactory, questionStatistics} from './alignment-needs/index.js';
 import type {AlignmentNeed} from './alignment-needs/index.js';
@@ -244,8 +243,10 @@ function summarizeConfidence(
   const elapsed = state.reviewRequired
     ? state.elapsed - state.startElapsed
     : (state.expenditure - state.startingExpenditure) / configuration.R;
-  const existing = confidence(hiddenNeeds, Channel.ExistingWhat);
-  const future = confidence(hiddenNeeds, Channel.FutureWhat);
+  const existing = Math.exp(-(
+    hiddenNeeds[Channel.ExistingWhat] + hiddenNeeds[Channel.ExistingHow]));
+  const future = Math.exp(-(
+    hiddenNeeds[Channel.FutureWhat] + hiddenNeeds[Channel.FutureHow]));
   return {
     existing,
     future,

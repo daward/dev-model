@@ -1,9 +1,19 @@
+import {Channel} from '../channels.js';
 import {check} from '../common.js';
 import type {
   Config,
   ExaminationPolicyState,
   ExaminationTrigger,
 } from '../config.js';
+import type {DetectionChannel} from './channel.js';
+import type {Examination} from './examination.js';
+
+interface DetectionCandidate {
+  readonly effort: number;
+  readonly cost: number;
+  readonly benefit: number;
+  readonly net: number;
+}
 
 interface ExaminationEvent {
   readonly action: 'examination_period_start' | 'examination_period_end';
@@ -12,6 +22,9 @@ interface ExaminationEvent {
 
 /** Governs detection timing independently of channel mechanics. */
 export class DetectionPolicy {
+  readonly reviewRequired: boolean;
+  private readonly reviewLatency: number;
+  private readonly priorities: Readonly<Record<number, number>>;
   private readonly trigger: ExaminationTrigger;
   private readonly interval: number;
   private next: number;
@@ -24,6 +37,14 @@ export class DetectionPolicy {
     hasSnapshot: boolean,
     restored?: ExaminationPolicyState,
   ) {
+    this.reviewRequired = configuration.reviewRequired ?? false;
+    this.reviewLatency = configuration.tDB ?? 0;
+    this.priorities = {
+      [Channel.ExistingWhat]: configuration.thetaIW ?? configuration.thetaI,
+      [Channel.FutureWhat]: configuration.thetaFW ?? configuration.thetaF,
+      [Channel.ExistingHow]: configuration.thetaIH ?? configuration.thetaI,
+      [Channel.FutureHow]: configuration.thetaFH ?? configuration.thetaF,
+    };
     this.trigger = configuration.examination_trigger ?? 'economic';
     const interval = configuration.examination_interval;
     this.validate(interval, hasSnapshot, restored);
@@ -31,6 +52,36 @@ export class DetectionPolicy {
     this.next = restored?.next ?? 0;
     this.active = restored?.active ?? false;
     this.reviewed = restored?.reviewed ?? false;
+  }
+
+  get valid(): boolean {
+    return Object.values(this.priorities).every(
+        priority => Number.isFinite(priority) && priority > 0);
+  }
+
+  /** Score detection opportunities according to the current policy. */
+  candidates(
+    channel: DetectionChannel,
+    examination: Examination,
+    valuePerDiscovery: number,
+    checkpoint: boolean,
+  ): DetectionCandidate[] {
+    if (!this.allowsDetection(checkpoint) || !examination.possible ||
+        (!checkpoint && channel.hiddenNeeds <= 0)) {
+      return [];
+    }
+    const sensitivity = checkpoint ? 1 : this.priorities[channel.id];
+    const candidates: DetectionCandidate[] = [];
+    for (const option of examination.opportunities(channel.hiddenNeeds)) {
+      const benefit = option.discoveries * valuePerDiscovery;
+      const net = benefit - sensitivity * option.cost;
+      if (checkpoint || net > 0) {
+        candidates.push({
+          effort: option.effort, cost: option.cost, benefit, net,
+        });
+      }
+    }
+    return candidates;
   }
 
   get scheduled(): boolean {
@@ -43,6 +94,20 @@ export class DetectionPolicy {
 
   get inPeriod(): boolean {
     return this.active;
+  }
+
+  /** When an implementation-triggered review can be performed. */
+  reviewReadyDay(elapsed: number): number {
+    return elapsed + this.reviewLatency;
+  }
+
+  reviewIsReady(readyDay: number, elapsed: number): boolean {
+    return this.reviewRequired && readyDay <= elapsed + 1e-9;
+  }
+
+  get validReviewTiming(): boolean {
+    return !this.reviewRequired ||
+        (Number.isFinite(this.reviewLatency) && this.reviewLatency >= 0);
   }
 
   get nextTime(): number {
