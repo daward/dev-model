@@ -1,4 +1,4 @@
-import type { Config, Mark } from './config.js';
+import type { Config, AlignmentNeed } from './config.js';
 import { sum } from './common.js';
 import { Channel, consequenceProbability } from './economics.js';
 // CPython Random integer seeding and MT19937 double generation. BigInt keeps
@@ -122,23 +122,44 @@ export class Streams {
 // Use the equal-weight mean of the old existing/future distributions: building
 // transfers the same hidden problem, not a different distribution of scope changes.
 // Code-review discoveries remain distinct.
+interface ScopeChange {
+  probability: number;
+  scopeCorrection: number;
+}
+
 export function scopeDistribution(
   configuration: Config,
-  channel: number
-): number[][] {
+  channel: number,
+): ScopeChange[] {
   const baseline = channel === Channel.CodeReview
-    ? [[.98, 0], [.02, 1]]
-    : [[.55, 0], [.075, -2], [.275, 2], [.08, 10], [.02, 40]];
-  return baseline.map(([probability, change]) => [probability, change * configuration.scope_change_magnitude]);
+    ? [
+      {probability: .98, scopeCorrection: 0},
+      {probability: .02, scopeCorrection: 1},
+    ]
+    : [
+      {probability: .55, scopeCorrection: 0},
+      {probability: .075, scopeCorrection: -2},
+      {probability: .275, scopeCorrection: 2},
+      {probability: .08, scopeCorrection: 10},
+      {probability: .02, scopeCorrection: 40},
+    ];
+  return baseline.map(({probability, scopeCorrection}) => ({
+    probability,
+    scopeCorrection: scopeCorrection * configuration.scope_change_magnitude,
+  }));
 }
 // Consequence probability describes marks, not the frequency of discovery.
-export function prior(configuration: Config, channel: number) {
+export function prior(
+  configuration: Config,
+  channel: number,
+): [consequenceProbability: number, meanAbsoluteScopeChange: number, meanSeverity: number] {
   const scopeChanges = scopeDistribution(configuration, channel);
   const invalidationProbability = consequenceProbability(channel);
-  const scopeChangeProbability = sum(scopeChanges.filter(x => x[1] !== 0).map(x => x[0]));
+  const scopeChangeProbability = sum(scopeChanges.filter(change => change.scopeCorrection !== 0)
+    .map(change => change.probability));
   return [
     1 - (1 - scopeChangeProbability) * (1 - invalidationProbability),
-    sum(scopeChanges.map(x => x[0] * Math.abs(x[1]))),
+    sum(scopeChanges.map(change => change.probability * Math.abs(change.scopeCorrection))),
     invalidationProbability / 2
   ];
 }
@@ -146,12 +167,12 @@ export function draw(
   configuration: Config,
   channel: number,
   rng: Random
-): Mark {
+): AlignmentNeed {
   const scopeChanges = scopeDistribution(configuration, channel);
   const invalidationProbability = consequenceProbability(channel);
-  let drawPosition = rng.random() * sum(scopeChanges.map(x => x[0]));
-  let scopeCorrection = scopeChanges[scopeChanges.length - 1][1];
-  for (const [probability, change] of scopeChanges) {
+  let drawPosition = rng.random() * sum(scopeChanges.map(change => change.probability));
+  let scopeCorrection = scopeChanges[scopeChanges.length - 1].scopeCorrection;
+  for (const {probability, scopeCorrection: change} of scopeChanges) {
     drawPosition -= probability;
     if (drawPosition < 0) {
       scopeCorrection = change;
@@ -162,7 +183,7 @@ export function draw(
     ? rng.uniform(0, 1)
     : 0;
   rng.random(); // preserve the random stream previously consumed by resolution difficulty
-  return [channel, 0, scopeCorrection, severity];
+  return {channel, resolutionWork: 0, scopeCorrection, severity};
 }
 export class DiscoveryStreams {
   b: Random;

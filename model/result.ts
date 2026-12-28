@@ -1,4 +1,5 @@
-import type { Config, Mark } from './config.js';
+import type { Config, Mark, AlignmentNeed } from './config.js';
+import {needFromMark} from './config.js';
 import type {
   Options,
   Result,
@@ -19,14 +20,28 @@ export function deliveryQuality(
   knownNeeds: Mark[],
   seed: number
 ) {
+  return evaluateDeliveryQuality(
+    configuration, acceptedWork, understoodScope, hiddenNeeds,
+    knownNeeds.map(needFromMark), seed,
+  );
+}
+
+function evaluateDeliveryQuality(
+  configuration: Config,
+  acceptedWork: number,
+  understoodScope: number,
+  hiddenNeeds: number[],
+  knownNeeds: AlignmentNeed[],
+  seed: number,
+) {
   const audit = new Streams(seedOf(seed, 104729, 987654321));
-  const latentNeeds: Mark[] = [];
+  const latentNeeds: AlignmentNeed[] = [];
   for (const channel of ids) {
     for (let k = audit.poisson(hiddenNeeds[channel]); k > 0; k--) {
       latentNeeds.push(draw(configuration, channel, audit.q));
     }
   }
-  function evaluate(items: Mark[]) {
+  function evaluate(items: AlignmentNeed[]) {
     let validWork = acceptedWork;
     let scope = configuration.world_model === 'fixed_scope'
       ? configuration.T0
@@ -35,7 +50,7 @@ export function deliveryQuality(
     let removed = 0;
     let bugs = 0;
     let changes = 0;
-    for (const [channel, , scopeCorrection, severity] of items) {
+    for (const {channel, scopeCorrection, severity} of items) {
       const loss = invalidatedWork(configuration, channel, validWork, severity);
       validWork -= loss;
       if (configuration.world_model !== 'fixed_scope') {
@@ -64,19 +79,19 @@ export function deliveryQuality(
     open_questions: knownNeeds.length,
     known_U: 1
       - knownNeeds.reduce(
-        (v, m) => v * (1 - prior(configuration, m[0])[0]),
+        (confidence, need) => {
+          const [probability] = prior(configuration, need.channel);
+          return confidence * (1 - probability);
+        },
         1
       ),
     latent_questions: latentNeeds.length
   };
-  for (const [name, items] of [
-    ['known', knownNeeds],
-    ['latent', latentNeeds],
-    ['qa', [...knownNeeds, ...latentNeeds]]
-  ] as [
-    string,
-    Mark[]
-  ][]) {
+  for (const {name, items} of [
+    {name: 'known', items: knownNeeds},
+    {name: 'latent', items: latentNeeds},
+    {name: 'qa', items: [...knownNeeds, ...latentNeeds]},
+  ]) {
     for (const [k, v] of Object.entries(evaluate(items))) {
       quality[name + '_' + k] = v;
     }
@@ -135,7 +150,7 @@ interface ResultState {
   forecasts: Forecast[];
   queue: BuildQueue;
   pendingReviews: PendingReview[];
-  knownNeeds: Mark[];
+  knownNeeds: AlignmentNeed[];
   actualState: () => ActualState;
   initialActual: ActualState | undefined;
   checkpoints: ResearchCheckpoint[];
@@ -258,7 +273,7 @@ export function assembleResult(
     gap_F: confidenceGapIntegral[1],
     forecasts,
     ...(complete
-      ? deliveryQuality(
+      ? evaluateDeliveryQuality(
         configuration,
         acceptedWork,
         understoodScope,

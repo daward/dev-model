@@ -1,4 +1,5 @@
-import type { Config, Mark, ExaminationTrigger, ExaminationPolicyState } from './config.js';
+import type { Config, AlignmentNeed, ExaminationTrigger, ExaminationPolicyState } from './config.js';
+import {needFromMark, markFromNeed} from './config.js';
 import type {
   Options,
   Result,
@@ -36,11 +37,11 @@ import {
   flow,
   detectionEffectiveness,
   efficientDetectionEffort,
-  detectionDurations
+  detectionDurations,
+  consequenceProbability,
 } from './economics.js';
 import {
   scopeDistribution,
-  prior,
   DiscoveryStreams,
   buildMultiplier,
   Random,
@@ -76,13 +77,12 @@ class Simulation {
   private examinationPeriods: number = 0;
   private scheduledDetectionPerformed: boolean;
   private readonly discoveryStreams: DiscoveryStreams;
-  private readonly consequencePriors: number[][];
   private readonly decayRates: number[];
   private acceptedWork: number;
   private understoodScope: number;
   private readonly hiddenNeeds: number[];
   private expenditure: number;
-  private readonly knownNeeds: Mark[];
+  private readonly knownNeeds: AlignmentNeed[];
   private totalBuiltUnits: number;
   private nextBuildUnit: number;
   private readonly reviewRequired: boolean;
@@ -153,10 +153,6 @@ class Simulation {
     this.examinationActive = restoredSchedule?.active ?? false;
     this.scheduledDetectionPerformed = restoredSchedule?.reviewed ?? false;
     this.discoveryStreams = new DiscoveryStreams(seed);
-    this.consequencePriors = Array.from(
-      { length: Object.keys(Channel).length },
-      (_, channel) => prior(configuration, channel)
-    );
     this.decayRates = decay(configuration);
     this.validateEconomicConfiguration();
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
@@ -165,7 +161,7 @@ class Simulation {
     this.understoodScope = snapshot?.T ?? configuration.T0;
     this.hiddenNeeds = this.initialHiddenNeeds();
     this.expenditure = snapshot?.E ?? 0;
-    this.knownNeeds = snapshot?.known.map(x => [...x] as Mark) ?? [];
+    this.knownNeeds = snapshot?.known.map(needFromMark) ?? [];
     this.totalBuiltUnits = snapshot?.gross ?? 0;
     this.nextBuildUnit = snapshot?.trial ?? 1;
     this.reconcileInitialScope();
@@ -183,7 +179,7 @@ class Simulation {
     // still drawn by the existing stochastic examination mechanism, not seeded.
     this.actualScope = this.fixedScope
       ? configuration.T0
-      : this.understoodScope + sum(this.knownNeeds.map(item => item[2]));
+      : this.understoodScope + sum(this.knownNeeds.map(item => item.scopeCorrection));
     this.initialActual = this.trackActualScope ? this.actualState() : undefined;
     if (snapshot && !snapshot.queue
       && this.unsubmittedWork > 1e-9) {
@@ -302,7 +298,7 @@ class Simulation {
     if (this.fixedScope && !this.options.snapshot) {
       // The initial understood estimate uses the existing scope-change prior,
       // not a second random world or pre-generated list of uncertainties.
-      const expectedCorrection = sum(scopeDistribution(this.configuration, Channel.FutureWhat).map(([probability, change]) => probability * change));
+      const expectedCorrection = sum(scopeDistribution(this.configuration, Channel.FutureWhat).map(({probability, scopeCorrection}) => probability * scopeCorrection));
       this.understoodScope = this.configuration.initial_understood_scope ?? Math.max(
         this.acceptedWork,
         this.configuration.T0
@@ -323,7 +319,7 @@ class Simulation {
     }
     if (this.fixedScope && this.options.snapshot) {
       let scopeGap = this.configuration.T0 - this.understoodScope;
-      for (const [channel, , scopeCorrection] of this.knownNeeds) {
+      for (const {channel, scopeCorrection} of this.knownNeeds) {
         check(
           Math.abs(scopeCorrection
             - boundedScopeCorrection(channel, scopeCorrection, scopeGap)) < 1e-8,
@@ -361,7 +357,7 @@ class Simulation {
     // Existing unresolved consequences may require rebuilding. Reuse the
     // same invalidation formula as the audit, without generating any marks.
     let validWork = this.exposedWork();
-    for (const [channel, , , severity] of this.knownNeeds) {
+    for (const {channel, severity} of this.knownNeeds) {
       validWork -= invalidatedWork(
         this.configuration,
         channel,
@@ -642,9 +638,9 @@ class Simulation {
         ? this.actualRemaining()
         : Math.max(0, this.understoodScope - this.exposedWork());
       const fraction = remaining > 0 ? Math.min(1, workBuilt / remaining) : 1;
-      for (const [futureChannel, existingChannel] of [
-        [Channel.FutureWhat, Channel.ExistingWhat],
-        [Channel.FutureHow, Channel.ExistingHow]
+      for (const {futureChannel, existingChannel} of [
+        {futureChannel: Channel.FutureWhat, existingChannel: Channel.ExistingWhat},
+        {futureChannel: Channel.FutureHow, existingChannel: Channel.ExistingHow},
       ]) {
         const transferredNeeds = this.hiddenNeeds[futureChannel] * fraction;
         this.hiddenNeeds[futureChannel] -= transferredNeeds;
@@ -729,21 +725,21 @@ class Simulation {
           // Revealed scope corrects a scalar estimate of the fixed target.
           // Already discovered corrections are reserved until resolution.
           const scopeGap = this.configuration.T0 - this.understoodScope
-            - sum(this.knownNeeds.map(item => item[2]));
-          item[2] = boundedScopeCorrection(channel, item[2], scopeGap);
+            - sum(this.knownNeeds.map(item => item.scopeCorrection));
+          item.scopeCorrection = boundedScopeCorrection(channel, item.scopeCorrection, scopeGap);
         }
         else {
-          this.actualScope += item[2];
+          this.actualScope += item.scopeCorrection;
         } // historical realization mode
         this.knownNeeds.push(item);
-        item[1] = resolutionWork(
+        item.resolutionWork = resolutionWork(
           this.configuration,
           channel,
           isExisting(channel) ? this.exposedWork() : this.actualRemaining()
         );
       }
       else {
-        item[1] = resolutionWork(
+        item.resolutionWork = resolutionWork(
           this.configuration,
           channel,
           isExisting(channel)
@@ -831,7 +827,7 @@ class Simulation {
       && this.hiddenNeeds[Channel.ExistingWhat]
       + this.hiddenNeeds[Channel.FutureWhat] <= 1e-10) {
       const correction = this.configuration.T0 - this.understoodScope
-        - sum(this.knownNeeds.map(item => item[2]));
+        - sum(this.knownNeeds.map(item => item.scopeCorrection));
       if (Math.abs(correction) > 1e-9) {
         this.understoodScope += correction;
         this.scopeCorrectionUnits += correction;
@@ -858,7 +854,7 @@ class Simulation {
         || (!mandatory && this.hiddenNeeds[channel] <= 0)) {
         continue;
       }
-      const [, , meanSeverity] = this.consequencePriors[channel];
+      const meanSeverity = consequenceProbability(channel) / 2;
       const savingsPerDiscovery = detectionValue(
         this.configuration,
         channel,
@@ -873,7 +869,7 @@ class Simulation {
         const cost = detectionCost(this.configuration, channel) + activeEffort;
         // Only existing risk is a saving; problems created by spending
         // time on detection cannot pay for the detection itself.
-        const discoveries = flow(this.hiddenNeeds[channel], 0, rate, activeEffort)[1];
+        const [, discoveries] = flow(this.hiddenNeeds[channel], 0, rate, activeEffort);
         const benefit = discoveries * savingsPerDiscovery;
         const net = benefit - sensitivity * cost;
         if (net > 0 || mandatory) {
@@ -903,7 +899,7 @@ class Simulation {
       if (net > 0) {
         actions.push({
           kind: 'resolve',
-          channel: item[0],
+          channel: item.channel,
           effort: 0,
           item,
           net,
@@ -941,8 +937,8 @@ class Simulation {
     );
   }
 
-  private resolve(item: Mark) {
-    const [channel, , scopeCorrection, severity] = item;
+  private resolve(item: AlignmentNeed) {
+    const {channel, scopeCorrection, severity} = item;
     const cost = resolutionExpense(this.configuration, item);
     this.spend(cost, -1, 0, true);
     this.resolutionEffort += cost;
@@ -995,7 +991,7 @@ class Simulation {
       T: this.understoodScope,
       H: this.hiddenNeeds,
       E: this.expenditure,
-      known: this.knownNeeds,
+      known: this.knownNeeds.map(markFromNeed),
       gross: this.totalBuiltUnits,
       trial: this.nextBuildUnit,
       queue: this.queue,
@@ -1340,7 +1336,7 @@ class Simulation {
     const releaseDetectionPlan = acceptancePlan(this.configuration, sizes, this.hiddenNeeds);
     if (releaseDetectionPlan?.length) {
       const count = this.knownNeeds.length;
-      for (const [channel, totalCost] of releaseDetectionPlan) {
+      for (const {channel, totalCost} of releaseDetectionPlan) {
         this.detect(
           channel,
           totalCost - detectionCost(this.configuration, channel),
@@ -1352,12 +1348,12 @@ class Simulation {
       }
       return undefined;
     }
-    const [channel, detectionEffort] = acceptanceIncrement(
+    const {channel, activeEffort} = acceptanceIncrement(
       this.configuration,
       sizes,
       this.hiddenNeeds
     );
-    this.detect(channel, detectionEffort, true);
+    this.detect(channel, activeEffort, true);
     return undefined;
 
   }

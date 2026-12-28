@@ -1,4 +1,4 @@
-import type { Config, Mark } from './config.js';
+import type { Config, AlignmentNeed } from './config.js';
 import { check } from './common.js';
 /** Stable channel indices used by saved configurations, snapshots and results. */
 export const Channel = {
@@ -112,25 +112,25 @@ export function resolutionWork(
   );
 }
 /** The same resolution expense is used for decisions and execution. */
-export function resolutionExpense(configuration: Config, item: Mark): number {
-  const [, resolutionWork] = item;
+export function resolutionExpense(configuration: Config, item: AlignmentNeed): number {
+  const {resolutionWork} = item;
   const { fR: setupCost, kR: resolutionRate } = configuration;
   return setupCost + resolutionWork / resolutionRate;
 }
 /** Value of a specific known consequence at delivery, not the prior mean of a channel. */
 export function knownConsequenceValue(
   configuration: Config,
-  item: Mark,
+  item: AlignmentNeed,
   exposed: number
 ): number {
-  const [channel, , scopeCorrection, severity] = item;
+  const {channel, scopeCorrection, severity} = item;
   return (invalidatedWork(configuration, channel, exposed, severity)
     + Math.abs(scopeCorrection))
     / configuration.kB;
 }
 export function resolveAtRelease(
   configuration: Config,
-  item: Mark,
+  item: AlignmentNeed,
   exposed: number
 ): boolean {
   return configuration.release_rule === 'strict'
@@ -144,11 +144,11 @@ export function resolveAtRelease(
  */
 export function knownResolutionEconomics(
   configuration: Config,
-  item: Mark,
+  item: AlignmentNeed,
   exposedWork: number,
   understoodScope: number
 ) {
-  const [channel, , scopeCorrection, severity] = item;
+  const {channel, scopeCorrection, severity} = item;
   const cost = resolutionExpense(configuration, item);
   const correctedScope = Math.max(0, understoodScope + scopeCorrection);
   const { kB: buildingRate, thetaR: resolutionSensitivity } = configuration;
@@ -201,18 +201,18 @@ export function detectionValue(
     ? understoodScope
     : 0;
 
-  const earlyNeed: Mark = [
+  const earlyNeed: AlignmentNeed = {
     channel,
-    resolutionWork(configuration, channel, relevantScopeNow),
-    0,
-    severity
-  ];
-  const lateNeed: Mark = [
+    resolutionWork: resolutionWork(configuration, channel, relevantScopeNow),
+    scopeCorrection: 0,
+    severity,
+  };
+  const lateNeed: AlignmentNeed = {
     channel,
-    resolutionWork(configuration, channel, relevantScopeLater),
-    0,
-    severity
-  ];
+    resolutionWork: resolutionWork(configuration, channel, relevantScopeLater),
+    scopeCorrection: 0,
+    severity,
+  };
 
   const early = knownResolutionEconomics(
     configuration,
@@ -246,12 +246,12 @@ export function detectionValue(
       reviewOpportunities
     );
 
-    const reviewNeed: Mark = [
-      Channel.CodeReview,
-      resolutionWork(configuration, Channel.CodeReview, expectedReviewExposure),
-      0,
-      consequenceProbability(Channel.CodeReview) / 2
-    ];
+    const reviewNeed: AlignmentNeed = {
+      channel: Channel.CodeReview,
+      resolutionWork: resolutionWork(configuration, Channel.CodeReview, expectedReviewExposure),
+      scopeCorrection: 0,
+      severity: consequenceProbability(Channel.CodeReview) / 2,
+    };
     const review = knownResolutionEconomics(
       configuration,
       reviewNeed,
@@ -332,10 +332,7 @@ export function flow(
   decayPerEffort: number,
   detectionRatePerEffort: number,
   effort: number
-): [
-    number,
-    number
-  ] {
+): [remainingHiddenNeeds: number, discoveredNeeds: number] {
   if (detectionRatePerEffort === 0) {
     return [hiddenNeeds + decayPerEffort * effort, 0];
   }

@@ -37,9 +37,9 @@ export function accept(
     / rate
     + 1e-8;
 }
-const pairs: [number, number][] = [
-  [Channel.ExistingWhat, Channel.ExistingHow],
-  [Channel.FutureWhat, Channel.FutureHow]
+const confidenceChannelPairs = [
+  {whatChannel: Channel.ExistingWhat, howChannel: Channel.ExistingHow},
+  {whatChannel: Channel.FutureWhat, howChannel: Channel.FutureHow},
 ];
 const permutations = (channels: number[]): number[][] => channels.length
   ? channels.flatMap(channel => permutations(channels.filter(k => k !== channel)).map(t => [channel, ...t]))
@@ -54,71 +54,88 @@ interface ReleaseConditions {
   confidenceHazardLimit: number;
 }
 
-/** Allocate the residual hazard across a confidence pair, not a fixed half per channel.
- * For estimated before/after times, the variable investigation cost is logarithmic
- * in final hazard above its decay floor. Equal marginal investigation costs give
- * the interior allocation; either channel may instead be left untouched to avoid
- * its setup cost. Re-evaluate after the order's elapsed times change. */
+interface DetectionTiming {
+  before: number[];
+  after: number[];
+}
+
+interface HiddenNeedTargets {
+  what: number;
+  how: number;
+}
+
+/** Balance the marginal investigation costs of what and how, including
+ * decay before and after each detection and the cost of starting it.
+ */
 function pairTargets(
   conditions: ReleaseConditions,
-  timing: { before: number[]; after: number[] },
-  [channel, otherChannel]: [number, number]
-): number[] | null {
+  timing: DetectionTiming,
+  whatChannel: number,
+  howChannel: number,
+): HiddenNeedTargets | null {
   const {
-    configuration,
-    detectionSizes,
-    hiddenNeeds,
-    decayRates,
-    detectionRates,
-    confidenceHazardLimit
+    configuration, detectionSizes, hiddenNeeds, decayRates,
+    detectionRates, confidenceHazardLimit,
   } = conditions;
-  const { before, after } = timing;
-  const upper = [channel, otherChannel].map(i => hiddenNeeds[i] + decayRates[i] * (before[i] + after[i]));
-  const floor = [channel, otherChannel].map(i => (detectionRates[i] > 0
-    ? decayRates[i] / detectionRates[i]
-    : Infinity)
-    + decayRates[i] * after[i]);
-  if (upper[0] + upper[1] <= confidenceHazardLimit) {
-    return upper;
+  const {before, after} = timing;
+  const upper = (channel: number) =>
+    hiddenNeeds[channel] + decayRates[channel] *
+      (before[channel] + after[channel]);
+  const floor = (channel: number) =>
+    (detectionRates[channel] > 0
+      ? decayRates[channel] / detectionRates[channel]
+      : Infinity) + decayRates[channel] * after[channel];
+  const whatUpper = upper(whatChannel);
+  const howUpper = upper(howChannel);
+  if (whatUpper + howUpper <= confidenceHazardLimit) {
+    return {what: whatUpper, how: howUpper};
   }
-  const effort = (i: number, target: number) => accept(
+
+  const effort = (channel: number, target: number) => accept(
     configuration,
-    detectionSizes[i],
-    hiddenNeeds[i] + decayRates[i] * before[i],
-    i,
-    target - decayRates[i] * after[i]
+    detectionSizes[channel],
+    hiddenNeeds[channel] + decayRates[channel] * before[channel],
+    channel,
+    target - decayRates[channel] * after[channel],
   );
-  const spare = confidenceHazardLimit - floor[0] - floor[1];
-  const candidates: number[][] = [
-    [confidenceHazardLimit - upper[1], upper[1]],
-    [upper[0], confidenceHazardLimit - upper[0]]
+  const whatFloor = floor(whatChannel);
+  const spare = confidenceHazardLimit - whatFloor - floor(howChannel);
+  const candidates = [
+    {what: confidenceHazardLimit - howUpper, how: howUpper},
+    {what: whatUpper, how: confidenceHazardLimit - whatUpper},
   ];
   if (spare > 0) {
-    const target = Math.min(
-      upper[0],
+    const what = Math.min(
+      whatUpper,
       Math.max(
-        confidenceHazardLimit - upper[1],
-        floor[0]
-        + spare * detectionRates[otherChannel]
-        / (detectionRates[channel] + detectionRates[otherChannel])
-      )
+        confidenceHazardLimit - howUpper,
+        whatFloor + spare * detectionRates[howChannel] /
+          (detectionRates[whatChannel] + detectionRates[howChannel]),
+      ),
     );
-    candidates.push([target, confidenceHazardLimit - target]);
+    candidates.push({what, how: confidenceHazardLimit - what});
   }
-  let best: number[] | null = null;
+
+  let bestTargets: HiddenNeedTargets | null = null;
   let bestCost = Infinity;
   for (const targets of candidates) {
-    if (targets.some(v => v < 0)) {
+    if (targets.what < 0 || targets.how < 0) {
       continue;
     }
-    const cost = effort(channel, targets[0]) + effort(otherChannel, targets[1]);
+    const cost = effort(whatChannel, targets.what) +
+      effort(howChannel, targets.how);
     if (cost < bestCost) {
-      best = targets;
+      bestTargets = targets;
       bestCost = cost;
     }
   }
-  return best;
+  return bestTargets;
 }
+interface ReleaseDetection {
+  channel: number;
+  totalCost: number;
+}
+
 // Retain the existing one-pass order search. Its target is the actual combined
 // confidence requirement in each pair; subsequent decay is included in the
 // predicted targets. Replan after discoveries rather than committing to a plan.
@@ -126,7 +143,7 @@ export function acceptancePlan(
   configuration: Config,
   detectionSizes: number[],
   hiddenNeeds: number[]
-): number[][] | null {
+): ReleaseDetection[] | null {
   const confidenceHazardLimit = -Math.log(configuration.CG);
   const decayRates = decay(configuration).map(d => d / configuration.R);
   const detectionRates = detectionSizes.map((s, channel) => detectionRate(configuration, channel) / s);
@@ -138,7 +155,7 @@ export function acceptancePlan(
     detectionRates,
     confidenceHazardLimit
   };
-  let bestPlan: number[][] | null = null;
+  let bestPlan: ReleaseDetection[] | null = null;
   let bestCost = Infinity;
   for (const order of orders) {
     const times = planOrder(conditions, order);
@@ -147,7 +164,8 @@ export function acceptancePlan(
     }
     if (meetsReleaseConfidence(conditions, order, times)) {
       bestCost = sum(times);
-      bestPlan = order.map((channel, i) => [channel, times[i]]).filter(x => x[1] > 0);
+      bestPlan = order.map((channel, i) => ({channel, totalCost: times[i]}))
+        .filter(detection => detection.totalCost > 0);
     }
   }
   return bestPlan;
@@ -171,17 +189,14 @@ function planOrder(
       elapsed += prev[i];
       after[channel] = sum(prev.slice(i + 1));
     }
-    for (const [channel, otherChannel] of pairs) {
-      const effort = pairTargets(
-        conditions,
-        { before, after },
-        [channel, otherChannel]
-      );
-      if (!effort) {
+    for (const {whatChannel, howChannel} of confidenceChannelPairs) {
+      const pairTarget = pairTargets(conditions, {before, after},
+        whatChannel, howChannel);
+      if (!pairTarget) {
         return null;
       }
-      targets[channel] = effort[0];
-      targets[otherChannel] = effort[1];
+      targets[whatChannel] = pairTarget.what;
+      targets[howChannel] = pairTarget.how;
     }
     elapsed = 0;
     for (let i = 0; i < order.length; i++) {
@@ -223,15 +238,20 @@ function meetsReleaseConfidence(
       continue;
     }
     const setupCost = detectionCost(configuration, channel);
-    for (const otherChannel of ids) {
-      projectedHiddenNeeds[otherChannel] = otherChannel === channel ? flow(
-        projectedHiddenNeeds[otherChannel]
-        + decayRates[otherChannel] * setupCost,
-        decayRates[otherChannel],
-        detectionRates[otherChannel],
-        effort - setupCost
-      )[0] : projectedHiddenNeeds[otherChannel]
-      + decayRates[otherChannel] * effort;
+    for (const projectedChannel of ids) {
+      const hidden = projectedHiddenNeeds[projectedChannel];
+      const decayRate = decayRates[projectedChannel];
+      if (projectedChannel === channel) {
+        const [remainingHiddenNeeds] = flow(
+          hidden + decayRate * setupCost,
+          decayRate,
+          detectionRates[projectedChannel],
+          effort - setupCost,
+        );
+        projectedHiddenNeeds[projectedChannel] = remainingHiddenNeeds;
+      } else {
+        projectedHiddenNeeds[projectedChannel] = hidden + decayRate * effort;
+      }
     }
   }
   return Math.max(
@@ -251,10 +271,10 @@ export function acceptanceIncrement(
   const deficit = (h: number[]) => Math.max(0, combined(h, 0) - confidenceHazardLimit)
     + Math.max(0, combined(h, 1) - confidenceHazardLimit);
   const initial = deficit(hiddenNeeds);
-  let best = [ids[0], 0];
+  let best = {channel: ids[0], activeEffort: 0};
   let score = -Infinity;
   for (const channel of ids) {
-    const otherChannel = channel < 3 ? channel + 3 : channel - 3;
+    const pairedChannel = channel < 3 ? channel + 3 : channel - 3;
     const rate = detectionRate(configuration, channel) / detectionSizes[channel];
     const setupCost = detectionCost(configuration, channel);
     if (!(rate > 0)) {
@@ -265,22 +285,24 @@ export function acceptanceIncrement(
       detectionSizes[channel],
       hiddenNeeds[channel],
       channel,
-      confidenceHazardLimit - hiddenNeeds[otherChannel]
+      confidenceHazardLimit - hiddenNeeds[pairedChannel]
     );
     const activeEffort = Number.isFinite(target) && target > setupCost
       ? target - setupCost
       : 1 / rate;
-    const next = hiddenNeeds.map((h, i) => i === channel
-      ? flow(
-        h + decayRates[i] * setupCost,
-        decayRates[i],
-        rate,
-        activeEffort
-      )[0]
-      : h + decayRates[i] * (setupCost + activeEffort));
+    const next = hiddenNeeds.map((hidden, projectedChannel) => {
+      const decayRate = decayRates[projectedChannel];
+      if (projectedChannel !== channel) {
+        return hidden + decayRate * (setupCost + activeEffort);
+      }
+      const [remainingHiddenNeeds] = flow(
+        hidden + decayRate * setupCost, decayRate, rate, activeEffort,
+      );
+      return remainingHiddenNeeds;
+    });
     const value = (initial - deficit(next)) / (setupCost + activeEffort);
     if (value > score) {
-      best = [channel, activeEffort];
+      best = {channel, activeEffort};
       score = value;
     }
   }

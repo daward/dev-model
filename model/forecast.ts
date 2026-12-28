@@ -12,9 +12,9 @@ export function forecastConfig(
   if (configuration.world_model !== 'fixed_scope') {
     return configuration;
   }
-  const discovered = sum(knownNeeds.map(m => m[2]));
+  const discovered = sum(knownNeeds.map(([, , scopeCorrection]) => scopeCorrection));
   const undiscovered = sum([Channel.ExistingWhat, Channel.FutureWhat].map(channel => hiddenNeeds[channel]
-    * sum(scopeDistribution(configuration, channel).map(([pr, n]) => pr * n))));
+    * sum(scopeDistribution(configuration, channel).map(({probability, scopeCorrection}) => probability * scopeCorrection))));
   const gap = discovered < 0
     ? Math.min(discovered, discovered + undiscovered)
     : Math.max(discovered, discovered + undiscovered);

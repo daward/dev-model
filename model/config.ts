@@ -5,12 +5,30 @@ export interface ExaminationPolicyState {
   reviewed?: boolean;
 }
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
+/** Legacy snapshot format; use AlignmentNeed for simulation calculations. */
 export type Mark = [
   channel: number,
-  cost: number, // complexity-scaled resolution work at discovery, not expenditure
-  scope: number,
-  invalidation: number
+  resolutionWork: number,
+  scopeCorrection: number,
+  severity: number,
 ];
+
+export interface AlignmentNeed {
+  channel: number;
+  resolutionWork: number;
+  scopeCorrection: number;
+  severity: number;
+}
+
+export function needFromMark(
+  [channel, resolutionWork, scopeCorrection, severity]: Mark,
+): AlignmentNeed {
+  return {channel, resolutionWork, scopeCorrection, severity};
+}
+
+export function markFromNeed(need: AlignmentNeed): Mark {
+  return [need.channel, need.resolutionWork, need.scopeCorrection, need.severity];
+}
 /** Historical field names are retained for existing saved scenarios and reports. */
 export interface Config {
   /** Order: existing what, future what, existing how, future how. */
