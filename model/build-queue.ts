@@ -75,6 +75,10 @@ export class BuildQueue {
     return {increase, cancelledActive};
   }
 
+  nextInvestment(): AlignmentNeed | undefined {
+    return this.#items[0]?.need;
+  }
+
   nextBuild(limit: number, context: ResolutionContext) {
     const item = this.#items[0];
     check(!!item && item.remaining > 1e-9,

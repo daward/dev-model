@@ -31,6 +31,11 @@ export interface DiscoveryContext {
  */
 export type ImplementationPlanner = (work: number) => () => AlignmentNeed[];
 
+/** An estimated question used to compare the cost of discovering it at different times. */
+export interface EstimatedQuestion extends AlignmentNeed {
+  remainingExpenditure(context: ResolutionContext): {now: number; later: number};
+}
+
 /** Discover or reconstruct the alignment needs available to a project. */
 export interface NeedFactory {
   discoverQuestion(
@@ -38,7 +43,7 @@ export interface NeedFactory {
     rng: Random,
     context: DiscoveryContext,
   ): AlignmentNeed;
-  estimateQuestion(channel: number, size: number): AlignmentNeed;
+  estimateQuestion(channel: number, size: number): EstimatedQuestion;
   restoreQuestions(
     snapshots: readonly QuestionSnapshot[],
     scopeGap?: number,

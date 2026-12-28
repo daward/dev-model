@@ -2,11 +2,13 @@ import {Channel} from '../channels.js';
 import {check} from '../common.js';
 import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
 import type {Config} from '../config.js';
+import {ReleasePolicy} from '../release/index.js';
 import type {Random} from '../random.js';
 import type {AlignmentNeed} from './alignment-need.js';
 import {QuestionDistribution} from './question-distribution.js';
 import type {
   DiscoveryContext,
+  EstimatedQuestion,
   ImplementationPlanner,
   NeedFactory,
   QuestionSnapshot,
@@ -32,6 +34,7 @@ function affectedWork(size: number, complexity: number, severity = 1): number {
 export function createQuestionFactory(
   configuration: Config,
   planImplementation: ImplementationPlanner,
+  readContext: () => ResolutionContext,
 ): QuestionFactory {
   const distribution = new QuestionDistribution(
       configuration.scope_change_magnitude);
@@ -47,9 +50,13 @@ export function createQuestionFactory(
         : 0;
   }
 
-  function question(snapshot: QuestionSnapshot): AlignmentNeed {
+  const releasePolicy = new ReleasePolicy(configuration);
+
+  function question(snapshot: QuestionSnapshot): EstimatedQuestion {
     return Object.freeze(
-        new Question(configuration, snapshot, planImplementation));
+        new Question(configuration, snapshot, {
+          planImplementation, readContext, releasePolicy,
+        }));
   }
 
   return {
@@ -89,7 +96,7 @@ export function createQuestionFactory(
       });
     },
 
-    estimateQuestion(channel: number, size: number): AlignmentNeed {
+    estimateQuestion(channel: number, size: number): EstimatedQuestion {
       return question({
         channel,
         severity: distribution.meanSeverity(channel),
@@ -119,29 +126,65 @@ export function createQuestionFactory(
 }
 
 /** A question owns its cost, consequences and serialized state. */
-class Question implements AlignmentNeed {
+class Question implements EstimatedQuestion {
   readonly kind = 'question';
   readonly channel: number;
   private readonly data: QuestionSnapshot;
   private readonly resolutionCost: number;
   private readonly complexity: number;
   private readonly planImplementation: ImplementationPlanner;
+  private readonly readContext: () => ResolutionContext;
+  private readonly releasePolicy: ReleasePolicy;
+  private readonly buildingRate: number;
 
   constructor(
     configuration: Config,
     data: QuestionSnapshot,
-    planImplementation: ImplementationPlanner,
+    project: {
+      planImplementation: ImplementationPlanner;
+      readContext: () => ResolutionContext;
+      releasePolicy: ReleasePolicy;
+    },
   ) {
     this.data = {...data};
     this.channel = data.channel;
     this.resolutionCost =
         configuration.fR + data.resolutionWork / configuration.kR;
     this.complexity = questionComplexity(configuration, data.channel);
-    this.planImplementation = planImplementation;
+    this.planImplementation = project.planImplementation;
+    this.readContext = project.readContext;
+    this.releasePolicy = project.releasePolicy;
+    this.buildingRate = configuration.kB;
   }
 
   cost(): number {
     return this.resolutionCost;
+  }
+
+  benefit(): number {
+    const {now, later} = this.remainingExpenditure(this.readContext());
+    return later - now + this.cost();
+  }
+
+  /** Compare resolving now with carrying this question to release. */
+  remainingExpenditure(context: ResolutionContext): {now: number; later: number} {
+    const {exposedWork, understoodScope} = context;
+    const finalExposure = Math.max(exposedWork, understoodScope);
+    const releaseContext = {exposedWork: finalExposure, understoodScope};
+    const costAtRelease = this.releasePolicy.requiresResolution(this, releaseContext)
+        ? this.cost() : 0;
+    return {
+      now: this.cost() + this.remainingBuildCost(context),
+      later: costAtRelease + (finalExposure - exposedWork) / this.buildingRate
+          + this.remainingBuildCost(releaseContext),
+    };
+  }
+
+  private remainingBuildCost(context: ResolutionContext): number {
+    const {implementationInvalidated, scopeCorrection} = this.resolve(context);
+    const scope = Math.max(0, context.understoodScope + scopeCorrection);
+    return Math.max(0, scope - context.exposedWork + implementationInvalidated)
+        / this.buildingRate;
   }
 
   resolve(context: ResolutionContext): Resolution {

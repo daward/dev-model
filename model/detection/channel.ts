@@ -6,6 +6,16 @@ import {
   effectiveConfidenceDecay,
 } from './configuration.js';
 import {Detection} from './detection.js';
+import {DetectionProjection} from './projection.js';
+import type {CodeReview} from './code-review.js';
+import type {NeedFactory, ResolutionContext} from '../alignment-needs/index.js';
+import type {InvestmentPolicy} from '../investment/index.js';
+
+interface DetectionContext {
+  readonly project: ResolutionContext;
+  readonly needs: NeedFactory;
+  readonly codeReview: CodeReview;
+}
 
 interface InitialExposure {
   readonly scope: number;
@@ -23,12 +33,20 @@ export class DetectionChannel {
   private readonly complexity: number;
   private readonly density: number;
   private readonly incidentalRate: number;
+  private readonly riskTransfersOnBuild: boolean;
+  private readonly reviewRequired: boolean;
+  private readonly reviewOpportunitiesPerWork: number;
+  private readonly buildingRate: number;
   // What and how share the initial and newly accumulated hidden needs.
   private readonly share = 0.5;
   private hiddenNeedExpectation: number;
 
   constructor(configuration: Config, id: number, initial: InitialExposure) {
     this.id = id;
+    this.riskTransfersOnBuild = configuration.risk_transfer_on_build ?? false;
+    this.reviewRequired = configuration.reviewRequired ?? false;
+    this.reviewOpportunitiesPerWork = configuration.betaB;
+    this.buildingRate = configuration.kB;
     const existing = isExisting(id);
     const settings = configuration.channels?.[detectionChannels.indexOf(id)];
     this.setupCost = settings?.cost
@@ -81,14 +99,77 @@ export class DetectionChannel {
         this.hiddenNeedExpectation + other.hiddenNeedExpectation));
   }
 
-  detection(scope: number): Detection {
-    return new Detection({
+  projection(scope: number): DetectionProjection {
+    return new DetectionProjection({
       size: complexityAdjustedSize(scope, this.complexity),
       rate: this.rate,
       dailyDecay: this.dailyDecay,
       capacity: this.capacity,
       setupCost: this.setupCost,
     });
+  }
+
+  /** Offer the most valuable amount of detection effort in this channel. */
+  opportunity(
+    context: DetectionContext,
+    policy: InvestmentPolicy,
+    checkpoint: boolean,
+  ): Detection | undefined {
+    const {exposedWork, understoodScope} = context.project;
+    const scope = isExisting(this.id) ? exposedWork : understoodScope - exposedWork;
+    const projection = this.projection(scope);
+    if (scope <= 1e-9 || !projection.possible ||
+        (!checkpoint && this.expectedHiddenNeeds <= 0)) {
+      return undefined;
+    }
+    const value = this.valuePerDiscovery(context);
+    const investments = projection.opportunities(this.expectedHiddenNeeds).map(
+        option => new Detection({
+          channel: this.id,
+          effort: option.effort,
+          cost: option.cost,
+          benefit: option.expectedDiscoveries * value,
+          probabilityOfHiddenNeed: -Math.expm1(-this.expectedHiddenNeeds),
+        }));
+    return policy.choose(investments, understoodScope, checkpoint);
+  }
+
+  /** Expected savings from discovery now instead of later feedback. */
+  private valuePerDiscovery(context: DetectionContext): number {
+    const {project, needs} = context;
+    const {exposedWork, understoodScope} = project;
+    const scopeNow = isExisting(this.id) ? exposedWork : understoodScope - exposedWork;
+    const scopeLater = isExisting(this.id) || this.riskTransfersOnBuild
+        ? understoodScope : 0;
+    const early = needs.estimateQuestion(this.id, scopeNow).remainingExpenditure(project);
+    const late = needs.estimateQuestion(this.id, scopeLater).remainingExpenditure(project);
+    const detectingNow = Math.min(early.now, early.later);
+    return Math.max(0, this.costOfWaiting(context, late.later) - detectingNow);
+  }
+
+  private costOfWaiting(context: DetectionContext, waiting: number): number {
+    const {project, needs, codeReview} = context;
+    const {exposedWork, understoodScope} = project;
+    const reviewCanDiscover = this.id === Channel.ExistingHow ||
+        (this.id === Channel.FutureHow && this.riskTransfersOnBuild);
+    if (!this.reviewRequired || !reviewCanDiscover ||
+        understoodScope <= exposedWork) {
+      return waiting;
+    }
+
+    // Approximate feedback at the midpoint of available review exposure.
+    // Future hidden needs transfer during building and see half the opportunities.
+    const availableWork = (understoodScope - exposedWork)
+        * (this.id === Channel.FutureHow ? 0.5 : 1);
+    const reviewExposure = understoodScope - availableWork / 2;
+    const probability = codeReview.discoveryProbability(
+        reviewExposure, this.reviewOpportunitiesPerWork * availableWork);
+    const review = needs.estimateQuestion(Channel.CodeReview, reviewExposure)
+        .remainingExpenditure({exposedWork: reviewExposure, understoodScope});
+    const feedbackCost = (reviewExposure - exposedWork) / this.buildingRate
+        + Math.min(review.now, review.later);
+    // Code review is paid in either alternative.
+    return waiting + probability * (feedbackCost - waiting);
   }
 
   addScope(scope: number): void {
@@ -138,7 +219,7 @@ export class DetectionChannel {
 
   /** Apply detection while hidden needs accumulate during the effort. */
   applyDetectionDuringEffort(
-    detection: Detection,
+    detection: DetectionProjection,
     effort: number,
     decayEnabled: boolean,
   ): number {

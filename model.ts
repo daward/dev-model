@@ -33,3 +33,4 @@ export type {
   Options,
 } from './model/types.js';
 export { simulate } from './model/engine.js';
+export type {Investment} from './model/investment/index.js';

@@ -1,20 +1,9 @@
-import {Channel} from '../channels.js';
 import {check} from '../common.js';
 import type {
   Config,
   ExaminationPolicyState,
   ExaminationTrigger,
 } from '../config.js';
-import type {DetectionChannel} from './channel.js';
-import type {Detection} from './detection.js';
-
-interface DetectionCandidate {
-  readonly effort: number;
-  readonly cost: number;
-  readonly benefit: number;
-  readonly net: number;
-}
-
 interface DetectionPeriodEvent {
   readonly action: 'examination_period_start' | 'examination_period_end';
   readonly details: Record<string, number>;
@@ -24,7 +13,6 @@ interface DetectionPeriodEvent {
 export class DetectionPolicy {
   readonly reviewRequired: boolean;
   private readonly reviewLatency: number;
-  private readonly costWeights: Readonly<Record<number, number>>;
   private readonly trigger: ExaminationTrigger;
   private readonly interval: number;
   private next: number;
@@ -39,12 +27,6 @@ export class DetectionPolicy {
   ) {
     this.reviewRequired = configuration.reviewRequired ?? false;
     this.reviewLatency = configuration.tDB ?? 0;
-    this.costWeights = {
-      [Channel.ExistingWhat]: configuration.thetaIW ?? configuration.thetaI,
-      [Channel.FutureWhat]: configuration.thetaFW ?? configuration.thetaF,
-      [Channel.ExistingHow]: configuration.thetaIH ?? configuration.thetaI,
-      [Channel.FutureHow]: configuration.thetaFH ?? configuration.thetaF,
-    };
     this.trigger = configuration.examination_trigger ?? 'economic';
     const interval = configuration.examination_interval;
     this.validate(interval, hasSnapshot, restored);
@@ -52,36 +34,6 @@ export class DetectionPolicy {
     this.next = restored?.next ?? 0;
     this.active = restored?.active ?? false;
     this.detectionPerformed = restored?.reviewed ?? false;
-  }
-
-  get valid(): boolean {
-    return Object.values(this.costWeights).every(
-        weight => Number.isFinite(weight) && weight > 0);
-  }
-
-  /** Score detection opportunities according to the current policy. */
-  candidates(
-    channel: DetectionChannel,
-    detection: Detection,
-    valuePerDiscovery: number,
-    checkpoint: boolean,
-  ): DetectionCandidate[] {
-    if (!this.allowsDetection(checkpoint) || !detection.possible ||
-        (!checkpoint && channel.expectedHiddenNeeds <= 0)) {
-      return [];
-    }
-    const costWeight = checkpoint ? 1 : this.costWeights[channel.id];
-    const candidates: DetectionCandidate[] = [];
-    for (const option of detection.opportunities(channel.expectedHiddenNeeds)) {
-      const benefit = option.expectedDiscoveries * valuePerDiscovery;
-      const net = benefit - costWeight * option.cost;
-      if (checkpoint || net > 0) {
-        candidates.push({
-          effort: option.effort, cost: option.cost, benefit, net,
-        });
-      }
-    }
-    return candidates;
   }
 
   get scheduled(): boolean {

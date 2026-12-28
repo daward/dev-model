@@ -1,6 +1,6 @@
 import {sum} from './common.js';
 import {Channel, ids} from './channels.js';
-import type {Detection} from './detection/detection.js';
+import type {DetectionProjection} from './detection/index.js';
 
 const confidenceChannelPairs = [
   {whatChannel: Channel.ExistingWhat, howChannel: Channel.ExistingHow},
@@ -18,7 +18,7 @@ const pairs: Record<number, number> = {
 };
 
 interface ReleaseConditions {
-  detections: readonly Detection[];
+  detections: readonly DetectionProjection[];
   hiddenNeeds: number[];
   confidenceHazardLimit: number;
 }
@@ -103,7 +103,7 @@ interface ReleaseDetection {
 // confidence requirement in each pair; subsequent decay is included in the
 // predicted targets. Replan after discoveries rather than committing to a plan.
 export function acceptancePlan(
-  detections: readonly Detection[],
+  detections: readonly DetectionProjection[],
   hiddenNeeds: number[],
   confidence: number,
 ): ReleaseDetection[] | null {
@@ -211,7 +211,7 @@ function meetsReleaseConfidence(
 /** If no one-pass plan meets the target, choose a useful incremental detection
  * from the actual confidence deficits, including decay during its setup/work. */
 export function acceptanceIncrement(
-  detections: readonly Detection[],
+  detections: readonly DetectionProjection[],
   hiddenNeeds: number[],
   confidence: number,
 ): {channel: number; activeEffort: number} {

@@ -1,18 +1,26 @@
 import type {Config} from '../config.js';
 import {createImplementationFactory} from './implementation.js';
 import {createQuestionFactory} from './question.js';
-import type {NeedFactory} from './types.js';
+import type {NeedFactory, ResolutionContext} from './types.js';
 
 /** Construct complete needs using the model's discovery and sizing rules. */
 export function createNeedFactory(
   configuration: Config,
   seed: number,
-  nextImplementationIndex: () => number = () => 0,
+  project: {
+    nextImplementationIndex(): number;
+    resolutionContext(): ResolutionContext;
+  } = {
+    nextImplementationIndex: () => 0,
+    resolutionContext: () => ({
+      exposedWork: configuration.I0, understoodScope: configuration.T0,
+    }),
+  },
 ): NeedFactory {
   const implementation = createImplementationFactory(
-      configuration, seed, nextImplementationIndex);
+      configuration, seed, project.nextImplementationIndex);
   const questions = createQuestionFactory(
-      configuration, implementation.planImplementation);
+      configuration, implementation.planImplementation, project.resolutionContext);
 
   return {
     ...questions,

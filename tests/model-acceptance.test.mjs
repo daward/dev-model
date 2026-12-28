@@ -10,7 +10,7 @@ function detections(p,sizes,h){
  // The original fixtures supply detection sizes directly, not scope.
  const configuration={...p,requirements_complexity:1,code_complexity:1};
  return sizes.map((scope,id)=>new DetectionChannel(
-  configuration,id,{scope,expectedHiddenNeeds:h[id]}).detection(scope));
+  configuration,id,{scope,expectedHiddenNeeds:h[id]}).projection(scope));
 }
 function checkPlan(exams,h,plan){
  assert.ok(plan,'expected feasible plan');

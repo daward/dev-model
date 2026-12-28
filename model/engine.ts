@@ -12,15 +12,13 @@ import { check, sum, best } from './common.js';
 import {Channel, detectionChannels, isExisting} from './channels.js';
 import {
   CodeReview,
+  Detection,
   DetectionChannel,
   DetectionPolicy,
 } from './detection/index.js';
-import {
-  detectionValue,
-  knownResolutionEconomics,
-  knownConsequenceValue,
-  resolveAtRelease,
-} from './economics.js';
+import {InvestmentPolicy} from './investment/index.js';
+import type {InvestmentOption} from './investment/index.js';
+import {ReleasePolicy} from './release/index.js';
 import {
   DiscoveryStreams,
   buildMultiplier,
@@ -37,7 +35,6 @@ import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-ne
 import {complexityAdjustedSize, implementationComplexity} from './complexity.js';
 import type {NeedComplexity} from './complexity.js';
 import { acceptancePlan, acceptanceIncrement } from './acceptance.js';
-import type { Candidate } from './timing.js';
 import { forecastConfig } from './forecast.js';
 import { assembleResult } from './result.js';
 
@@ -55,6 +52,8 @@ export function simulate(
  */
 class Simulation {
   private readonly detectionPolicy: DetectionPolicy;
+  private readonly investmentPolicy: InvestmentPolicy;
+  private readonly releasePolicy: ReleasePolicy;
   private readonly codeReview: CodeReview;
   private readonly fixedScope: boolean;
   private readonly trackActualScope: boolean;
@@ -132,6 +131,8 @@ class Simulation {
     );
     this.detectionPolicy = new DetectionPolicy(
       configuration, !!snapshot, snapshot?.examinationPolicyState);
+    this.investmentPolicy = new InvestmentPolicy(configuration);
+    this.releasePolicy = new ReleasePolicy(configuration);
     this.codeReview = new CodeReview(configuration);
     this.discoveryStreams = new DiscoveryStreams(seed);
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
@@ -146,7 +147,10 @@ class Simulation {
     this.validateEconomicConfiguration();
     this.expenditure = snapshot?.expenditure ?? 0;
     this.needFactory = createNeedFactory(
-      configuration, seed, () => this.queue?.added ?? 0);
+      configuration, seed, {
+        nextImplementationIndex: () => this.queue?.added ?? 0,
+        resolutionContext: () => this.resolutionContext(),
+      });
     this.knownNeeds = this.needFactory.restoreQuestions(
       snapshot?.knownNeeds ?? [],
       this.fixedScope && snapshot
@@ -204,7 +208,7 @@ class Simulation {
       this.configuration.R > 0 &&
       this.configuration.kB > 0 &&
       detectionChannels.every(channel => this.channels[channel].valid) &&
-      this.detectionPolicy.valid &&
+      this.investmentPolicy.valid &&
       this.configuration.kR > 0 &&
       this.configuration.thetaI > 0 &&
       this.configuration.thetaF > 0 &&
@@ -499,7 +503,7 @@ class Simulation {
       const source = this.channels[channel];
       if (channel === detectionChannel) {
         expectedDiscoveries = source.applyDetectionDuringEffort(
-          source.detection(this.actualDetectionScope(channel)),
+          source.projection(this.actualDetectionScope(channel)),
           effort, !noExistingWork);
       } else {
         source.elapse(effort, !noExistingWork);
@@ -641,9 +645,9 @@ class Simulation {
     else {
       this.futureDetectionEffort += overhead;
     }
-    const actual = detectionChannel.detection(this.actualDetectionScope(channel));
+    const actual = detectionChannel.projection(this.actualDetectionScope(channel));
     const scale = this.trackActualScope && !isExisting(channel)
-      ? detectionChannel.detection(this.detectionScope(channel)).effortScaleTo(actual)
+      ? detectionChannel.projection(this.detectionScope(channel)).effortScaleTo(actual)
       : 1;
     const estimated = physicalEffort ? activeEffort / scale : activeEffort;
     if (!physicalEffort) {
@@ -693,86 +697,31 @@ class Simulation {
     }
   }
 
-  private detectionCandidates(checkpoint = false) {
-    const actions: Candidate[] = [];
+  private detectionOpportunities(checkpoint = false): Detection[] {
     if (!this.detectionPolicy.allowsDetection(checkpoint)) {
-      return actions;
+      return [];
     }
-    for (const channel of detectionChannels) {
-      const currentExposure = this.exposedWork();
-      const relevantScope = isExisting(channel)
-        ? currentExposure
-        : this.understoodScope - currentExposure;
-      const detectionChannel = this.channels[channel];
-      const detection = detectionChannel.detection(relevantScope);
-      if (relevantScope <= 1e-9 || !detection.possible
-        || (!checkpoint && detectionChannel.expectedHiddenNeeds <= 0)) {
-        continue;
-      }
-      const savingsPerDiscovery = detectionValue(
-        this.configuration,
-        channel,
-        {exposedWork: currentExposure, understoodScope: this.understoodScope},
-        this.needFactory,
-        this.codeReview,
-      );
-      const candidates = this.detectionPolicy.candidates(
-        detectionChannel, detection, savingsPerDiscovery, checkpoint);
-      actions.push(...candidates.map(candidate => ({
-        kind: 'review' as const, channel, ...candidate,
-      })));
-    }
-    return actions;
+    const context = {
+      project: this.resolutionContext(),
+      needs: this.needFactory,
+      codeReview: this.codeReview,
+    };
+    return detectionChannels.flatMap(channel => {
+      const opportunity = this.channels[channel].opportunity(
+          context, this.investmentPolicy, checkpoint);
+      return opportunity ? [opportunity] : [];
+    });
   }
 
-  private selectAction() {
-    const actions = this.detectionCandidates();
-    for (const item of this.knownNeeds) {
-      const { cost, benefit, net } = knownResolutionEconomics(
-        this.configuration,
-        item,
-        this.exposedWork(),
-        this.understoodScope
-      );
-      if (net > 0) {
-        actions.push({
-          kind: 'resolve',
-          channel: item.channel,
-          effort: 0,
-          item,
-          net,
-          benefit,
-          cost
-        });
-      }
+  private selectInvestment(): InvestmentOption | undefined {
+    const investments: InvestmentOption[] = [
+      ...this.detectionOpportunities(), ...this.knownNeeds,
+    ];
+    const implementation = this.queue.nextInvestment();
+    if (implementation) {
+      investments.push(implementation);
     }
-    // Building earns its required implementation cost, so its incremental
-    // value is zero. Prefer a positive saving; otherwise build if legal.
-    return best(
-      actions,
-      candidate => {
-        switch (this.configuration.decision_policy) {
-          case 'efficiency': return [candidate.net / candidate.cost];
-          case 'exposure': return [
-            candidate.kind === 'review'
-              ? this.understoodScope
-              * (-Math.expm1(-this.channels[candidate.channel].expectedHiddenNeeds))
-              : 0,
-            candidate.net
-          ];
-          case 'resolution_first': return [
-            Number(candidate.kind === 'resolve'),
-            candidate.net / candidate.cost
-          ];
-          case 'consequence_first': return [
-            Number(candidate.kind === 'resolve'),
-            candidate.benefit,
-            candidate.net / candidate.cost
-          ];
-          default: return [candidate.net];
-        }
-      }
-    );
+    return this.investmentPolicy.choose(investments, this.understoodScope);
   }
 
   private resolve(item: AlignmentNeed) {
@@ -1028,13 +977,13 @@ class Simulation {
     }
 
     const action = this.builtUnits + 1e-9 >= this.deferUntilBuiltUnits
-      ? this.selectAction()
+      ? this.selectInvestment()
       : undefined;
     if (this.applyForcedAction()) {
       return undefined;
     }
-    if (action?.kind === 'resolve') {
-      this.resolve(action.item!);
+    if (action?.kind === 'question') {
+      this.resolve(action);
       return undefined;
     }
     this.performWork(action, remainingWork);
@@ -1116,14 +1065,13 @@ class Simulation {
   }
   private attemptRelease(): Result | undefined {
     const eligible = this.knownNeeds.filter(item =>
-      resolveAtRelease(this.configuration, item, this.resolutionContext()));
+      this.releasePolicy.requiresResolution(item, this.resolutionContext()));
     if (eligible.length) {
       this.resolve(best(
         eligible,
         item => {
           const cost = item.cost();
-          const consequenceValue = knownConsequenceValue(
-            this.configuration,
+          const consequenceValue = this.releasePolicy.consequenceValue(
             item,
             this.resolutionContext()
           );
@@ -1147,7 +1095,7 @@ class Simulation {
       return this.result(true);
     }
     const detections = this.channels.map(channel =>
-      channel.detection(this.actualDetectionScope(channel.id)));
+      channel.projection(this.actualDetectionScope(channel.id)));
     const releaseDetectionPlan = acceptancePlan(
       detections, this.hiddenNeedCounts(), this.configuration.CG);
     if (releaseDetectionPlan?.length) {
@@ -1186,16 +1134,16 @@ class Simulation {
 
   }
   private performWork(
-    action: Candidate | undefined,
+    action: InvestmentOption | undefined,
     remainingWork: number
   ): void {
     if (this.options.timingLookahead && remainingWork > 1e-9) {
       this.timingDecisions++;
-      if (!action && this.queue.identified > 1e-9) {
+      if ((!action || action.kind === 'implementation') && this.queue.identified > 1e-9) {
         this.timingDeferrals++;
       }
     }
-    if (action?.kind === 'review') {
+    if (action?.kind === 'detection') {
       this.detect(action.channel, action.effort);
       return;
     }
@@ -1222,7 +1170,7 @@ class Simulation {
     // Acquire work through future-what detection; choose the existing detection
     // duration that minimizes effort per expected fraction of work identified.
     if (remainingWork > 1e-9 && this.queue.identified <= 1e-9) {
-      const detection = this.channels[Channel.FutureWhat].detection(
+      const detection = this.channels[Channel.FutureWhat].projection(
         this.detectionScope(Channel.FutureWhat));
       this.detect(Channel.FutureWhat, detection.efficientEffort());
       if (this.detectionPolicy.inPeriod) {
@@ -1237,10 +1185,8 @@ class Simulation {
     // the economic trigger or detection priorities. The neutral score only
     // allocates that detection to a channel and amount of investigation.
     const review = this.detectionPolicy.scheduled
-      ? best(
-        this.detectionCandidates(true),
-        candidate => [candidate.net]
-      )
+      ? this.investmentPolicy.choose(
+          this.detectionOpportunities(true), this.understoodScope, true)
       : undefined;
     if (review) {
       this.detect(review.channel, review.effort);
