@@ -9,7 +9,7 @@ import {Detection} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
 import type {NeedFactory, ResolutionContext} from '../alignment-needs/index.js';
-import type {InvestmentPolicy} from '../investment/index.js';
+import {bestInvestment} from '../investment/index.js';
 
 interface DetectionContext {
   readonly project: ResolutionContext;
@@ -27,6 +27,7 @@ export class DetectionChannel {
   readonly id: number;
   readonly setupCost: number;
   private readonly effectiveness: number;
+  private readonly priority: number;
   private readonly rate: number;
   private readonly dailyDecay: number;
   private readonly capacity: number;
@@ -48,6 +49,13 @@ export class DetectionChannel {
     this.reviewOpportunitiesPerWork = configuration.betaB;
     this.buildingRate = configuration.kB;
     const existing = isExisting(id);
+    const priorities: Record<number, number> = {
+      [Channel.ExistingWhat]: configuration.thetaIW ?? configuration.thetaI,
+      [Channel.FutureWhat]: configuration.thetaFW ?? configuration.thetaF,
+      [Channel.ExistingHow]: configuration.thetaIH ?? configuration.thetaI,
+      [Channel.FutureHow]: configuration.thetaFH ?? configuration.thetaF,
+    };
+    this.priority = priorities[id] ?? 1;
     const settings = configuration.channels?.[detectionChannels.indexOf(id)];
     this.setupCost = settings?.cost
         ?? (existing ? configuration.fDI : configuration.fDF)
@@ -83,7 +91,8 @@ export class DetectionChannel {
   get valid(): boolean {
     return Number.isFinite(this.effectiveness) &&
         this.effectiveness >= 0 && this.effectiveness <= 1 &&
-        this.setupCost >= 0;
+        this.setupCost >= 0 &&
+        Number.isFinite(this.priority) && this.priority > 0;
   }
 
   get expectedHiddenNeeds(): number {
@@ -112,7 +121,6 @@ export class DetectionChannel {
   /** Offer the most valuable amount of detection effort in this channel. */
   opportunity(
     context: DetectionContext,
-    policy: InvestmentPolicy,
     checkpoint: boolean,
   ): Detection | undefined {
     const {exposedWork, understoodScope} = context.project;
@@ -129,9 +137,9 @@ export class DetectionChannel {
           effort: option.effort,
           cost: option.cost,
           benefit: option.expectedDiscoveries * value,
-          probabilityOfHiddenNeed: -Math.expm1(-this.expectedHiddenNeeds),
+          priority: checkpoint ? 1 : this.priority,
         }));
-    return policy.choose(investments, understoodScope, checkpoint);
+    return bestInvestment(investments);
   }
 
   /** Expected savings from discovery now instead of later feedback. */

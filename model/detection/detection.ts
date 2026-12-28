@@ -5,29 +5,25 @@ export class Detection implements Investment {
   readonly kind = 'detection';
   readonly channel: number;
   readonly effort: number;
-  readonly probabilityOfHiddenNeed: number;
   private readonly investmentCost: number;
   private readonly expectedBenefit: number;
+  private readonly priority: number;
 
   constructor(opportunity: {
     channel: number;
     effort: number;
     cost: number;
     benefit: number;
-    probabilityOfHiddenNeed: number;
+    priority: number;
   }) {
     this.channel = opportunity.channel;
     this.effort = opportunity.effort;
     this.investmentCost = opportunity.cost;
     this.expectedBenefit = opportunity.benefit;
-    this.probabilityOfHiddenNeed = opportunity.probabilityOfHiddenNeed;
+    this.priority = opportunity.priority;
   }
 
-  cost(): number {
-    return this.investmentCost;
-  }
-
-  benefit(): number {
-    return this.expectedBenefit;
+  economicValue(): number {
+    return this.expectedBenefit - this.priority * this.investmentCost;
   }
 }

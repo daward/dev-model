@@ -16,8 +16,7 @@ import {
   DetectionChannel,
   DetectionPolicy,
 } from './detection/index.js';
-import {InvestmentPolicy} from './investment/index.js';
-import type {InvestmentOption} from './investment/index.js';
+import {bestInvestment} from './investment/index.js';
 import {ReleasePolicy} from './release/index.js';
 import {
   DiscoveryStreams,
@@ -52,7 +51,6 @@ export function simulate(
  */
 class Simulation {
   private readonly detectionPolicy: DetectionPolicy;
-  private readonly investmentPolicy: InvestmentPolicy;
   private readonly releasePolicy: ReleasePolicy;
   private readonly codeReview: CodeReview;
   private readonly fixedScope: boolean;
@@ -131,7 +129,11 @@ class Simulation {
     );
     this.detectionPolicy = new DetectionPolicy(
       configuration, !!snapshot, snapshot?.examinationPolicyState);
-    this.investmentPolicy = new InvestmentPolicy(configuration);
+    check(
+      configuration.decision_policy === 'legacy' ||
+      configuration.decision_policy === 'net_value',
+      'unsupported decision policy'
+    );
     this.releasePolicy = new ReleasePolicy(configuration);
     this.codeReview = new CodeReview(configuration);
     this.discoveryStreams = new DiscoveryStreams(seed);
@@ -208,7 +210,6 @@ class Simulation {
       this.configuration.R > 0 &&
       this.configuration.kB > 0 &&
       detectionChannels.every(channel => this.channels[channel].valid) &&
-      this.investmentPolicy.valid &&
       this.configuration.kR > 0 &&
       this.configuration.thetaI > 0 &&
       this.configuration.thetaF > 0 &&
@@ -708,20 +709,21 @@ class Simulation {
     };
     return detectionChannels.flatMap(channel => {
       const opportunity = this.channels[channel].opportunity(
-          context, this.investmentPolicy, checkpoint);
+          context, checkpoint);
       return opportunity ? [opportunity] : [];
     });
   }
 
-  private selectInvestment(): InvestmentOption | undefined {
-    const investments: InvestmentOption[] = [
+  private selectInvestment(): AlignmentNeed | Detection | undefined {
+    const investments: (AlignmentNeed | Detection)[] = [
       ...this.detectionOpportunities(), ...this.knownNeeds,
     ];
     const implementation = this.queue.nextInvestment();
     if (implementation) {
-      investments.push(implementation);
+      investments.unshift(implementation);
     }
-    return this.investmentPolicy.choose(investments, this.understoodScope);
+    const selected = bestInvestment(investments);
+    return selected && selected.economicValue() > 0 ? selected : implementation;
   }
 
   private resolve(item: AlignmentNeed) {
@@ -1076,13 +1078,7 @@ class Simulation {
             this.resolutionContext()
           );
           const net = consequenceValue - this.configuration.thetaR * cost;
-          switch (this.configuration.decision_policy) {
-            case 'legacy': return [-cost];
-            case 'efficiency':
-            case 'resolution_first': return [net / cost];
-            case 'consequence_first': return [consequenceValue, net / cost];
-            default: return [net];
-          }
+          return [this.configuration.decision_policy === 'legacy' ? -cost : net];
         }
       )!);
       return undefined;
@@ -1134,7 +1130,7 @@ class Simulation {
 
   }
   private performWork(
-    action: InvestmentOption | undefined,
+    action: AlignmentNeed | Detection | undefined,
     remainingWork: number
   ): void {
     if (this.options.timingLookahead && remainingWork > 1e-9) {
@@ -1185,8 +1181,7 @@ class Simulation {
     // the economic trigger or detection priorities. The neutral score only
     // allocates that detection to a channel and amount of investigation.
     const review = this.detectionPolicy.scheduled
-      ? this.investmentPolicy.choose(
-          this.detectionOpportunities(true), this.understoodScope, true)
+      ? bestInvestment(this.detectionOpportunities(true))
       : undefined;
     if (review) {
       this.detect(review.channel, review.effort);

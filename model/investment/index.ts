@@ -1,8 +1,20 @@
-/** An available use of effort and its expected economic benefit. */
+/** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
-  cost(): number;
-  benefit(): number;
+  economicValue(): number;
 }
 
-export {InvestmentPolicy} from './policy.js';
-export type {InvestmentOption} from './policy.js';
+/** Select the greatest economic value without inspecting the investment. */
+export function bestInvestment<T extends Investment>(
+  investments: readonly T[],
+): T | undefined {
+  let selected: T | undefined;
+  let highestValue = -Infinity;
+  for (const investment of investments) {
+    const value = investment.economicValue();
+    if (value > highestValue) {
+      selected = investment;
+      highestValue = value;
+    }
+  }
+  return selected;
+}

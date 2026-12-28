@@ -4,7 +4,7 @@ export interface ExaminationPolicyState {
   active: boolean;
   reviewed?: boolean;
 }
-export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
+export type Policy = 'legacy' | 'net_value';
 /** Historical field names are retained for existing saved scenarios and reports. */
 export interface Config {
   /** Order: existing what, future what, existing how, future how. */
@@ -75,6 +75,7 @@ export interface Config {
   density: number;
   /** Multiplier of the historical scope-correction distribution. */
   scope_change_magnitude: number;
+  /** Ordering of required resolutions at release; investments always use net value. */
   decision_policy: Policy;
   /** Experimental scheduling of deliberate examination only. */
   examination_trigger?: ExaminationTrigger;

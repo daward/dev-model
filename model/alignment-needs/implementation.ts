@@ -98,9 +98,9 @@ class Implementation implements AlignmentNeed {
     return this.buildingCost;
   }
 
-  benefit(): number {
-    // Identified implementation must be completed; its incremental saving is zero.
-    return this.cost();
+  economicValue(): number {
+    // Required implementation is the baseline against which savings are measured.
+    return 0;
   }
 
   resolve(): Resolution {

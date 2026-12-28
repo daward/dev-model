@@ -4,7 +4,7 @@ import {config,simulate} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
 
 test('economic examination default is unchanged and explicit economic is identical',()=>{
- for(const decision_policy of ['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']){
+ for(const decision_policy of ['legacy','net_value']){
  const p=config({...simple,T0:30,density:.025,CI0:.5,CF0:.5,thetaI:1,thetaF:1,decision_policy});
  assert.deepEqual(simulate(p,43,{trace:true}),simulate({...p,examination_trigger:'economic'},43,{trace:true}));
  }

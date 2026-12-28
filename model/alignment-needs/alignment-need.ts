@@ -5,5 +5,6 @@ import type {Resolution, ResolutionContext} from './types.js';
 export interface AlignmentNeed extends Investment {
   readonly kind: 'implementation' | 'question';
   readonly channel: number;
+  cost(): number;
   resolve(context: ResolutionContext): Resolution;
 }

@@ -68,7 +68,7 @@ function openPresetDrawer(category:Category,s:Scenario,trigger:HTMLSelectElement
      const examinationPriorities=controls.slice(0,4);
      const refreshPriorities=()=>{const economic=(p.strategy.examination_trigger??'economic')==='economic';for(const label of examinationPriorities){label.hidden=!economic;label.querySelector('input')!.disabled=!economic;}};
      policyFields[0].querySelector('select')!.addEventListener('change',refreshPriorities);refreshPriorities();
-     controls.push(...policyFields,...environmentFields.filter(f=>['CG'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Decision policy',['legacy','efficiency','net_value','exposure','resolution_first','consequence_first']));
+     controls.push(...policyFields,...environmentFields.filter(f=>['CG'].includes(f[0])).map(f=>numberField(p.process,f)),selectField(p.process,'release_rule','Delivery rule',['strict','permissive']),review,...capabilityFields.filter(f=>['fDB','tDB'].includes(f[0])).map(f=>numberField(p.review,f)),selectField(p.strategy,'decision_policy','Release resolution order',['legacy','net_value']));
     }else{
      const c=v as PresetValues['Capabilities'];controls=[...capabilityFields.filter(f=>!['fDB','tDB'].includes(f[0])).map(f=>numberField(c.team,f)),numberField(c,['build_variability','Building variability',0,.99]),...channelNames.flatMap((n,k)=>[numberField(c.team.channels[k],['cost',n+' detection setup cost',0,100]),numberField(c.team.channels[k],['rate',n+' detection effectiveness (0–1)',0,1])])];
     }

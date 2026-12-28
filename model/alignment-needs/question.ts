@@ -136,6 +136,7 @@ class Question implements EstimatedQuestion {
   private readonly readContext: () => ResolutionContext;
   private readonly releasePolicy: ReleasePolicy;
   private readonly buildingRate: number;
+  private readonly resolutionPriority: number;
 
   constructor(
     configuration: Config,
@@ -155,15 +156,16 @@ class Question implements EstimatedQuestion {
     this.readContext = project.readContext;
     this.releasePolicy = project.releasePolicy;
     this.buildingRate = configuration.kB;
+    this.resolutionPriority = configuration.thetaR;
   }
 
   cost(): number {
     return this.resolutionCost;
   }
 
-  benefit(): number {
+  economicValue(): number {
     const {now, later} = this.remainingExpenditure(this.readContext());
-    return later - now + this.cost();
+    return later - now + this.cost() - this.resolutionPriority * this.cost();
   }
 
   /** Compare resolving now with carrying this question to release. */
