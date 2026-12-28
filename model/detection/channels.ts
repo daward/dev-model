@@ -1,6 +1,6 @@
 import {hasFixedScope} from '../config.js';
 import {Channel, detectionChannels, isExisting} from '../types.js';
-import type {DetectionChannel as ChannelContract, NeedFactory, QuestionDiscovery, ResolutionContext} from '../types.js';
+import type {DetectionChannel as ChannelContract, ConfidenceSummary, NeedFactory, QuestionDiscovery, ResolutionContext} from '../types.js';
 import type {Config} from '../config.js';
 import type {DiscoveryStreams} from '../random.js';
 import {createDetectionChannels} from './channel.js';
@@ -16,7 +16,6 @@ interface ProjectExposure extends QuestionDiscovery {
   readonly hiddenNeeds?: readonly number[];
   context(): ResolutionContext;
   actualRemaining(): number;
-  recordEffort(channel: Channel, effort: number): void;
   reconcileScope(): void;
   discoverImplementation(probability: number): void;
 }
@@ -25,9 +24,12 @@ interface ProjectExposure extends QuestionDiscovery {
 export class DetectionChannels implements DetectionExecution {
   private readonly channels: DetectionChannel[];
   readonly tracksActualScope: boolean;
-  private readonly discoveries = [0, 0, 0, 0, 0];
-  readonly confidenceIntegral = [0, 0];
-  readonly confidenceGapIntegral = [0, 0];
+  private readonly confidenceIntegral = [0, 0];
+  private readonly confidenceGapIntegral = [0, 0];
+  private firstBuildConfidence?: number;
+  private readonly effortByChannel = [0, 0, 0, 0, 0];
+  private existingEffort = 0;
+  private futureEffort = 0;
 
   constructor(
     private readonly configuration: Config,
@@ -80,7 +82,7 @@ export class DetectionChannels implements DetectionExecution {
         this.channels[Channel.FutureHow]);
   }
 
-  get confidenceSummary() {
+  get confidenceState() {
     return {
       existingConfidence: this.existingConfidence,
       futureConfidence: this.futureConfidence,
@@ -88,6 +90,37 @@ export class DetectionChannels implements DetectionExecution {
       existingHowConfidence: this.channels[Channel.ExistingHow].confidence,
       futureWhatConfidence: this.channels[Channel.FutureWhat].confidence,
       futureHowConfidence: this.channels[Channel.FutureHow].confidence,
+    };
+  }
+
+  recordFirstBuild(): void {
+    this.firstBuildConfidence ??= this.futureConfidence;
+  }
+
+  summarizeConfidence(elapsedDays: number, hasElapsed: boolean): ConfidenceSummary {
+    return {
+      existing: this.existingConfidence,
+      future: this.futureConfidence,
+      existingWhat: this.channels[Channel.ExistingWhat].confidence,
+      existingHow: this.channels[Channel.ExistingHow].confidence,
+      futureWhat: this.channels[Channel.FutureWhat].confidence,
+      futureHow: this.channels[Channel.FutureHow].confidence,
+      meanExisting: hasElapsed ? this.confidenceIntegral[0] / elapsedDays : 1,
+      meanFuture: hasElapsed ? this.confidenceIntegral[1] / elapsedDays : 1,
+      existingGap: this.confidenceGapIntegral[0],
+      futureGap: this.confidenceGapIntegral[1],
+      futureBeforeFirstBuild: this.firstBuildConfidence ?? this.futureConfidence,
+    };
+  }
+
+  get expenditureSummary() {
+    return {
+      existingDetection: this.existingEffort,
+      futureDetection: this.futureEffort,
+      existingWhatDetection: this.effortByChannel[Channel.ExistingWhat],
+      futureWhatDetection: this.effortByChannel[Channel.FutureWhat],
+      existingHowDetection: this.effortByChannel[Channel.ExistingHow],
+      futureHowDetection: this.effortByChannel[Channel.FutureHow],
     };
   }
 
@@ -212,12 +245,13 @@ export class DetectionChannels implements DetectionExecution {
     return discovered;
   }
 
-  get discoveryCounts(): number[] {
-    return this.discoveries.slice();
-  }
-
   recordEffort(channel: Channel, effort: number): void {
-    this.project.recordEffort(channel, effort);
+    this.effortByChannel[channel] += effort;
+    if (isExisting(channel)) {
+      this.existingEffort += effort;
+    } else {
+      this.futureEffort += effort;
+    }
   }
 
   reconcileScope(): void {
@@ -232,7 +266,6 @@ export class DetectionChannels implements DetectionExecution {
 
   discoverQuestions(channel: Channel, expected: number): number {
     const count = this.streams.poisson(channel, Math.max(0, expected));
-    this.discoveries[channel] += count;
     // Each question may change the facts used to create the next one.
     for (let i = 0; i < count; i++) {
       this.project.discoverQuestion(channel, this.streams.mark(channel));

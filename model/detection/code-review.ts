@@ -1,6 +1,6 @@
 import {complexityAdjustedSize, sum} from '../common.js';
 import {Channel} from '../types.js';
-import type {InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot} from '../types.js';
+import type {InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary} from '../types.js';
 import type {Random} from '../random.js';
 import type {Config} from '../config.js';
 import type {DetectionChannel} from './channel.js';
@@ -28,6 +28,9 @@ export class CodeReview {
   private readonly pendingReviews: PendingReview[];
   private spentEffort = 0;
   private reviewedBatches = 0;
+  private idleDays = 0;
+  private peakPending: number;
+  private pendingArea = 0;
   private readonly feedbackProbability: number;
   // Observed team-61 gross review-session P90/P10 = 147.2/6, rounded.
   private readonly maxCostMultiplier = 24.5;
@@ -48,6 +51,7 @@ export class CodeReview {
     this.unsubmittedOpportunities = snapshot.unsubmittedReviewOpportunities ?? 0;
     this.pendingReviews = snapshot.pendingReviews?.map(review => ({...review})) ?? [];
     this.feedbackProbability = configuration.betaB;
+    this.peakPending = this.pendingWork;
   }
 
   private get dependencies(): ReviewExecution {
@@ -80,8 +84,27 @@ export class CodeReview {
     return this.spentEffort;
   }
 
-  get batches(): number {
-    return this.reviewedBatches;
+  observeEffort<T>(effort: number, action: () => T): T {
+    this.pendingArea += this.pendingWork * effort / this.capacity;
+    const result = action();
+    this.peakPending = Math.max(this.peakPending, this.pendingWork);
+    return result;
+  }
+
+  recordIdle(days: number): void {
+    this.pendingArea += this.pendingWork * days;
+    this.idleDays += days;
+  }
+
+  summarize(elapsedDays: number): ReviewSummary {
+    return {
+      effort: this.effort,
+      idleDays: this.idleDays,
+      batches: this.reviewedBatches,
+      peakPending: this.peakPending,
+      meanPending: this.pendingArea / Math.max(1e-12, elapsedDays),
+      pendingWork: this.pendingWork,
+    };
   }
 
   get nextReadyDay(): number {

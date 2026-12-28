@@ -3,15 +3,18 @@ import {check, sum} from '../common.js';
 import type {Config} from '../config.js';
 import {buildMultiplier, Random, seedOf} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
+import {Channel} from '../types.js';
 import type {
   AlignmentNeed,
-  Channel,
+  AlignmentNeedsSummary,
+  ActualImplementation,
   DetectionChannel,
   DiscoveryContext,
   DeliveryAudit,
   ImplementationExecution,
   ImplementationNeed,
   ImplementationProgress,
+  ImplementationSummary,
   NeedComplexity,
   NeedFactory,
   Project,
@@ -31,7 +34,7 @@ interface ProjectNeeds {
   readonly releasePolicy: ReleaseRule;
   readonly channels: readonly DetectionChannel[];
   readonly state: Project;
-  readonly questionExecution: Pick<QuestionExecution, 'duringResolution' | 'recordEffort'>;
+  readonly questionExecution: Pick<QuestionExecution, 'duringResolution'>;
   canBuild(): boolean;
   invalidateReview(fraction: number): void;
   addScope(amount: number): void;
@@ -61,6 +64,11 @@ export class AlignmentNeeds {
   private effort = 0;
   private invalidated = 0;
   private scopeCorrection = 0;
+  private resolutionSpent = 0;
+  private readonly discoveries = [0, 0, 0, 0, 0];
+  private initialIdentified = 0;
+  private initialScope = 0;
+  private initialActualRemaining?: number;
 
   constructor(
     private readonly configuration: Config,
@@ -82,6 +90,7 @@ export class AlignmentNeeds {
       resolutionContext: () => this.context(),
       questionExecution: {
         ...project.questionExecution,
+        recordEffort: effort => { this.resolutionSpent += effort; },
         tracksActualScope: hasFixedScope(configuration),
         apply: resolution => this.applyResolution(resolution),
       },
@@ -125,6 +134,7 @@ export class AlignmentNeeds {
           ? actualScope - understoodScope - this.knownScopeCorrection() : undefined,
     };
     this.investments.add(this.factory.discoverQuestion(channel, random, context));
+    this.discoveries[channel]++;
   }
 
   context(): ResolutionContext {
@@ -190,8 +200,32 @@ export class AlignmentNeeds {
     return this.factory.restoreImplementation(amount).complexity;
   }
 
-  get added(): number {
-    return this.addedCount;
+  recordInitialState(pendingReviewCount: number): void {
+    this.initialIdentified = this.questions.length + pendingReviewCount;
+    this.initialScope = this.project.state.understoodScope;
+    if (hasFixedScope(this.configuration)) {
+      this.initialActualRemaining = this.actualRemaining;
+    }
+  }
+
+  get actualRemaining(): number {
+    return Math.max(0, this.project.state.actualScope - this.validImplementation());
+  }
+
+  get actualState() {
+    const {actualScope, completedWork} = this.project.state;
+    const actualRemainingWork = this.actualRemaining;
+    const usefulWork = actualScope - actualRemainingWork;
+    return {
+      actualScope,
+      actualRemainingWork,
+      actual_useful_work: Math.max(0, usefulWork),
+      actual_unnecessary_work: Math.max(0, completedWork - usefulWork),
+    };
+  }
+
+  get initialUnderstoodScope(): number {
+    return this.initialScope;
   }
 
   get builtUnits(): number {
@@ -202,13 +236,83 @@ export class AlignmentNeeds {
     return this.effort;
   }
 
-  get summary() {
+  get resolutionEffort(): number {
+    return this.resolutionSpent;
+  }
+
+  summarizeNeeds(pendingReviewCount: number): AlignmentNeedsSummary {
+    const discoveries = this.discoveries;
+    const implementationOpen = this.implementations.length + pendingReviewCount;
+    const openQuestions = this.questions.length;
     return {
-      count: this.implementations.length,
-      added: this.addedCount,
-      completed: this.completedCount,
-      cancelled: this.cancelledCount,
-      resolved: this.resolved.map(story => ({...story})),
+      identified: this.initialIdentified + this.addedCount + sum(discoveries),
+      open: implementationOpen + openQuestions,
+      implementationIdentified: this.addedCount,
+      implementationOpen,
+      openQuestions,
+      existingQuestions: discoveries[Channel.ExistingWhat] +
+          discoveries[Channel.CodeReview] + discoveries[Channel.ExistingHow],
+      futureQuestions: discoveries[Channel.FutureWhat] +
+          discoveries[Channel.FutureHow],
+      codeReviewQuestions: discoveries[Channel.CodeReview],
+      existingWhat: discoveries[Channel.ExistingWhat],
+      futureWhat: discoveries[Channel.FutureWhat],
+      existingHow: discoveries[Channel.ExistingHow],
+      futureHow: discoveries[Channel.FutureHow],
+    };
+  }
+
+  summarizeImplementation(
+    acceptedWork: number,
+    audit: DeliveryAudit | undefined,
+    trace: boolean,
+  ): ImplementationSummary {
+    const actual = this.summarizeActualImplementation(acceptedWork, audit);
+    return {
+      acceptedWork,
+      understoodScope: this.project.state.understoodScope,
+      builtUnits: this.built,
+      invalidatedWork: this.invalidated,
+      scopeCorrection: this.scopeCorrection,
+      storiesCompleted: this.completedCount,
+      storiesCancelled: this.cancelledCount,
+      storiesAdded: this.addedCount,
+      ...(actual ? {initialUnderstoodScope: this.initialScope, actual} : {}),
+      ...(trace ? {resolvedStories: this.resolved.map(story => ({...story}))} : {}),
+    };
+  }
+
+  private summarizeActualImplementation(
+    acceptedWork: number,
+    audit: DeliveryAudit | undefined,
+  ): ActualImplementation | undefined {
+    if (this.initialActualRemaining === undefined) {
+      return undefined;
+    }
+    const {actualScope, actualRemainingWork, actual_useful_work,
+      actual_unnecessary_work} = this.actualState;
+    const initial = {
+      scope: actualScope,
+      remainingWork: audit ? audit.combined.repair : actualRemainingWork,
+      initialScope: actualScope,
+      initialRemainingWork: this.initialActualRemaining,
+    };
+    if (!audit) {
+      return {
+        ...initial,
+        usefulWork: actual_useful_work,
+        unnecessaryWork: actual_unnecessary_work,
+      };
+    }
+    // The audit estimates incorrect work, not additional scope.
+    const usefulWork = actualScope - audit.combined.repair;
+    const unnecessaryWork = Math.max(0, acceptedWork - usefulWork);
+    return {
+      ...initial,
+      usefulWork,
+      unnecessaryWork,
+      wasteUnits: this.invalidated + unnecessaryWork,
+      completionFraction: actualScope > 0 ? usefulWork / actualScope : 1,
     };
   }
 
@@ -234,7 +338,7 @@ export class AlignmentNeeds {
       'kind' in investment && investment.kind === 'question');
   }
 
-  get implementations(): ImplementationNeed[] {
+  private get implementations(): ImplementationNeed[] {
     const needs = this.investments.values().filter((investment): investment is ImplementationNeed =>
       'kind' in investment && investment.kind === 'implementation');
     // Partially built implementation must retain its pending review.
@@ -251,12 +355,12 @@ export class AlignmentNeeds {
     return sum(this.implementations.map(need => need.remaining));
   }
 
-  knownScopeCorrection(): number {
+  private knownScopeCorrection(): number {
     const context = this.context();
     return sum(this.questions.map(need => need.resolve(context).scopeCorrection));
   }
 
-  validImplementation(): number {
+  private validImplementation(): number {
     const context = this.context();
     let validWork = context.exposedWork;
     for (const need of this.questions) {
