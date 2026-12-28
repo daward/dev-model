@@ -39,16 +39,13 @@ import {
 } from './random.js';
 import {BuildQueue} from './build-queue.js';
 import {
-  examinationSize,
   createNeedFactory,
-  expectedScopeCorrection,
+  questionStatistics,
   snapshotQuestion,
-  validateQuestionSnapshot,
-  implementationComplexity,
-  IMPLEMENTATION_NEED_MEAN,
-  questionComplexity,
 } from './alignment-need.js';
-import type {AlignmentNeed, NeedComplexity, NeedFactory, ResolutionContext} from './alignment-need.js';
+import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-need.js';
+import {examinationSize, implementationComplexity, questionComplexity} from './complexity.js';
+import type {NeedComplexity} from './complexity.js';
 import { acceptancePlan, acceptanceIncrement } from './acceptance.js';
 import type { Candidate } from './timing.js';
 import { forecastConfig } from './forecast.js';
@@ -164,8 +161,10 @@ class Simulation {
     this.expenditure = snapshot?.expenditure ?? 0;
     this.needFactory = createNeedFactory(
       configuration, seed, () => this.queue?.added ?? 0);
-    this.knownNeeds = snapshot?.knownNeeds.map(need =>
-      this.needFactory.restoreQuestion(need)) ?? [];
+    this.knownNeeds = this.needFactory.restoreQuestions(
+      snapshot?.knownNeeds ?? [],
+      this.fixedScope && snapshot
+        ? configuration.T0 - this.understoodScope : undefined);
     this.totalBuiltUnits = snapshot?.totalBuiltUnits ?? 0;
     this.nextBuildUnit = snapshot?.nextBuildUnit ?? 1;
     this.reconcileInitialScope();
@@ -302,7 +301,8 @@ class Simulation {
     if (this.fixedScope && !this.options.snapshot) {
       // The initial understood estimate uses the existing scope-change prior,
       // not a second random world or pre-generated list of uncertainties.
-      const expectedCorrection = expectedScopeCorrection(this.configuration, Channel.FutureWhat);
+      const expectedCorrection = questionStatistics(this.configuration, Channel.FutureWhat)
+        .expectedScopeCorrection;
       this.understoodScope = this.configuration.initial_understood_scope ?? Math.max(
         this.acceptedWork,
         this.configuration.T0
@@ -321,13 +321,7 @@ class Simulation {
         );
       }
     }
-    if (this.fixedScope && this.options.snapshot) {
-      let scopeGap = this.configuration.T0 - this.understoodScope;
-      for (const need of this.options.snapshot.knownNeeds) {
-        validateQuestionSnapshot(need, scopeGap);
-        scopeGap -= need.scopeCorrection;
-      }
-    }
+
   }
 
   private validateReviewConfiguration(): void {
@@ -432,13 +426,9 @@ class Simulation {
   }
 
   private discoverImplementation(probability: number) {
-    const opportunities = Math.ceil(
-      this.queue.unidentified / IMPLEMENTATION_NEED_MEAN);
-    for (let i = 0; i < opportunities; i++) {
-      if (this.implementationDiscovery.random() >= probability) {
-        continue;
-      }
-      const need = this.needFactory.discoverImplementation(this.queue.unidentified);
+    const needs = this.needFactory.discoverImplementation(
+      this.queue.unidentified, probability, this.implementationDiscovery);
+    for (const need of needs) {
       const identified = this.queue.add(
         need, this.configuration, this.resolutionContext());
       if (!identified) {

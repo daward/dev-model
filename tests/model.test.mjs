@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {config,simulate,createNeedFactory} from '../dist/model.js';
 import {migrateEnvironment} from '../dist/ui/configuration.js';
-import {prior} from '../dist/model.js';
+import {questionStatistics} from '../dist/model/alignment-need.js';
 import {near,simple} from './model-fixtures.mjs';
 
 test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.expenditure.total,a.expenditure.building+a.expenditure.existingDetection+a.expenditure.futureDetection+a.expenditure.resolution+a.reviews?.effort);near(a.reviews?.pendingWork,0);near(a.confidence.existing,a.confidence.existingWhat*a.confidence.existingHow);near(a.confidence.future,a.confidence.futureWhat*a.confidence.futureHow);assert.ok(a.confidence.existing>=p.CG-1e-8&&a.confidence.future>=p.CG-1e-8);});
@@ -27,7 +27,7 @@ test('wrong what and how decisions invalidate actual work according to their own
 
 test('resolution work depends only on appropriate complexity and relevant size',()=>{const resolutionWork=(p,j,size)=>(createNeedFactory(p,0).estimateQuestion(j,size).cost()-p.fR)*p.kR;const p=config({requirements_complexity:0,code_complexity:1});for(const j of [0,1])near(resolutionWork(p,j,100),1);for(const j of [2,3,4])near(resolutionWork(p,j,100),100);near(resolutionWork(p,3,0),0);near(resolutionWork(config({code_complexity:.5}),3,100),10);const env=migrateEnvironment({c_range:[1,2],c_range_B:[1,2],channels:[{resolution:[1,2]},{},{},{}]});assert.ok(!('c_range' in env)&&!('c_range_B' in env)&&!('channels' in env));});
 
-test('one scope magnitude scales expected absolute scope changes in every channel',()=>{for(const j of [0,1,2,3,4]){const normal=prior(config({scope_change_magnitude:1}),j),large=prior(config({scope_change_magnitude:2}),j),zero=prior(config({scope_change_magnitude:0}),j);near(large[1],normal[1]*2);near(zero[1],0);near(large[0],normal[0]);}});
+test('one scope magnitude scales expected absolute scope changes in every channel',()=>{for(const j of [0,1,2,3,4]){const normal=questionStatistics(config({scope_change_magnitude:1}),j),large=questionStatistics(config({scope_change_magnitude:2}),j),zero=questionStatistics(config({scope_change_magnitude:0}),j);near(large.expectedAbsoluteScopeCorrection,normal.expectedAbsoluteScopeCorrection*2);near(zero.expectedAbsoluteScopeCorrection,0);near(large.consequenceProbability,normal.consequenceProbability);}});
 
 test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.release?.implementationEffort,first.expenditure);near(r.release?.panicEffort,r.expenditure.total-first.expenditure);near(r.release?.panicPercentage,100*(r.expenditure.total-first.expenditure)/(p.T0/p.kB));assert.ok(r.release?.panicDays>=0);});
 

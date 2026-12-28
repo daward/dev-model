@@ -1,5 +1,5 @@
 import type {BuildQueue} from './build-queue.js';
-import type {QuestionSnapshot, StoryResolution} from './alignment-need.js';
+import type {StoryResolution} from './build-queue.js';
 import type {ExaminationPolicyState} from './config.js';
 
 /** Implementation awaiting mandatory review before it can be accepted. */
@@ -13,6 +13,14 @@ export interface PendingReview {
   /** If omitted, complexity is estimated from the review's scope. */
   requirementsComplexity?: number;
   codeComplexity?: number;
+}
+
+/** Serialized question data. Only the snapshot boundary needs these fields. */
+export interface QuestionSnapshot {
+  channel: number;
+  resolutionWork: number;
+  scopeCorrection: number;
+  severity: number;
 }
 
 /**

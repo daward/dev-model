@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
-import {simulate,examinationSize,affectedWork,createNeedFactory,config,questionComplexity} from '../dist/model.js';
+import {simulate,createNeedFactory,config} from '../dist/model.js';
+import {examinationSize,questionComplexity} from '../dist/model/complexity.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,confidence_decay:0}};
@@ -128,15 +129,17 @@ test('requirements and code complexity independently govern examination and loss
   const isWhat=j===0||j===1;
   assert.equal(questionComplexity(a,j),isWhat?0:1);
   const invalidatedWork=(configuration,channel,exposedWork,severity)=>
-    createNeedFactory(configuration,0).restoreQuestion({channel,severity,
-      scopeCorrection:0,resolutionWork:0}).resolve({exposedWork,
+    createNeedFactory(configuration,0).restoreQuestions([{channel,severity,
+      scopeCorrection:0,resolutionWork:0}])[0].resolve({exposedWork,
       understoodScope:exposedWork}).implementationInvalidated;
   assert.equal(invalidatedWork(a,j,100,1),isWhat?1:100);
   assert.equal(invalidatedWork(b,j,100,1),isWhat?100:1);
   assert.equal(invalidatedWork(a,j,0,1),0);
   assert.ok(invalidatedWork(a,j,.5,1)<=.5);
  }
- assert.equal(affectedWork(100,.5),10);
+ assert.equal(createNeedFactory(config({requirements_complexity:.5}),0)
+   .restoreQuestions([{channel:0,severity:1,scopeCorrection:0,resolutionWork:0}])[0]
+   .resolve({exposedWork:100,understoodScope:100}).implementationInvalidated,10);
  const q={...base,runs:1,scenario,axes:[{parameter:'requirements_complexity',values:[0,1]},{parameter:'code_complexity',values:[0,1]}]};
  const r=invoke('sweep_parameters',q);assert.equal(r.results.length,4);
  for(const x of r.results){assert.equal(x.config.requirements_complexity,x.parameters.requirements_complexity);assert.equal(x.config.code_complexity,x.parameters.code_complexity);}

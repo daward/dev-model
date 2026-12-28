@@ -14,29 +14,21 @@ export {
   effectiveConfidenceDecay,
   flow,
 } from './model/economics.js';
-export {
-  examinationSize,
-  questionComplexity,
-  affectedWork,
-  implementationComplexity,
-  IMPLEMENTATION_NEED_MEAN,
-  prior,
-  createNeedFactory,
-} from './model/alignment-need.js';
+export {createNeedFactory} from './model/alignment-need.js';
 export type {
   AlignmentNeed,
-  NeedComplexity,
-  QuestionSnapshot,
   Resolution,
   ResolutionContext,
-  StoryResolution,
 } from './model/alignment-need.js';
+export type {NeedComplexity} from './model/complexity.js';
+export type {StoryResolution} from './model/build-queue.js';
 export {buildMultiplier} from './model/random.js';
 export {BuildQueue} from './model/build-queue.js';
 export { deliveryQuality } from './model/result.js';
 export type {
   PendingReview,
   Snapshot,
+  QuestionSnapshot,
   ResearchCheckpoint,
   Forecast,
   Event,

@@ -1,14 +1,14 @@
 import type {Config} from './config.js';
 import {check, sum} from './common.js';
-import {
-  implementationComplexity,
-  IMPLEMENTATION_NEED_MEAN,
-} from './alignment-need.js';
-import type {
-  AlignmentNeed, NeedComplexity, ResolutionContext, StoryResolution,
-} from './alignment-need.js';
-import {reviewCost} from './economics.js';
+import {implementationComplexity} from './complexity.js';
+import type {NeedComplexity} from './complexity.js';
+import type {AlignmentNeed, ResolutionContext} from './alignment-need.js';
 
+export interface StoryResolution extends NeedComplexity {
+  initial: number;
+  built: number;
+  effort: number;
+}
 /** Execution progress is separate from the immutable alignment need. */
 interface ImplementationProgress {
   need: AlignmentNeed;
@@ -118,21 +118,4 @@ export class BuildQueue {
     queue.resolved = this.resolved.map(item => ({...item}));
     return queue;
   }
-}
-
-/** Approximate review expenditure using actionable extent. */
-export function projectedReviewCost(
-  configuration: Config,
-  remaining: number,
-  amount: number,
-  scope: number,
-): number {
-  const extent = Math.min(IMPLEMENTATION_NEED_MEAN, remaining);
-  return extent > 1e-9
-    ? reviewCost(
-      configuration,
-      extent,
-      implementationComplexity(configuration, extent, scope),
-    ) * amount / extent
-    : 0;
 }

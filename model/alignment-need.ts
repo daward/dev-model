@@ -2,6 +2,8 @@ import type {Config} from './config.js';
 import {Channel} from './channels.js';
 import {check, sum} from './common.js';
 import {Random, seedOf} from './random.js';
+import {examinationSize, questionComplexity} from './complexity.js';
+import type {QuestionSnapshot} from './types.js';
 
 /** A discovered piece of work, whether implementation or a question. */
 export interface AlignmentNeed {
@@ -25,14 +27,6 @@ export interface ResolutionContext {
   remainingImplementation?: number;
 }
 
-/** Serialized question data. Only the snapshot boundary needs these fields. */
-export interface QuestionSnapshot {
-  channel: number;
-  resolutionWork: number;
-  scopeCorrection: number;
-  severity: number;
-}
-
 /** A revelation can correct an estimate, never create or destroy true scope. */
 function boundedScopeCorrection(
   channel: number,
@@ -44,25 +38,8 @@ function boundedScopeCorrection(
     ? Math.sign(gap) * Math.min(Math.abs(gap), Math.abs(magnitude))
     : 0;
 }
-/** Sublinear examination scaling, without an arbitrary reference project size. */
-export function examinationSize(size: number, complexity = 1): number {
-  check(
-    Number.isFinite(complexity) && complexity >= 0 && complexity <= 1,
-    'invalid complexity'
-  );
-  return Math.pow(Math.max(1e-8, size), complexity);
-}
-/** Code-review and incidental questions are how questions. */
-export function questionComplexity(
-  configuration: Config,
-  channel: number
-): number {
-  return channel === Channel.ExistingWhat || channel === Channel.FutureWhat
-    ? configuration.requirements_complexity
-    : configuration.code_complexity;
-}
 /** A wrong decision can affect at most one unit locally or all available work globally. */
-export function affectedWork(size: number, complexity: number): number {
+function affectedWork(size: number, complexity: number): number {
   return Math.min(Math.max(0, size), examinationSize(size, complexity));
 }
 /** Preserve the old existing/future average (45%) without changing a
@@ -93,28 +70,8 @@ function resolutionWork(
     questionComplexity(configuration, channel)
   );
 }
-export interface NeedComplexity {
-  requirements_complexity: number;
-  code_complexity: number;
-}
-export function implementationComplexity(
-  configuration: Config,
-  amount: number,
-  scope: number
-): NeedComplexity {
-  const share = scope > 0 ? Math.min(1, Math.max(0, amount / scope)) : 0;
-  return {
-    requirements_complexity: configuration.requirements_complexity * share,
-    code_complexity: configuration.code_complexity * share
-  };
-}
-export interface StoryResolution extends NeedComplexity {
-  initial: number;
-  built: number;
-  effort: number;
-}
 /** Fixed modeling convention, not a tunable process or capability parameter. */
-export const IMPLEMENTATION_NEED_MEAN = 3;
+const IMPLEMENTATION_NEED_MEAN = 3;
 /** Uniform +/-50%; independent of examination and building random streams. */
 function implementationExtent(
   seed: number,
@@ -129,7 +86,7 @@ function implementationExtent(
 }
 
 /** Current facts at the moment a question is discovered. */
-export interface DiscoveryContext {
+interface DiscoveryContext {
   exposedWork: number;
   understoodScope: number;
   actual?: {scope: number; validWork: number};
@@ -141,8 +98,10 @@ export interface NeedFactory {
     channel: number, rng: Random, context: DiscoveryContext,
   ): AlignmentNeed;
   estimateQuestion(channel: number, size: number): AlignmentNeed;
-  restoreQuestion(snapshot: QuestionSnapshot): AlignmentNeed;
-  discoverImplementation(availableWork: number): AlignmentNeed;
+  restoreQuestions(snapshots: readonly QuestionSnapshot[], scopeGap?: number): AlignmentNeed[];
+  discoverImplementation(
+    availableWork: number, probability: number, rng: Random,
+  ): AlignmentNeed[];
   implementationNeeds(work: number): AlignmentNeed[];
 }
 
@@ -216,10 +175,32 @@ export function createNeedFactory(
         resolutionWork: resolutionWork(configuration, channel, size),
       });
     },
-    restoreQuestion: question,
-    discoverImplementation(availableWork) {
-      return implementation(
-        implementationExtent(seed, nextImplementationIndex(), availableWork));
+    restoreQuestions(snapshots, scopeGap) {
+      return snapshots.map(snapshot => {
+        if (scopeGap !== undefined) {
+          validateQuestionSnapshot(snapshot, scopeGap);
+          scopeGap -= snapshot.scopeCorrection;
+        }
+        return question(snapshot);
+      });
+    },
+    discoverImplementation(availableWork, probability, rng) {
+      const needs: AlignmentNeed[] = [];
+      const opportunities = Math.ceil(availableWork / IMPLEMENTATION_NEED_MEAN);
+      const index = nextImplementationIndex();
+      let remaining = availableWork;
+      for (let i = 0; i < opportunities; i++) {
+        if (rng.random() >= probability) {
+          continue;
+        }
+        if (remaining <= 1e-9) {
+          break;
+        }
+        const extent = implementationExtent(seed, index + needs.length, remaining);
+        needs.push(implementation(extent));
+        remaining -= extent;
+      }
+      return needs;
     },
     implementationNeeds(work) {
       return split(work, nextImplementationIndex());
@@ -288,20 +269,12 @@ export function snapshotQuestion(need: AlignmentNeed): QuestionSnapshot {
   return Question.snapshot(need);
 }
 
-export function validateQuestionSnapshot(
+function validateQuestionSnapshot(
   snapshot: QuestionSnapshot, scopeGap: number,
 ): void {
   check(Math.abs(snapshot.scopeCorrection - boundedScopeCorrection(
     snapshot.channel, snapshot.scopeCorrection, scopeGap)) < 1e-8,
     'snapshot scope correction exceeds fixed target');
-}
-
-export function expectedScopeCorrection(
-  configuration: Config,
-  channel: number,
-): number {
-  return sum(scopeDistribution(configuration, channel).map(change =>
-    change.probability * change.scopeCorrection));
 }
 
 // Fixed stochastic shape; a single environmental multiplier scales the size of scope changes.
@@ -334,21 +307,23 @@ function scopeDistribution(
     scopeCorrection: scopeCorrection * configuration.scope_change_magnitude,
   }));
 }
-// Consequence probability describes marks, not the frequency of discovery.
-export function prior(
-  configuration: Config,
-  channel: number,
-): [consequenceProbability: number, meanAbsoluteScopeChange: number, meanSeverity: number] {
+/** Population statistics for unresolved questions, not a need's internals. */
+export function questionStatistics(configuration: Config, channel: number) {
   const scopeChanges = scopeDistribution(configuration, channel);
   const invalidationProbability = consequenceProbability(channel);
-  const scopeChangeProbability = sum(scopeChanges.filter(change => change.scopeCorrection !== 0)
+  const scopeChangeProbability = sum(scopeChanges
+    .filter(change => change.scopeCorrection !== 0)
     .map(change => change.probability));
-  return [
-    1 - (1 - scopeChangeProbability) * (1 - invalidationProbability),
-    sum(scopeChanges.map(change => change.probability * Math.abs(change.scopeCorrection))),
-    invalidationProbability / 2
-  ];
+  return {
+    consequenceProbability:
+        1 - (1 - scopeChangeProbability) * (1 - invalidationProbability),
+    expectedScopeCorrection: sum(scopeChanges.map(change =>
+      change.probability * change.scopeCorrection)),
+    expectedAbsoluteScopeCorrection: sum(scopeChanges.map(change =>
+      change.probability * Math.abs(change.scopeCorrection))),
+  };
 }
+
 function drawQuestion(
   channel: number,
   configuration: Config,

@@ -2,7 +2,7 @@ import type { Config } from './config.js';
 import type { Snapshot } from './types.js';
 import { sum } from './common.js';
 import { Channel } from './economics.js';
-import {expectedScopeCorrection} from './alignment-need.js';
+import {questionStatistics} from './alignment-need.js';
 /** A forecast starts with observed needs, not hidden actual scope or resampled
  * consequences that have already been discovered. */
 export function forecastConfig(
@@ -14,7 +14,7 @@ export function forecastConfig(
   }
   const discovered = sum(knownNeeds.map(need => need.scopeCorrection));
   const undiscovered = sum([Channel.ExistingWhat, Channel.FutureWhat].map(channel => hiddenNeeds[channel]
-    * expectedScopeCorrection(configuration, channel)));
+    * questionStatistics(configuration, channel).expectedScopeCorrection));
   const gap = discovered < 0
     ? Math.min(discovered, discovered + undiscovered)
     : Math.max(discovered, discovered + undiscovered);
