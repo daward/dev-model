@@ -4,6 +4,88 @@ import {activityTrace,bucketActivity,activities} from '../dist/ui/activity.js';
 import {z} from 'zod';
 import {researchParameterDefinitions,priorityDefinitions,examinationLabels,parameterGroups,complexityLabels} from '../dist/ui/parameter-definitions.js';
 import {priorityToSensitivity} from '../dist/ui/configuration.js';
+// The research API retains its published names; the simulator does not.
+const legacyMetricNames={
+  buildingEffort:'build',
+  resolutionEffort:'resolution',
+  invalidatedWork:'rework',
+  existingConfidence:'CI',
+  futureConfidence:'CF',
+  existingWhatConfidence:'CIwhat',
+  existingHowConfidence:'CIhow',
+  futureWhatConfidence:'CFwhat',
+  futureHowConfidence:'CFhow',
+  existingDetectionEffort:'detect_I',
+  futureDetectionEffort:'detect_F',
+  firstBuildEffort:'first_build',
+  futureConfidenceAtFirstBuild:'first_CF',
+  existingQuestions:'questions_I',
+  futureQuestions:'questions_F',
+  codeReviewQuestions:'questions_B',
+  meanExistingConfidence:'mean_CI',
+  meanFutureConfidence:'mean_CF',
+  existingConfidenceGap:'gap_I',
+  futureConfidenceGap:'gap_F',
+  resolvedStories:'story_resolutions',
+  storiesCompleted:'stories_completed',
+  storiesCancelled:'stories_cancelled',
+  storiesAdded:'stories_added',
+  builtUnits:'building_units',
+  scopeCorrection:'newwork',
+  meanDays:'mean_days',
+  lowerDays:'lo_days',
+  upperDays:'hi_days',
+  reviewEffort:'review_effort',
+  actualScope:'actual_scope',
+  actualRemainingWork:'actual_remaining_work',
+  meanEffort:'mean',
+  lowerEffort:'lo',
+  upperEffort:'hi',
+  completionFraction:'completion',
+};
+function legacyMetrics(record){
+  const names=record.action
+      ? {...legacyMetricNames,acceptedWork:'I',pendingWork:'P',expenditure:'E',understoodScope:'T'}
+      : {...legacyMetricNames,acceptedWork:'investment',understoodScope:'scope',pendingWork:'pending'};
+  return Object.fromEntries(Object.entries(record).map(([name,value])=>
+    [names[name]??name,value]));
+}
+function legacyResult(result){
+  return {
+    ...legacyMetrics(result),
+    ...(result.checkpoints?{checkpoints:result.checkpoints.map(checkpoint=>legacyMetrics(checkpoint))}:{}),
+    forecasts:result.forecasts.map(legacyMetrics),
+    ...(result.events?{events:result.events.map(event=>legacyMetrics(event))}:{}),
+  };
+}
+function modelSnapshot(snapshot){
+  const {I,T,H,E,known,gross,trial,pending,openPending,openOpportunities,
+    elapsed,carried_rate,examination_policy_state}=snapshot;
+  return {
+    acceptedWork:I,understoodScope:T,hiddenNeeds:H,expenditure:E,
+    knownNeeds:known.map(([channel,resolutionWork,scopeCorrection,severity])=>
+      ({channel,resolutionWork,scopeCorrection,severity})),
+    totalBuiltUnits:gross,nextBuildUnit:trial,
+    pendingReviews:pending.map(review=>({
+      workUnits:review.amount,readyDay:review.ready,
+      feedbackOpportunities:review.opportunities,
+      requirementsComplexity:review.requirements_complexity,
+      codeComplexity:review.code_complexity,
+    })),
+    unsubmittedWork:openPending,unsubmittedReviewOpportunities:openOpportunities,
+    elapsedDays:elapsed,carriedBuildRate:carried_rate,
+    examinationPolicyState:examination_policy_state,
+  };
+}
+function runResearchSimulation(configuration,seed,options){
+  const {snapshot,onPartial,...rest}=options;
+  return legacyResult(simulate(configuration,seed,{
+    ...rest,
+    ...(snapshot?{snapshot:modelSnapshot(snapshot)}:{}),
+    ...(onPartial?{onPartial:(result,reason)=>onPartial(legacyResult(result),reason)}:{}),
+  }));
+}
+
 const version='0.28.0', revision=process.env.MODEL_REVISION??'0.28.0', baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
 const finite=(min,max)=>z.number().finite().min(min).max(max);
 const priority=finite(.01,10);
@@ -52,7 +134,7 @@ function evaluate(job,s,budget){
   if(Date.now()>budget.until||budget.used+cost(job)>limits.max_simulations)break;
   budget.used+=cost(job);const seed=job.seed+i;
   let partial;
-  try{const r=simulate(p,seed,{...opts,onPartial:r=>{partial=r;}});rows.push({seed,complete:true,...(job.researchCheckpoints.length?{checkpoints:r.checkpoints??[]} : {}),...(job.branches?{forecasts:forecastRows(r)}:{}),...Object.fromEntries(keys.map(k=>[k,Number.isFinite(r[k])?r[k]:null]))});}
+  try{const r=runResearchSimulation(p,seed,{...opts,onPartial:r=>{partial=r;}});rows.push({seed,complete:true,...(job.researchCheckpoints.length?{checkpoints:r.checkpoints??[]} : {}),...(job.branches?{forecasts:forecastRows(r)}:{}),...Object.fromEntries(keys.map(k=>[k,Number.isFinite(r[k])?r[k]:null]))});}
   catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;rows.push({seed,complete:false,reason:e.message,...(partial?{...(job.researchCheckpoints.length?{checkpoints:partial.checkpoints??[]} : {}),...(job.branches?{forecasts:forecastRows(partial)}:{}),...Object.fromEntries(keys.map(k=>[k,Number.isFinite(partial[k])?partial[k]:null]))}:{})});}
  }
  const ok=rows.filter(r=>r.complete);
@@ -100,7 +182,7 @@ export const tools={
  run_experiment:define('Compare up to six scenarios on matched seeds. Returns per-seed results, cumulative activity effort at requested expenditure checkpoints (without requiring forecast branches), conditional metrics, failures and a reproducible playground link.',z.object({...common,scenarios:z.array(scenarioSchema).min(1).max(6)}).strict(),execute),
  sweep_parameters:define('Evaluate a one- or two-dimensional grid of supported parameters. Suitable for sensitivity charts and heatmaps.',z.object({...common,scenario:scenarioSchema,axes:z.array(axis).min(1).max(2)}).strict(),grid),
  optimize_strategy:define('Screen a bounded priority/parameter grid, rank fully completed configurations by a chosen metric; optionally constrain mean delivery days. Not a global optimum; validate with fresh seeds.',z.object({...common,scenario:scenarioSchema,axes:z.array(axis).min(1).max(2),objective:metric,max_mean_days:finite(1,1e5).optional()}).strict(),x=>{const g=grid(x),ranked=g.results.filter(r=>r.attempted===x.runs&&r.completed===x.runs&&r.metrics[x.objective]&&(x.max_mean_days===undefined||r.metrics.days.mean<=x.max_mean_days)).sort((a,b)=>a.metrics[x.objective].mean-b.metrics[x.objective].mean);return {...g,objective:x.objective,max_mean_days:x.max_mean_days??null,ranking:ranked.map(r=>({parameters:r.parameters,mean:r.metrics[x.objective].mean})),best:ranked.length?{parameters:ranked[0].parameters,playground_url:link(prepare(cellInput(x,ranked[0].parameters),[cellInput(x,ranked[0].parameters).scenario]))}:null};}),
- inspect_trajectory:define('Inspect one seed for one scenario. Returns bounded time buckets of activity and sampled confidence/investment, including incomplete runs.',z.object({...common,scenario:scenarioSchema,buckets:z.number().int().min(5).max(100).default(40)}).strict(),x=>{const j=prepare(x,[x.scenario]),p=scenarioConfig(j,j.scenarios[0]),t=activityTrace(p.R),events=[];let complete=false,result=null,reason=null;if(cost(j)>limits.max_simulations)throw Error('Forecast exceeds compute budget');if(x.snapshot)throw Error('Use run_experiment for snapshot initialization; trajectory buckets require a fresh start');try{const r=simulate(p,x.seed,{...options(j,p),onPartial:r=>{result={...Object.fromEntries(keys.map(k=>[k,r[k]??null])),...(j.researchCheckpoints.length?{checkpoints:r.checkpoints??[]} : {}),...(j.branches?{forecasts:forecastRows(r)}:{})};},onEvent:e=>{t.observe(e);events.push(e);}});complete=true;result={...Object.fromEntries(keys.map(k=>[k,r[k]??null])),...(j.researchCheckpoints.length?{checkpoints:r.checkpoints??[]} : {}),...(j.branches?{forecasts:forecastRows(r)}:{})};}catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}const a=t.finish(complete),b=bucketActivity([a],Math.max(a.end,1e-9),x.buckets);let i=0;const samples=b.map((v,k)=>{const day=(k+1)*a.end/x.buckets;while(i+1<events.length&&Number(events[i+1].day??events[i+1].E/p.R)<=day)i++;const e=events[i];return {day,activity:Object.fromEntries(activities.map((n,j)=>[n,v[j]])),state:e&&Number(e.day??e.E/p.R)<=day?e:null};});const periods=events.filter(e=>e.action.startsWith('examination_period_'));return {...metadata(),seed:x.seed,config:p,complete,reason,result,samples,...(p.examination_trigger&&p.examination_trigger!=='economic'?{examination_period_events:periods.slice(0,200),examination_period_events_truncated:periods.length>200}:{}),playground_url:link(j)};}),
+ inspect_trajectory:define('Inspect one seed for one scenario. Returns bounded time buckets of activity and sampled confidence/investment, including incomplete runs.',z.object({...common,scenario:scenarioSchema,buckets:z.number().int().min(5).max(100).default(40)}).strict(),x=>{const j=prepare(x,[x.scenario]),p=scenarioConfig(j,j.scenarios[0]),t=activityTrace(p.R),events=[];let complete=false,result=null,reason=null;if(cost(j)>limits.max_simulations)throw Error('Forecast exceeds compute budget');if(x.snapshot)throw Error('Use run_experiment for snapshot initialization; trajectory buckets require a fresh start');try{const r=runResearchSimulation(p,x.seed,{...options(j,p),onPartial:r=>{result={...Object.fromEntries(keys.map(k=>[k,r[k]??null])),...(j.researchCheckpoints.length?{checkpoints:r.checkpoints??[]} : {}),...(j.branches?{forecasts:forecastRows(r)}:{})};},onEvent:e=>{t.observe(e);events.push(legacyMetrics(e));}});complete=true;result={...Object.fromEntries(keys.map(k=>[k,r[k]??null])),...(j.researchCheckpoints.length?{checkpoints:r.checkpoints??[]} : {}),...(j.branches?{forecasts:forecastRows(r)}:{})};}catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}const a=t.finish(complete),b=bucketActivity([a],Math.max(a.end,1e-9),x.buckets);let i=0;const samples=b.map((v,k)=>{const day=(k+1)*a.end/x.buckets;while(i+1<events.length&&Number(events[i+1].day??events[i+1].E/p.R)<=day)i++;const e=events[i];return {day,activity:Object.fromEntries(activities.map((n,j)=>[n,v[j]])),state:e&&Number(e.day??e.E/p.R)<=day?e:null};});const periods=events.filter(e=>e.action.startsWith('examination_period_'));return {...metadata(),seed:x.seed,config:p,complete,reason,result,samples,...(p.examination_trigger&&p.examination_trigger!=='economic'?{examination_period_events:periods.slice(0,200),examination_period_events_truncated:periods.length>200}:{}),playground_url:link(j)};}),
  create_playground_link:define('Create a shareable playground URL using the same configuration mapping as experiments; does not run simulations.',z.object({...common,scenarios:z.array(scenarioSchema).min(1).max(6)}).strict(),x=>{const job=prepare(x,x.scenarios);return {...metadata(),job,playground_url:link(job)};})
 };
 export function invoke(name,args){if(!Object.hasOwn(tools,name))throw Error('Unknown research tool');const t=tools[name];return t.run(t.schema.parse(args));}

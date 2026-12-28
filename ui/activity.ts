@@ -10,7 +10,7 @@ export function appendActivity(out:Interval[],start:number,end:number,action:str
 }
 export function activityTrace(people:number){
  const intervals:Interval[]=[];let end=0;
- return {observe(e:Event){const next=Number(e.day??e.E/people);appendActivity(intervals,end,next,e.action,Number(e.channel));end=next;},finish(complete:boolean):ActivityRun{return {intervals,end,complete};}};
+ return {observe(e:Event){const next=Number(e.day??e.expenditure/people);appendActivity(intervals,end,next,e.action,Number(e.channel));end=next;},finish(complete:boolean):ActivityRun{return {intervals,end,complete};}};
 }
 /** Observed active run-time per bucket, excluding time after delivery or observation ends. */
 export function activeActivityRuns(runs:ActivityRun[],maxDay:number,count:number){

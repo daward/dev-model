@@ -32,7 +32,7 @@ if(wants('release-panic')){
  pair(map['Economic Agile'],map.Agile,'panic','On-demand alone increases late work');
 }
 if(wants('illusion-of-progress')){
- const a=d['illusion-of-progress'],j=jobOf(a),r=j.scenarios.map(s=>full(cell(scenarioConfig(j,s),j.seed,j.runs,j.expenditure_multiplier,(e,c)=>{const p=e.T>0?100*(e.I+(Number(e.P)||0))/e.T:100;for(const level of [90,100])if(c[level]===undefined&&p>=level-1e-7)c[level]=e.E;}),'Progress '+s.name));
+ const a=d['illusion-of-progress'],j=jobOf(a),r=j.scenarios.map(s=>full(cell(scenarioConfig(j,s),j.seed,j.runs,j.expenditure_multiplier,(e,c)=>{const p=e.understoodScope>0?100*(e.acceptedWork+(Number(e.pendingWork)||0))/e.understoodScope:100;for(const level of [90,100])if(c[level]===undefined&&p>=level-1e-7)c[level]=e.expenditure;}),'Progress '+s.name));
  const quant=(rows,k,p)=>{const v=rows.map(x=>x[k]).filter(Number.isFinite).sort((a,b)=>a-b),i=(v.length-1)*p,j=Math.floor(i);return v.length?v[j]+(v[Math.min(j+1,v.length-1)]-v[j])*(i-j):null;};
  for(const level of [90,100]){const k='remaining'+level,m=r.map(x=>quant(x.ok,k,.5)),w=r.map(x=>quant(x.ok,k,.9)-quant(x.ok,k,.1));check(m.every(Number.isFinite)&&m[0]>m[1]&&m[1]>m[2]&&w[1]>w[2],level+'% remaining medians '+m.map(fmt).join(' / ')+'; Agile/CA widths '+w.slice(1).map(fmt).join(' / '));}
 }

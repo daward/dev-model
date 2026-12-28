@@ -139,20 +139,20 @@ const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const axes=(xmax:number,ymax:number,xlabel:string,ylabel:string)=>{let a='';for(let i=0;i<=4;i++){const x=58+i*109,y=242-i*51;a+='<path d="M58 '+y+'H494 M'+x+' 38V242" stroke="#e2e9e3" fill="none"/>'+text(x,258,fmt(xmax*i/4,xmax<4?2:xmax<20?1:0),'text-anchor="middle"')+text(50,y+4,fmt(ymax*i/4,ymax<4?2:ymax<20?1:0),'text-anchor="end"');}return a+text(276,280,xlabel,'text-anchor="middle"')+text(12,140,ylabel,'transform="rotate(-90 12 140)" text-anchor="middle"')};
 function renderInvestment(){
  if(!lastJob)return;
- const j=lastJob, byTime=$<HTMLSelectElement>('investment-axis').value==='time', horizontal=(e:import('../model.js').Event)=>byTime?Number(e.day??e.E/j.people):e.E, showScope=$<HTMLInputElement>('investment-scope').checked;
+ const j=lastJob, byTime=$<HTMLSelectElement>('investment-axis').value==='time', horizontal=(e:import('../model.js').Event)=>byTime?Number(e.day??e.expenditure/j.people):e.expenditure, showScope=$<HTMLInputElement>('investment-scope').checked;
  const series=j.scenarios.map((s,i)=>({name:s.name,color:colors[i%colors.length],run:rows.find(r=>r.scenario===i&&r.seed===j.seed&&r.comparison?.length)})).filter(s=>s.run);
  if(!series.length){$('investment').textContent='No project progress observations available.';return;}
  let xmax=1,ymax=1;
- for(const s of series)for(const e of s.run!.comparison!){xmax=Math.max(xmax,horizontal(e));ymax=Math.max(ymax,e.I+Number(e.P??0),showScope?e.T:0);}
+ for(const s of series)for(const e of s.run!.comparison!){xmax=Math.max(xmax,horizontal(e));ymax=Math.max(ymax,e.acceptedWork+Number(e.pendingWork??0),showScope?e.understoodScope:0);}
  const x=(v:number)=>58+v/xmax*436,y=(v:number)=>242-v/ymax*204;
  let a=axes(xmax,ymax,byTime?'Elapsed time (days)':'Accumulated expenditure','Useful investment (units)');
  for(const s of series){
   const r=s.run!,events=r.comparison!;
-  for(const key of (showScope?['T','IP','I']:['IP','I']) as ('T'|'IP'|'I')[]){
-   const path=events.map((e,i)=>(i?'L':'M')+x(horizontal(e)).toFixed(2)+' '+y(key==='IP'?e.I+Number(e.P??0):e[key]).toFixed(2)).join(' ');
-   a+='<path d="'+path+'" stroke="'+s.color+'" stroke-width="'+(key==='I'?2:1.4)+'" '+(key==='T'?'stroke-dasharray="5 4" opacity=".65"':key==='IP'?'stroke-dasharray="2 3" opacity=".8"':'')+' fill="none"><title>'+escape(s.name)+' — '+(key==='I'?'accepted investment':key==='IP'?'accepted + pending':'scope')+'</title></path>';
+  for(const key of (showScope?['understoodScope','exposedWork','acceptedWork']:['exposedWork','acceptedWork']) as ('understoodScope'|'exposedWork'|'acceptedWork')[]){
+   const path=events.map((e,i)=>(i?'L':'M')+x(horizontal(e)).toFixed(2)+' '+y(key==='exposedWork'?e.acceptedWork+Number(e.pendingWork??0):e[key]).toFixed(2)).join(' ');
+   a+='<path d="'+path+'" stroke="'+s.color+'" stroke-width="'+(key==='acceptedWork'?2:1.4)+'" '+(key==='understoodScope'?'stroke-dasharray="5 4" opacity=".65"':key==='exposedWork'?'stroke-dasharray="2 3" opacity=".8"':'')+' fill="none"><title>'+escape(s.name)+' — '+(key==='acceptedWork'?'accepted investment':key==='exposedWork'?'accepted + pending':'scope')+'</title></path>';
   }
-  const end=events[events.length-1];a+='<circle cx="'+x(horizontal(end))+'" cy="'+y(end.I)+'" r="4" stroke="'+s.color+'" stroke-width="2" fill="'+(r.complete?s.color:'white')+'"><title>'+escape(s.name)+': '+fmt(end.I)+' investment at '+fmt(horizontal(end))+(byTime?' days; ':' expenditure; ')+(r.complete?'delivered':escape(r.reason??'incomplete'))+'</title></circle>';
+  const end=events[events.length-1];a+='<circle cx="'+x(horizontal(end))+'" cy="'+y(end.acceptedWork)+'" r="4" stroke="'+s.color+'" stroke-width="2" fill="'+(r.complete?s.color:'white')+'"><title>'+escape(s.name)+': '+fmt(end.acceptedWork)+' investment at '+fmt(horizontal(end))+(byTime?' days; ':' expenditure; ')+(r.complete?'delivered':escape(r.reason??'incomplete'))+'</title></circle>';
  }
  $('investment').innerHTML=svg(a)+'<div class="legend">'+series.map(s=>'<span><i style="background:'+s.color+'"></i>'+escape(s.name)+(s.run!.complete?'':' (incomplete)')+'</span>').join('')+'</div>';
  $('investment-seed').textContent='Seed '+j.seed+' · Solid: accepted investment · Dotted: accepted + pending'+(showScope?' · Dashed: understood scope':'')+' · Filled endpoint: delivered · Hollow endpoint: incomplete';
@@ -287,7 +287,7 @@ function renderResults(){
  const table=$('metrics');table.replaceChildren();const head=document.createElement('tr');['Scenario','Completed',...cols.map(c=>c[0]),'Finite forecasts'].forEach(t=>head.append(el('th','',t)));table.append(head);sets.forEach(s=>{const tr=document.createElement('tr');tr.append(el('td','',s.name),el('td','',s.ok.length+'/'+s.all.length));cols.forEach(([_,k])=>{const v=mean(s.ok,k);tr.append(el('td','',k==='coverage'||k==='branchCompletion'?(Number.isFinite(v)?fmt(v*100,0)+'%':'—'):fmt(v)))});tr.append(el('td','',String(s.ok.filter(r=>Number.isFinite(r.error)).length)));table.append(tr)});
  const sel=$<HTMLSelectElement>('trace-select');sel.replaceChildren();sets.forEach((s,i)=>{if(s.ok.some(r=>r.events)){const opt=document.createElement('option');opt.value=String(i);opt.textContent=s.name;sel.append(opt)}});renderTrace();
 }
-function renderTrace(){const idx=Number($<HTMLSelectElement>('trace-select').value),r=rows.find(r=>r.scenario===idx&&r.events);if(!r?.events?.length){$('trace').textContent='No completed simulation.';return}const events=r.events,max=Math.max(1,r.days??1),R=lastJob?.people??1;let a=axes(max,100,'Elapsed time (days)','Confidence (%)');const series=[['CIwhat','#647a96','Existing what'],['CIhow','#a25b7b','Existing how'],['CFwhat','#167b69','Future what'],['CFhow','#a66c2b','Future how']] as const;for(const [key,color] of series){const path=events.map((e,i)=>(i?'L':'M')+(58+Number(e.day??e.E/R)/max*436).toFixed(2)+' '+(242-Number(e[key])*204).toFixed(2)).join(' ');a+='<path d="'+path+'" stroke="'+color+'" stroke-width="2" fill="none"/>';} $('trace').innerHTML=svg(a)+'<div class="legend">'+series.map(([_,color,label])=>'<span><i style="background:'+color+'"></i>'+label+'</span>').join('')+'<span>Seed '+r.seed+'</span></div>'}
+function renderTrace(){const idx=Number($<HTMLSelectElement>('trace-select').value),r=rows.find(r=>r.scenario===idx&&r.events);if(!r?.events?.length){$('trace').textContent='No completed simulation.';return}const events=r.events,max=Math.max(1,r.days??1),R=lastJob?.people??1;let a=axes(max,100,'Elapsed time (days)','Confidence (%)');const series=[['existingWhatConfidence','#647a96','Existing what'],['existingHowConfidence','#a25b7b','Existing how'],['futureWhatConfidence','#167b69','Future what'],['futureHowConfidence','#a66c2b','Future how']] as const;for(const [key,color] of series){const path=events.map((e,i)=>(i?'L':'M')+(58+Number(e.day??e.expenditure/R)/max*436).toFixed(2)+' '+(242-Number(e[key])*204).toFixed(2)).join(' ');a+='<path d="'+path+'" stroke="'+color+'" stroke-width="2" fill="none"/>';} $('trace').innerHTML=svg(a)+'<div class="legend">'+series.map(([_,color,label])=>'<span><i style="background:'+color+'"></i>'+label+'</span>').join('')+'<span>Seed '+r.seed+'</span></div>'}
 $('trace-select').onchange=renderTrace;
 $('run').onclick=run;$('cancel').onclick=()=>{worker?.terminate();worker=null;setBusy(false);resultState='partial';status('Cancelled. Partial results are shown.');renderResults()};
 $('reset').onclick=()=>{scenarios=playgroundScenarios();environment=defaultEnvironment();renderEnvironment();for(const [k,v] of Object.entries({size:200,people:10,runs:24,seed:83000,checkpoint:100,branches:16,deadline:30,'forecast-interval':1,'expenditure-limit':10}))$<HTMLInputElement>(k).value=String(v);renderScenarios();status('Defaults restored. Run a new experiment to update results.')};
@@ -301,6 +301,27 @@ renderEnvironment();renderScenarios();
 // A shared configuration is run instead of showing unrelated default results.
 document.addEventListener('input',refreshResultContext);
 document.addEventListener('change',refreshResultContext);
+// Historical preview files use the event names of their generating model.
+const previewEventFields: Record<string, string> = {
+  E: 'expenditure',
+  I: 'acceptedWork',
+  T: 'understoodScope',
+  P: 'pendingWork',
+  CI: 'existingConfidence',
+  CF: 'futureConfidence',
+  CIwhat: 'existingWhatConfidence',
+  CIhow: 'existingHowConfidence',
+  CFwhat: 'futureWhatConfidence',
+  CFhow: 'futureHowConfidence',
+};
+
+function readPreviewEvents(events: import('../model.js').Event[]) {
+  return events.map(event => Object.fromEntries(
+    Object.entries(event).map(([name, value]) =>
+      [previewEventFields[name] ?? name, value]),
+  ) as import('../model.js').Event);
+}
+
 async function loadInitialExperiment(){
  if(location.hash.length>1){run();return;}
  const generation=runGeneration;
@@ -309,7 +330,12 @@ async function loadInitialExperiment(){
   const data=JSON.parse(await response.text(),(_k,v)=>v&&typeof v==='object'&&'$nonfinite' in v?Number(v.$nonfinite):v) as {job:Job,rows:Run[],provenance?:{modelVersion:string}};
   if(generation!==runGeneration)return;
   if(fingerprint(data.job)!==fingerprint(defaultJob())||data.rows.length!==data.job.runs*data.job.scenarios.length)throw Error('Preview configuration mismatch');
-  lastJob=data.job;rows=data.rows;resultOrigin='Default experiment'+(data.provenance?' (model v'+data.provenance.modelVersion+')':'');resultState='complete';renderResults();
+  lastJob=data.job;
+  rows=data.rows.map(row=>({
+    ...row,
+    ...(row.events?{events:readPreviewEvents(row.events)}:{}),
+    ...(row.comparison?{comparison:readPreviewEvents(row.comparison)}:{}),
+  }));resultOrigin='Default experiment'+(data.provenance?' (model v'+data.provenance.modelVersion+')':'');resultState='complete';renderResults();
  }catch{if(generation===runGeneration)run();}
 }
 void loadInitialExperiment();

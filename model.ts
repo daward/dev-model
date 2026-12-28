@@ -2,7 +2,7 @@
 export { config, defaults } from './model/config.js';
 export type {
   Config,
-  Mark,
+  AlignmentNeed,
   Policy,
   ExaminationTrigger,
   ExaminationPolicyState,

@@ -7,12 +7,12 @@ import { scopeDistribution } from './random.js';
  * consequences that have already been discovered. */
 export function forecastConfig(
   configuration: Config,
-  { T: understoodScope, H: hiddenNeeds, known: knownNeeds }: Snapshot
+  {understoodScope, hiddenNeeds, knownNeeds}: Snapshot
 ): Config {
   if (configuration.world_model !== 'fixed_scope') {
     return configuration;
   }
-  const discovered = sum(knownNeeds.map(([, , scopeCorrection]) => scopeCorrection));
+  const discovered = sum(knownNeeds.map(need => need.scopeCorrection));
   const undiscovered = sum([Channel.ExistingWhat, Channel.FutureWhat].map(channel => hiddenNeeds[channel]
     * sum(scopeDistribution(configuration, channel).map(({probability, scopeCorrection}) => probability * scopeCorrection))));
   const gap = discovered < 0

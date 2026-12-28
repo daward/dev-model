@@ -14,10 +14,10 @@ test('lookahead compares immediate and delayed examination without changing true
  assert.equal(a.timing_deferrals,choices.filter(e=>e.delay_build_units>0).length);
  for(const e of choices){
   assert.ok(e.selected_estimated_cost<=e.immediate_estimated_cost+1e-8);
-  assert.equal(e.actual_scope,70);
+  assert.equal(e.actualScope,70);
  }
- assert.ok(a.events.every(e=>e.actual_scope===70));
- assert.ok(Math.abs(a.building_units+a.actual_remaining_work-70-a.total_building_waste_units)<1e-7);
+ assert.ok(a.events.every(e=>e.actualScope===70));
+ assert.ok(Math.abs(a.builtUnits+a.actualRemainingWork-70-a.total_building_waste_units)<1e-7);
  // Initial decision uses common forecast samples rather than the actual future seed.
  const b=simulate(p,115001,{timingLookahead:settings,budget:3500,trace:true});
  const first=b.events.find(e=>e.action==='timing_decision');
@@ -28,5 +28,5 @@ test('an explicit postponement is honored before deliberate examination resumes'
  const a=simulate(p,115000,{timingFirstAction:{deferBuild:5.4},budget:3500,trace:true});
  const review=a.events.find(e=>e.action==='review');
  assert.ok(review);
- assert.ok(review.I+(review.P??0)>=5.4-1e-8);
+ assert.ok(review.acceptedWork+(review.pendingWork??0)>=5.4-1e-8);
 });

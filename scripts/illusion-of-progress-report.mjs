@@ -9,8 +9,8 @@ const runs=[];
 for(const s of scenarios){const p=scenarioConfig(job,s);for(let i=0;i<n;i++){
  const checkpoints=Array(levels.length).fill(null);let result,complete=false,reason=null;
  try{result=simulate(p,seed+i,{budget:limit*p.T0/p.kB,onPartial:r=>result=r,onEvent:e=>{
-  const progress=e.T>0?100*(e.I+(Number(e.P)||0))/e.T:100;
-  levels.forEach((v,j)=>{if(checkpoints[j]===null&&progress>=v-1e-7)checkpoints[j]={progress,effort:e.E,day:e.day??e.E/people,ci:e.CI,cf:e.CF,scope:e.T,implemented:e.I+(Number(e.P)||0)};});
+  const progress=e.understoodScope>0?100*(e.acceptedWork+(Number(e.pendingWork)||0))/e.understoodScope:100;
+  levels.forEach((v,j)=>{if(checkpoints[j]===null&&progress>=v-1e-7)checkpoints[j]={progress,effort:e.expenditure,day:e.day??e.expenditure/people,ci:e.existingConfidence,cf:e.futureConfidence,scope:e.understoodScope,implemented:e.acceptedWork+(Number(e.pendingWork)||0)};});
  }});complete=true;}catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
  runs.push({scenario:s.name,seed:seed+i,complete,reason,days:result?.days??null,effort:result?.effort??null,checkpoints:checkpoints.map(c=>c?{...c,remaining:complete?Math.max(0,result.effort-c.effort):null,remainingDays:complete?Math.max(0,result.days-c.day):null}:null)});
 }}

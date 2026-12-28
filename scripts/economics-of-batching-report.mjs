@@ -24,17 +24,17 @@ function run({size=200,decay=.025,rate=.25,cost,trigger='economic',interval,seed
     if(e.action==='examination_period_end'){if(period&&!reviewed)emptyPeriods++;period=false;}
     // With variability disabled, the increment in expenditure of a build
     // event times build effectiveness equals gross building units.
-    if(e.action==='build')gross+=(e.E-lastE)*p.kB;
+    if(e.action==='build')gross+=(e.expenditure-lastE)*p.kB;
     if(e.action==='review'){
-     examinations++;if(period){const requiredAcquisition=e.channel===1&&previous?.open_implementation_needs===0&&previous.T>previous.I+(previous.P??0)+1e-9;if(reviewed&&!requiredAcquisition)throw Error('Checkpoint executed more than one discretionary examination');reviewed=true;}
+     examinations++;if(period){const requiredAcquisition=e.channel===1&&previous?.open_implementation_needs===0&&previous.understoodScope>previous.acceptedWork+(previous.pendingWork??0)+1e-9;if(reviewed&&!requiredAcquisition)throw Error('Checkpoint executed more than one discretionary examination');reviewed=true;}
      if(gross-last>1e-7){gaps.push(gross-last);last=gross;}
     }
-    lastE=e.E;previous=e;
+    lastE=e.expenditure;previous=e;
    }});
    if(gross-last>1e-7)gaps.push(gross-last);
-   if(Math.abs(gross-r.building_units)>1e-6||Math.abs(gaps.reduce((a,b)=>a+b,0)-gross)>1e-6)throw Error('Batch accounting');
+   if(Math.abs(gross-r.builtUnits)>1e-6||Math.abs(gaps.reduce((a,b)=>a+b,0)-gross)>1e-6)throw Error('Batch accounting');
    if(emptyPeriods!==0)throw Error('A scheduled checkpoint skipped examination');
-   runs.push({seed:ss,complete:true,periods,emptyPeriods,examinationEffort:r.detect_I+r.detect_F,buildingEffort:r.build,resolutionEffort:r.resolution,codeReviewEffort:r.review_effort??0,adjusted:r.delivery_plus_remaining_build_effort,effort:r.effort,repair:r.qa_build_effort,build:r.building_units,gaps,meanGap:mean(gaps),examinations,panic:r.release_panic_days});
+   runs.push({seed:ss,complete:true,periods,emptyPeriods,examinationEffort:r.existingDetectionEffort+r.futureDetectionEffort,buildingEffort:r.buildingEffort,resolutionEffort:r.resolutionEffort,codeReviewEffort:r.reviewEffort??0,adjusted:r.delivery_plus_remaining_build_effort,effort:r.effort,repair:r.qa_build_effort,build:r.builtUnits,gaps,meanGap:mean(gaps),examinations,panic:r.release_panic_days});
   }catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;runs.push({seed:ss,complete:false,reason:e.message});}
  }
  const ok=runs.filter(r=>r.complete),g=ok.flatMap(r=>r.gaps);

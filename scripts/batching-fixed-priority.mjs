@@ -11,7 +11,7 @@ for(const capability of ['Senior','Continuously aligned']){
   const p={...base,examination_trigger:trigger,examination_interval:interval,thetaI:1,thetaF:1};
   const xs=Array.from({length:96},(_,i)=>simulate(p,115000+i,{budget:50*200/p.kB}));
   const mean=k=>xs.reduce((v,x)=>v+x[k],0)/xs.length;
-  results.push({trigger,interval,adjusted:mean('delivery_plus_remaining_build_effort'),panic:mean('release_panic_days'),exam:mean('detect_I')+mean('detect_F'),waste:mean('total_building_waste_units')});
+  results.push({trigger,interval,adjusted:mean('delivery_plus_remaining_build_effort'),panic:mean('release_panic_days'),exam:mean('existingDetectionEffort')+mean('futureDetectionEffort'),waste:mean('total_building_waste_units')});
  }
  out.push({capability,results});console.log(capability,results);writeFileSync(output,JSON.stringify(out));
 }

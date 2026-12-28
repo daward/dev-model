@@ -12,8 +12,8 @@ for (const [priority,decay,seed] of [[5,.025,95011],[10,.025,95006],[2,.05,95002
   const job=listeningJob({cost:4,existing:priority,decay,seed});
   const p=scenarioConfig(job,job.scenarios[0]);
   const r=simulate(p,seed,{budget:job.expenditure_multiplier*p.T0/p.kB});
-  assert.equal(r.actual_scope,p.T0);
-  assert.ok(r.CI>=p.CG-1e-9&&r.CF>=p.CG-1e-9);
+  assert.equal(r.actualScope,p.T0);
+  assert.ok(r.existingConfidence>=p.CG-1e-9&&r.futureConfidence>=p.CG-1e-9);
   assert.equal(r.open_questions,0);
   assert.ok(Number.isFinite(r.effort));
  });

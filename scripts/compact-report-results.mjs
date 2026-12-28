@@ -25,9 +25,10 @@ export function compactResult(name,data){
   case 'default-experiment':
    for(const r of d.rows){
     // The confidence graph uses only these four confidence values and its time axis.
-    if(r.events)r.events=r.events.map(e=>pick(e,['day','E','CIwhat','CIhow','CFwhat','CFhow']));
+    if(r.events)r.events=r.events.map(e=>pick(e,['day','E','CIwhat','CIhow','CFwhat','CFhow','expenditure',
+      'existingWhatConfidence','existingHowConfidence','futureWhatConfidence','futureHowConfidence']));
     // The investment graph uses only elapsed time, expenditure, and investment/scope.
-    if(r.comparison)r.comparison=r.comparison.map(e=>pick(e,['day','E','I','P','T']));
+    if(r.comparison)r.comparison=r.comparison.map(e=>pick(e,['day','E','I','P','T','expenditure','acceptedWork','pendingWork','understoodScope']));
     // Only the common first seed is shown in the conditional forecast.
     if(r.seed!==d.job.seed){delete r.forecastSamples;delete r.forecastAt;}
    }

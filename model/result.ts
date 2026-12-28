@@ -1,5 +1,4 @@
-import type { Config, Mark, AlignmentNeed } from './config.js';
-import {needFromMark} from './config.js';
+import type { Config, AlignmentNeed } from './config.js';
 import type {
   Options,
   Result,
@@ -12,21 +11,8 @@ import type { BuildQueue } from './build-queue.js';
 import { sum } from './common.js';
 import { Channel, confidence, ids, invalidatedWork } from './economics.js';
 import { prior, Streams, seedOf, draw } from './random.js';
+/** Audit delivery quality using the observed needs and sampled latent needs. */
 export function deliveryQuality(
-  configuration: Config,
-  acceptedWork: number,
-  understoodScope: number,
-  hiddenNeeds: number[],
-  knownNeeds: Mark[],
-  seed: number
-) {
-  return evaluateDeliveryQuality(
-    configuration, acceptedWork, understoodScope, hiddenNeeds,
-    knownNeeds.map(needFromMark), seed,
-  );
-}
-
-function evaluateDeliveryQuality(
   configuration: Config,
   acceptedWork: number,
   understoodScope: number,
@@ -100,8 +86,8 @@ function evaluateDeliveryQuality(
   return quality;
 }
 interface ActualState {
-  actual_scope: number;
-  actual_remaining_work: number;
+  actualScope: number;
+  actualRemainingWork: number;
   actual_useful_work?: number;
   actual_unnecessary_work?: number;
 }
@@ -215,8 +201,8 @@ export function assembleResult(
     events
   } = state;
   const result: Result = {
-    investment: acceptedWork,
-    scope: understoodScope,
+    acceptedWork: acceptedWork,
+    understoodScope: understoodScope,
     expenditure_limit: budget,
     examination_existing_what: detectionEffortByChannel[Channel.ExistingWhat],
     examination_future_what: detectionEffortByChannel[Channel.FutureWhat],
@@ -229,51 +215,51 @@ export function assembleResult(
     effort: expenditure,
     days: reviewRequired ? elapsed : expenditure / configuration.R,
     ...(reviewRequired ? {
-      review_effort: reviewEffort,
+      reviewEffort,
       idle_days: idleDays,
       reviewed_batches: reviewedBatches,
       peak_pending: peakPending,
       mean_pending: pendingArea / Math.max(1e-12, elapsed - startElapsed),
       pending_investment: pendingWork()
     } : {}),
-    rework: invalidatedWorkUnits,
-    newwork: scopeCorrectionUnits,
-    build: buildingEffort,
-    detect_I: existingDetectionEffort,
-    detect_F: futureDetectionEffort,
-    resolution: resolutionEffort,
-    first_build: firstBuild ?? 0,
-    first_CF: confidenceAtFirstBuild
+    invalidatedWork: invalidatedWorkUnits,
+    scopeCorrection: scopeCorrectionUnits,
+    buildingEffort,
+    existingDetectionEffort,
+    futureDetectionEffort,
+    resolutionEffort,
+    firstBuildEffort: firstBuild ?? 0,
+    futureConfidenceAtFirstBuild: confidenceAtFirstBuild
       ?? confidence(hiddenNeeds, Channel.FutureWhat),
-    questions_I: discoveryCounts[Channel.ExistingWhat]
+    existingQuestions: discoveryCounts[Channel.ExistingWhat]
       + discoveryCounts[Channel.CodeReview]
       + discoveryCounts[Channel.ExistingHow],
-    questions_B: discoveryCounts[Channel.CodeReview],
-    questions_F: discoveryCounts[Channel.FutureWhat]
+    codeReviewQuestions: discoveryCounts[Channel.CodeReview],
+    futureQuestions: discoveryCounts[Channel.FutureWhat]
       + discoveryCounts[Channel.FutureHow],
-    CI: confidence(hiddenNeeds, Channel.ExistingWhat),
-    CF: confidence(hiddenNeeds, Channel.FutureWhat),
-    CIwhat: Math.exp(-hiddenNeeds[Channel.ExistingWhat]),
-    CIhow: Math.exp(-hiddenNeeds[Channel.ExistingHow]),
-    CFwhat: Math.exp(-hiddenNeeds[Channel.FutureWhat]),
-    CFhow: Math.exp(-hiddenNeeds[Channel.FutureHow]),
-    mean_CI: elapsed > startElapsed
+    existingConfidence: confidence(hiddenNeeds, Channel.ExistingWhat),
+    futureConfidence: confidence(hiddenNeeds, Channel.FutureWhat),
+    existingWhatConfidence: Math.exp(-hiddenNeeds[Channel.ExistingWhat]),
+    existingHowConfidence: Math.exp(-hiddenNeeds[Channel.ExistingHow]),
+    futureWhatConfidence: Math.exp(-hiddenNeeds[Channel.FutureWhat]),
+    futureHowConfidence: Math.exp(-hiddenNeeds[Channel.FutureHow]),
+    meanExistingConfidence: elapsed > startElapsed
       ? confidenceIntegral[0]
       / (reviewRequired
         ? elapsed - startElapsed
         : (expenditure - startingExpenditure) / configuration.R)
       : 1,
-    mean_CF: elapsed > startElapsed
+    meanFutureConfidence: elapsed > startElapsed
       ? confidenceIntegral[1]
       / (reviewRequired
         ? elapsed - startElapsed
         : (expenditure - startingExpenditure) / configuration.R)
       : 1,
-    gap_I: confidenceGapIntegral[0],
-    gap_F: confidenceGapIntegral[1],
+    existingConfidenceGap: confidenceGapIntegral[0],
+    futureConfidenceGap: confidenceGapIntegral[1],
     forecasts,
     ...(complete
-      ? evaluateDeliveryQuality(
+      ? deliveryQuality(
         configuration,
         acceptedWork,
         understoodScope,
@@ -282,10 +268,10 @@ export function assembleResult(
         seed
       )
       : { open_questions: knownNeeds.length }),
-    stories_completed: queue.completed,
-    stories_cancelled: queue.cancelled,
-    stories_added: queue.added,
-    building_units: builtUnits,
+    storiesCompleted: queue.completed,
+    storiesCancelled: queue.cancelled,
+    storiesAdded: queue.added,
+    builtUnits,
     ...(firstImplementationEffort === undefined ? {} : {
       first_implementation_effort: firstImplementationEffort,
       first_implementation_day: firstImplementationDay,
@@ -318,8 +304,8 @@ export function assembleResult(
       result,
       actualState(),
       {
-        initial_actual_scope: initialActual!.actual_scope,
-        initial_actual_remaining_work: initialActual!.actual_remaining_work
+        initial_actual_scope: initialActual!.actualScope,
+        initial_actual_remaining_work: initialActual!.actualRemainingWork
       }
     );
   }
@@ -328,7 +314,7 @@ export function assembleResult(
     // Audit estimates latent incorrect work once; there is no latent scope to add.
     if (complete) {
       const remaining = Number(result.qa_repair);
-      result.actual_remaining_work = remaining;
+      result.actualRemainingWork = remaining;
       result.actual_useful_work = configuration.T0 - remaining;
       result.actual_unnecessary_work = Math.max(
         0,
@@ -346,7 +332,7 @@ export function assembleResult(
   }
   if (options.trace) {
     result.events = events;
-    result.story_resolutions = queue.resolved;
+    result.resolvedStories = queue.resolved;
   }
   return result;
 }

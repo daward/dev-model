@@ -26,7 +26,7 @@ for(const [idx,c] of cases.entries()){
    return Array.from({length:n},(_,i)=>{
     const seed=151000+idx*n+i;
     const r=simulate(p,seed,{budget:10000,...(trigger==='economic'&&analytic?{timingAnalytic:analytic}:{})});
-    assert.equal(r.actual_scope,200);
+    assert.equal(r.actualScope,200);
     assert.ok(Number.isFinite(r.delivery_plus_remaining_build_effort));
     return {seed,complete:true,adjusted:r.delivery_plus_remaining_build_effort};
    });
@@ -66,7 +66,7 @@ for(const [idx,policy] of ['Waterfall','Agile'].entries()){
   const rows=configs.map((p,j)=>Array.from({length:n},(_,i)=>{
    const seed=170000+idx*n+i;
    const r=simulate(p,seed,{budget:20000,...(j&&analytic?{timingAnalytic:analytic}:{})});
-   assert.equal(r.actual_scope,400);
+   assert.equal(r.actualScope,400);
    assert.ok(Number.isFinite(r.delivery_plus_remaining_build_effort));
    return {seed,complete:true,adjusted:r.delivery_plus_remaining_build_effort};
   }));
