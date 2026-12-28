@@ -26,7 +26,7 @@ test('activity buckets distinguish work, waiting, and time after delivery',()=>{
 test('activity trace reconciles with actual simulation elapsed time and effort',()=>{
  const p=config({...simple,T0:20,tDB:3}),t=activityTrace(p.R),r=simulate(p,1,{onEvent:e=>t.observe(e)}),a=t.finish(true);
  near(a.end,r.days);const total=k=>a.intervals.filter(i=>i.activity===k).reduce((n,i)=>n+i.end-i.start,0);
- near(total(0)*p.R,r.buildingEffort);near(total(1)*p.R,r.resolutionEffort);near(total(4)*p.R,r.reviewEffort);near(total(7),r.idle_days);near([2,3,5,6].reduce((n,k)=>n+total(k),0)*p.R,r.existingDetectionEffort+r.futureDetectionEffort);near(total(8),0);
+ near(total(0)*p.R,r.expenditure.building);near(total(1)*p.R,r.expenditure.resolution);near(total(4)*p.R,r.reviews?.effort);near(total(7),r.reviews?.idleDays);near([2,3,5,6].reduce((n,k)=>n+total(k),0)*p.R,r.expenditure.existingDetection+r.expenditure.futureDetection);near(total(8),0);
 });
 
 test('average activity conditions on observed active duration and preserves waiting',()=>{
@@ -43,8 +43,8 @@ test('scalar mode does not seed initial unknown scope, and forecast observation 
  const p=config({...simple,T0:100,CI0:.8,CF0:.8,requirements_complexity:.5,code_complexity:.5,fD:.25,kD:100,thetaI:1,thetaF:1,world_model:'actual_scope',examination_trigger:'progress',examination_interval:25});
  for(const seed of [1,2,3]){
  const a=simulate(p,seed,{trace:true,budget:10000}),b=simulate(p,seed,{trace:true,budget:10000,checkpoints:[10,50],branches:2});
- assert.equal(a.initial_actual_scope,100);assert.equal(a.initial_actual_remaining_work,100);
- assert.deepEqual(a.events,b.events);near(a.effort,b.effort);
+ assert.equal(a.implementation.actual?.initialScope,100);assert.equal(a.implementation.actual?.initialRemainingWork,100);
+ assert.deepEqual(a.events,b.events);near(a.expenditure.total,b.expenditure.total);
  assert.ok(b.checkpoints.every(x=>Number.isFinite(x.actualScope)));
  assert.equal(b.forecasts.length,2);
  }

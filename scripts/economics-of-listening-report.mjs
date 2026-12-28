@@ -9,7 +9,7 @@ function run(cost,existing,future,decay,rate=.25){
  s.capabilities.channels=s.capabilities.channels.map(c=>({...c,rate}));
  const p=scenarioConfig(job,s),runs=[];
  for(let i=0;i<n;i++){let r,complete=false,reason=null;try{r=simulate(p,seed+i,{budget:limit*p.T0/p.kB,onPartial:x=>r=x});complete=true;}catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
- runs.push({seed:seed+i,complete,reason,effort:r?.effort??null,build:r?.buildingEffort??null,examination:r? r.existingDetectionEffort+r.futureDetectionEffort:null,resolution:r?.resolutionEffort??null,review:r?.reviewEffort??null,repair:r?.qa_build_effort??null,panic:r?.release_panic_effort??null,rework:r?.invalidatedWork??null,scope:r?.understoodScope??null});}
+ runs.push({seed:seed+i,complete,reason,effort:r?.expenditure.total??null,build:r?.expenditure.building??null,examination:r? r.expenditure.existingDetection+r.expenditure.futureDetection:null,resolution:r?.expenditure.resolution??null,review:r?.reviews?.effort??null,repair:r?.audit?.repairEffort??null,panic:r?.release?.panicEffort??null,rework:r?.implementation.invalidatedWork??null,scope:r?.implementation.understoodScope??null});}
  const ok=runs.filter(r=>r.complete),avg=k=>mean(ok.map(r=>r[k]).filter(Number.isFinite));
  return {cost,existing,future,decay,completed:ok.length,attempted:n,effort:avg('effort'),build:avg('build'),examination:avg('examination'),resolution:avg('resolution'),review:avg('review'),repair:avg('repair'),adjusted:mean(ok.filter(r=>Number.isFinite(r.repair)).map(r=>r.effort+r.repair)),panic:avg('panic'),runs,config:p,link:'../playground.html#'+encodeURIComponent(JSON.stringify(job))};
 }

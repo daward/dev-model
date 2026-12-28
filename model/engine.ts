@@ -1036,7 +1036,7 @@ class Simulation {
             timingAnalytic: this.options.timingAnalytic
           }
         );
-        effort.push(result.effort);
+        effort.push(result.expenditure.total);
         days.push(result.days);
       } catch (error) {
         if (!(error instanceof Error) ||

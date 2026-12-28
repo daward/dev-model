@@ -14,7 +14,35 @@ export function executeExperiment(j:Job, emit:(row:Run)=>void):void {
      try{
        const r=simulate(p,seed,{budget,trace:true,checkpoints:i===0?[...new Set([...forecastSchedule(p.R,j.forecastInterval??1,budget/p.R),j.checkpoint])].sort((a,b)=>a-b):[j.checkpoint],branches:j.branches,onEvent:e=>{activity.observe(e);if(i===0)comparison.push(e);},onForecastSamples:(_checkpoint,expenditure,samples,elapsed,daySamples)=>{const days=daySamples??samples.map(v=>v/p.R),day=elapsed??expenditure/p.R;if(_checkpoint===j.checkpoint){forecastSamples=days;forecastAt=day;}if(i===0)evolution.push({day,samples:days});}});
        const f=r.forecasts.find(f=>f.checkpoint===j.checkpoint), usable=f && Number.isFinite(f.lowerEffort)&&Number.isFinite(f.upperEffort)&&Number.isFinite(f.meanEffort);
-       row={scenario:s,seed,complete:true,effort:r.effort,days:r.days,rework:r.invalidatedWork,qa:Number(r.qa_repair),open:Number(r.open_questions),questions:r.existingQuestions+r.futureQuestions,reviews:r.events?.filter(e=>e.action==='review').length??0,build:r.buildingEffort,detection:r.existingDetectionEffort+r.futureDetectionEffort,resolution:r.resolutionEffort,reviewEffort:Number(r.reviewEffort??0),idleDays:Number(r.idle_days??0),meanPending:Number(r.mean_pending??0),other:Math.max(0,r.effort-r.buildingEffort-r.existingDetectionEffort-r.futureDetectionEffort-r.resolutionEffort-Number(r.reviewEffort??0)),error:usable?Math.abs(r.effort-f.meanEffort):undefined,width:usable?f.upperEffort-f.lowerEffort:undefined,coverage:usable?Number(r.effort>=f.lowerEffort&&r.effort<=f.upperEffort):undefined,branchCompletion:f?.completionFraction};
+       const {expenditure, implementation, alignmentNeeds, audit, reviews} = r;
+       const detection = expenditure.existingDetection + expenditure.futureDetection;
+       const reviewEffort = reviews?.effort ?? 0;
+       row = {
+         scenario: s,
+         seed,
+         complete: true,
+         effort: expenditure.total,
+         days: r.days,
+         rework: implementation.invalidatedWork,
+         qa: Number(audit?.combined.repair),
+         open: alignmentNeeds.openQuestions,
+         questions: alignmentNeeds.existingQuestions + alignmentNeeds.futureQuestions,
+         reviews: r.events?.filter(e => e.action === 'review').length ?? 0,
+         build: expenditure.building,
+         detection,
+         resolution: expenditure.resolution,
+         reviewEffort,
+         idleDays: reviews?.idleDays ?? 0,
+         meanPending: reviews?.meanPending ?? 0,
+         other: Math.max(0, expenditure.total - expenditure.building -
+             expenditure.existingDetection - expenditure.futureDetection -
+             expenditure.resolution - reviewEffort),
+         error: usable ? Math.abs(expenditure.total - f.meanEffort) : undefined,
+         width: usable ? f.upperEffort - f.lowerEffort : undefined,
+         coverage: usable ? Number(expenditure.total >= f.lowerEffort &&
+             expenditure.total <= f.upperEffort) : undefined,
+         branchCompletion: f?.completionFraction,
+       };
        if(!traced){row.events=r.events;traced=true;}
      }catch(e){row.reason=e instanceof Error?e.message:String(e);}
      if(i===0){row.comparison=comparison;row.evolution=evolution;}

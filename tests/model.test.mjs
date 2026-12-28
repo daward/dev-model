@@ -5,11 +5,11 @@ import {migrateEnvironment} from '../dist/ui/configuration.js';
 import {prior} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
 
-test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.effort,a.buildingEffort+a.existingDetectionEffort+a.futureDetectionEffort+a.resolutionEffort+a.reviewEffort);near(a.pending_investment,0);near(a.existingConfidence,a.existingWhatConfidence*a.existingHowConfidence);near(a.futureConfidence,a.futureWhatConfidence*a.futureHowConfidence);assert.ok(a.existingConfidence>=p.CG-1e-8&&a.futureConfidence>=p.CG-1e-8);});
+test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.expenditure.total,a.expenditure.building+a.expenditure.existingDetection+a.expenditure.futureDetection+a.expenditure.resolution+a.reviews?.effort);near(a.reviews?.pendingWork,0);near(a.confidence.existing,a.confidence.existingWhat*a.confidence.existingHow);near(a.confidence.future,a.confidence.futureWhat*a.confidence.futureHow);assert.ok(a.confidence.existing>=p.CG-1e-8&&a.confidence.future>=p.CG-1e-8);});
 
-test('optional review and single-person validation',()=>{const p=config({...simple,reviewRequired:false,R:1});const r=simulate(p,1);near(r.effort,10);near(r.days,10);assert.throws(()=>simulate(config({...simple,R:1}),1),/invalid review configuration/);});
+test('optional review and single-person validation',()=>{const p=config({...simple,reviewRequired:false,R:1});const r=simulate(p,1);near(r.expenditure.total,10);near(r.days,10);assert.throws(()=>simulate(config({...simple,R:1}),1),/invalid review configuration/);});
 
-test('event observer and budget failure',()=>{const p=config({...simple});const events=[];const a=simulate(p,42,{trace:true});const b=simulate(p,42,{onEvent:e=>events.push(e)});assert.deepEqual(events,a.events);const {events:ignored,resolvedStories:ignoredStories,...scalar}=a;assert.deepEqual(b,scalar);const partial=[];assert.throws(()=>simulate(p,42,{budget:2,onEvent:e=>partial.push(e)}),/resource limit/);assert.ok(partial.length>0);assert.ok(partial.every(e=>e.expenditure<=2));});
+test('event observer and budget failure',()=>{const p=config({...simple});const events=[];const a=simulate(p,42,{trace:true});const b=simulate(p,42,{onEvent:e=>events.push(e)});assert.deepEqual(events,a.events);const {events:ignored,implementation,...scalar}=a;const {resolvedStories:ignoredStories,...implementationSummary}=implementation;assert.deepEqual(b,{...scalar,implementation:implementationSummary});const partial=[];assert.throws(()=>simulate(p,42,{budget:2,onEvent:e=>partial.push(e)}),/resource limit/);assert.ok(partial.length>0);assert.ok(partial.every(e=>e.expenditure<=2));});
 
 test('wrong what and how decisions invalidate actual work according to their own complexity',()=>{
  const initial={acceptedWork:100,understoodScope:100,hiddenNeeds:[0,0,0,0,0],expenditure:0};
@@ -18,10 +18,10 @@ test('wrong what and how decisions invalidate actual work according to their own
   const isWhat=j===0||j===1;
   const run=(requirements_complexity,code_complexity)=>simulate(config({...base,requirements_complexity,code_complexity}),42,{snapshot:{...initial,knownNeeds:[{channel:j,resolutionWork:1,scopeCorrection:0,severity:1}]},trace:true});
   const a=run(0,1),b=run(1,0);
-  near(a.invalidatedWork,isWhat?1:100);near(b.invalidatedWork,isWhat?100:1);
-  near(a.buildingEffort,a.invalidatedWork);near(b.buildingEffort,b.invalidatedWork);
-  near(a.acceptedWork,100);near(b.acceptedWork,100);
-  near(a.effort,a.buildingEffort+a.resolutionEffort);near(b.effort,b.buildingEffort+b.resolutionEffort);
+  near(a.implementation.invalidatedWork,isWhat?1:100);near(b.implementation.invalidatedWork,isWhat?100:1);
+  near(a.expenditure.building,a.implementation.invalidatedWork);near(b.expenditure.building,b.implementation.invalidatedWork);
+  near(a.implementation.acceptedWork,100);near(b.implementation.acceptedWork,100);
+  near(a.expenditure.total,a.expenditure.building+a.expenditure.resolution);near(b.expenditure.total,b.expenditure.building+b.expenditure.resolution);
  }
 });
 
@@ -29,19 +29,19 @@ test('resolution work depends only on appropriate complexity and relevant size',
 
 test('one scope magnitude scales expected absolute scope changes in every channel',()=>{for(const j of [0,1,2,3,4]){const normal=prior(config({scope_change_magnitude:1}),j),large=prior(config({scope_change_magnitude:2}),j),zero=prior(config({scope_change_magnitude:0}),j);near(large[1],normal[1]*2);near(zero[1],0);near(large[0],normal[0]);}});
 
-test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.first_implementation_effort,first.expenditure);near(r.release_panic_effort,r.effort-first.expenditure);near(r.release_panic_pct,100*(r.effort-first.expenditure)/(p.T0/p.kB));assert.ok(r.release_panic_days>=0);});
+test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.release?.implementationEffort,first.expenditure);near(r.release?.panicEffort,r.expenditure.total-first.expenditure);near(r.release?.panicPercentage,100*(r.expenditure.total-first.expenditure)/(p.T0/p.kB));assert.ok(r.release?.panicDays>=0);});
 
 test('scalar actual scope adds only realized scope changes and survives resolution',()=>{
  const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
  const snapshot={acceptedWork:100,understoodScope:100,hiddenNeeds:[0,1.5,0,0,1.5],expenditure:0,knownNeeds:[],totalBuiltUnits:0,nextBuildUnit:1};
  const r=simulate(p,42,{snapshot,trace:true,budget:10000});
- assert.equal(r.initial_actual_scope,100);assert.equal(r.initial_actual_remaining_work,0);
+ assert.equal(r.implementation.actual?.initialScope,100);assert.equal(r.implementation.actual?.initialRemainingWork,0);
  const review=r.events.find(e=>e.action==='review'),resolved=r.events.find(e=>e.action==='resolve');
  assert.equal(review.understoodScope,100);assert.equal(review.actualScope,104);assert.equal(review.actualRemainingWork,4);
  assert.equal(resolved.understoodScope,102);assert.equal(resolved.actualScope,104);
  assert.ok(resolved.cost>p.fR);
- near(r.actualScope,r.understoodScope);near(r.actualRemainingWork,0);
- near(r.effort,r.buildingEffort+r.existingDetectionEffort+r.futureDetectionEffort+r.resolutionEffort);
+ near(r.implementation.actual?.scope,r.implementation.understoodScope);near(r.implementation.actual?.remainingWork,0);
+ near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution);
 });
 
 test('future examination uses realized remaining work while selection uses the existing estimate',()=>{
@@ -49,39 +49,39 @@ test('future examination uses realized remaining work while selection uses the e
  const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1.5,0,0,1.5],expenditure:0,knownNeeds:[{channel:1,resolutionWork:100,scopeCorrection:20,severity:0}],totalBuiltUnits:0,nextBuildUnit:1};
  const r=simulate(p,42,{snapshot,trace:true,budget:10000});
  const a=r.events[1];assert.equal(a.action,'review');assert.ok(a.cost>a.estimated_cost);
- assert.equal(r.initial_actual_scope,120);assert.equal(r.initial_actual_remaining_work,70);
+ assert.equal(r.implementation.actual?.initialScope,120);assert.equal(r.implementation.actual?.initialRemainingWork,70);
 });
 
 test('release sizing uses physical scope consistently and avoids cycling just below the threshold',()=>{
  const p=config({T0:400,R:10,reviewRequired:true,tDB:0,fDB:.25,kDB:5,thetaI:1,thetaF:.1,thetaR:.25,channels:Array.from({length:4},()=>({cost:.25,rate:50})),examination_trigger:'progress',examination_interval:25,world_model:'actual_scope'});
  const r=simulate(p,94007,{budget:20000});
- assert.ok(r.existingConfidence>=p.CG-1e-8&&r.futureConfidence>=p.CG-1e-8);
- assert.ok(r.effort<5000,'acceptance solver should not cycle through confidence thresholds');
+ assert.ok(r.confidence.existing>=p.CG-1e-8&&r.confidence.future>=p.CG-1e-8);
+ assert.ok(r.expenditure.total<5000,'acceptance solver should not cycle through confidence thresholds');
 });
 
 test('fixed scope: perfect understanding builds exactly the target, without waste',()=>{
  const p=config({T0:200,I0:0,CI0:1,CF0:1,confidence_decay:0,build_variability:0,kB:1});
- const r=simulate(p,42,{trace:true});near(r.buildingEffort,200);near(r.builtUnits,200);near(r.actualScope,200);near(r.actual_useful_work,200);near(r.actualRemainingWork,0);near(r.total_building_waste_units,0);
+ const r=simulate(p,42,{trace:true});near(r.expenditure.building,200);near(r.implementation.builtUnits,200);near(r.implementation.actual?.scope,200);near(r.implementation.actual?.usefulWork,200);near(r.implementation.actual?.remainingWork,0);near(r.implementation.actual?.wasteUnits,0);
  assert.ok(r.events.every(e=>e.actualScope===200));
 });
 
 test('fixed scope: discoveries only correct the understood estimate; initial existing confidence is complete',()=>{
  const p=config({T0:200,kB:1,confidence_decay:.025,reviewRequired:true,thetaI:.25,thetaF:.25});
  for(const seed of [1,2,42,65]){const r=simulate(p,seed,{trace:true,budget:10000,checkpoints:[10,50],branches:2});
- assert.ok(r.initial_understood_scope<200);assert.ok(r.understoodScope>=r.initial_understood_scope-1e-8&&r.understoodScope<=200+1e-8);
+ assert.ok(r.implementation.initialUnderstoodScope<200);assert.ok(r.implementation.understoodScope>=r.implementation.initialUnderstoodScope-1e-8&&r.implementation.understoodScope<=200+1e-8);
  const pre=r.events.slice(0,r.events.findIndex(e=>e.action==='build'));assert.ok(pre.every(e=>e.existingConfidence===1));
  assert.ok(pre.every(e=>e.action!=='review'||![0,3].includes(e.channel)),'no detection of nonexistent implementation');
  assert.ok(r.events.every(e=>e.actualScope===200));assert.ok(r.checkpoints.every(e=>e.actualScope===200));
- near(r.actual_useful_work+r.actualRemainingWork,200);near(r.builtUnits,r.actual_useful_work+r.total_building_waste_units);
- near(r.delivery_plus_remaining_build_effort,r.effort+r.actualRemainingWork/p.kB);
+ near(r.implementation.actual?.usefulWork+r.implementation.actual?.remainingWork,200);near(r.implementation.builtUnits,r.implementation.actual?.usefulWork+r.implementation.actual?.wasteUnits);
+ near(r.expenditure.includingRemainingBuild,r.expenditure.total+r.implementation.actual?.remainingWork/p.kB);
  }
 });
 
 test('fixed scope: understating and overstating work are both visible in delivery accounting',()=>{
  const p=config({T0:200,thetaI:100,thetaF:100,confidence_decay:0,build_variability:0,CI0:null,CF0:.1});
  const under=simulate({...p,initial_understood_scope:150},42,{budget:10000});
- assert.equal(under.actualScope,200);assert.ok(under.actualRemainingWork>0);assert.ok(under.understoodScope<200);
+ assert.equal(under.implementation.actual?.scope,200);assert.ok(under.implementation.actual?.remainingWork>0);assert.ok(under.implementation.understoodScope<200);
  const over=simulate({...p,initial_understood_scope:250},42,{budget:10000});
- assert.equal(over.actualScope,200);assert.ok(over.actual_unnecessary_work>0);assert.ok(over.builtUnits>200);
- for(const r of [under,over]){near(r.actual_useful_work+r.actualRemainingWork,200);near(r.builtUnits,r.actual_useful_work+r.total_building_waste_units);}
+ assert.equal(over.implementation.actual?.scope,200);assert.ok(over.implementation.actual?.unnecessaryWork>0);assert.ok(over.implementation.builtUnits>200);
+ for(const r of [under,over]){near(r.implementation.actual?.usefulWork+r.implementation.actual?.remainingWork,200);near(r.implementation.builtUnits,r.implementation.actual?.usefulWork+r.implementation.actual?.wasteUnits);}
 });

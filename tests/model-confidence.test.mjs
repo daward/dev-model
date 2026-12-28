@@ -59,7 +59,7 @@ test('disabled or zero action-dependent decay preserves the seeded trajectory ex
 
 test('build risk transfer conserves what/how confidence products and transfers the proportional hazard',()=>{
  const p=config({...simple,reviewRequired:false,CI0:.81,CF0:.25,thetaI:1000,thetaF:1000,risk_transfer_on_build:true});
- const r=simulate(p,1,{trace:true,budget:1000}),builds=r.events.filter(e=>e.action==='build'&&e.expenditure<=r.first_implementation_effort+1e-9);
+ const r=simulate(p,1,{trace:true,budget:1000}),builds=r.events.filter(e=>e.action==='build'&&e.expenditure<=r.release?.implementationEffort+1e-9);
  assert.ok(builds.length>=10);
  for(const e of builds){
   const fraction=e.acceptedWork/p.T0;
@@ -74,7 +74,7 @@ test('risk transfer uses actual remaining work when tracking actual scope, witho
  const p=config({...simple,reviewRequired:false,thetaI:1000,thetaF:1000,thetaR:1000,world_model:'actual_scope',risk_transfer_on_build:true});
  const snapshot={acceptedWork:0,understoodScope:10,hiddenNeeds:[.1,1,0,.2,2],expenditure:0,knownNeeds:[{channel:1,resolutionWork:100,scopeCorrection:10,severity:0}],totalBuiltUnits:0,nextBuildUnit:1};
  const r=simulate(p,1,{snapshot,trace:true,budget:1000}),e=r.events.find(e=>e.action==='build');
- assert.equal(e.action,'build');assert.equal(r.initial_actual_remaining_work,20);
+ assert.equal(e.action,'build');assert.equal(r.implementation.actual?.initialRemainingWork,20);
  near(e.futureWhatConfidence,Math.exp(-.95));near(e.existingWhatConfidence,Math.exp(-.15));
  near(e.futureHowConfidence,Math.exp(-1.9));near(e.existingHowConfidence,Math.exp(-.3));
  assert.equal(e.actualScope,20);

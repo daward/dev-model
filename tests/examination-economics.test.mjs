@@ -21,7 +21,7 @@ function sweep(cost,seed,selected=priorities){
   const runs=Array.from({length:n},(_,i)=>{
    try{
     const r=simulate(p,seed+i,{budget:job.expenditure_multiplier*p.T0/p.kB,...(analytic?{timingAnalytic:analytic}:{})});
-    return {seed:seed+i,complete:true,effort:r.effort,examination:r.existingDetectionEffort+r.futureDetectionEffort,repair:r.qa_build_effort,resolution:r.resolutionEffort};
+    return {seed:seed+i,complete:true,effort:r.expenditure.total,examination:r.expenditure.existingDetection+r.expenditure.futureDetection,repair:r.audit?.repairEffort,resolution:r.expenditure.resolution};
    }catch(e){
     if(!['resource limit','step limit'].includes(e.message))throw e;
     return {seed:seed+i,complete:false,reason:e.message};

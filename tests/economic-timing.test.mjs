@@ -26,9 +26,9 @@ for(const [idx,c] of cases.entries()){
    return Array.from({length:n},(_,i)=>{
     const seed=151000+idx*n+i;
     const r=simulate(p,seed,{budget:10000,...(trigger==='economic'&&analytic?{timingAnalytic:analytic}:{})});
-    assert.equal(r.actualScope,200);
-    assert.ok(Number.isFinite(r.delivery_plus_remaining_build_effort));
-    return {seed,complete:true,adjusted:r.delivery_plus_remaining_build_effort};
+    assert.equal(r.implementation.actual?.scope,200);
+    assert.ok(Number.isFinite(r.expenditure.includingRemainingBuild));
+    return {seed,complete:true,adjusted:r.expenditure.includingRemainingBuild};
    });
   }
   const economic=run('economic',undefined,1,1);
@@ -66,9 +66,9 @@ for(const [idx,policy] of ['Waterfall','Agile'].entries()){
   const rows=configs.map((p,j)=>Array.from({length:n},(_,i)=>{
    const seed=170000+idx*n+i;
    const r=simulate(p,seed,{budget:20000,...(j&&analytic?{timingAnalytic:analytic}:{})});
-   assert.equal(r.actualScope,400);
-   assert.ok(Number.isFinite(r.delivery_plus_remaining_build_effort));
-   return {seed,complete:true,adjusted:r.delivery_plus_remaining_build_effort};
+   assert.equal(r.implementation.actual?.scope,400);
+   assert.ok(Number.isFinite(r.expenditure.includingRemainingBuild));
+   return {seed,complete:true,adjusted:r.expenditure.includingRemainingBuild};
   }));
   const d=pairedDifference(rows[0],rows[1],r=>r.adjusted);
   t.diagnostic(JSON.stringify({policy:analytic||'current',size:400,process:policy,mean:d.mean,lo:d.lo,hi:d.hi}));

@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {simulate} from '../dist/model.js';
 const d=JSON.parse(readFileSync('dist/reports/economics-of-listening.json','utf8'));
 const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
-const run=config=>Array.from({length:d.n},(_,i)=>simulate(config,d.seed+i,{budget:d.limit*config.T0/config.kB}).effort);
+const run=config=>Array.from({length:d.n},(_,i)=>simulate(config,d.seed+i,{budget:d.limit*config.T0/config.kB}).expenditure.total);
 const base=d.focus[1][0][0],baselineCheck=mean(run(base.config));
 if(Math.abs(baselineCheck-base.effort)>1e-8)throw Error('Saved baseline does not match engine');
 const cells=d.focus[1].flat().map(r=>{

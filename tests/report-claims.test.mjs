@@ -81,10 +81,10 @@ reportTest('when-waterfall-wins','When Waterfall wins: a credible strict-release
  let holdoutCount=0;
  try{
  const benchmark=d.sizeGrid[d.sizes.indexOf(400)][d.costs.indexOf(16)];
- const holdout=benchmark.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;holdoutCount++;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.effort+x.qa_build_effort};}));
+ const holdout=benchmark.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;holdoutCount++;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.expenditure.total+x.audit?.repairEffort};}));
  positive(holdout[1],holdout[0],r=>r.adjusted,'Waterfall advantage in independent expensive/stable 400-unit holdout');
  const smaller=d.grid[d.costs.indexOf(16)][d.decays.indexOf(0)];
- const smallHoldout=smaller.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;holdoutCount++;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.effort+x.qa_build_effort};}));
+ const smallHoldout=smaller.results.map(r=>Array.from({length:96},(_,i)=>{const seed=107000+i;holdoutCount++;const x=simulate(r.config,seed,{budget:d.limit*r.config.T0/r.config.kB});return {seed,complete:true,adjusted:x.expenditure.total+x.audit?.repairEffort};}));
  // The 200-unit outcome is inconclusive in v0.26. Test the size effect,
  // rather than demanding a particular winner in both sizes.
  const contrast=rows=>rows[0].map((w,i)=>({seed:w.seed,complete:true,adjusted:w.adjusted-rows[1][i].adjusted}));

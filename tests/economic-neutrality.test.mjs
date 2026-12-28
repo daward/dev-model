@@ -25,9 +25,9 @@ function run(regime,e,f,seed,n){
    const s=seed+i;
    try{
     const r=simulate(p,s,{budget:job.expenditure_multiplier*p.T0/p.kB,...(analytic?{timingAnalytic:analytic}:{})});
-    assert.equal(r.actualScope,p.T0);
-    assert.ok(Number.isFinite(r.delivery_plus_remaining_build_effort));
-    return {seed:s,complete:true,adjusted:r.delivery_plus_remaining_build_effort};
+    assert.equal(r.implementation.actual?.scope,p.T0);
+    assert.ok(Number.isFinite(r.expenditure.includingRemainingBuild));
+    return {seed:s,complete:true,adjusted:r.expenditure.includingRemainingBuild};
    }catch(error){
     if(!['resource limit','step limit'].includes(error.message))throw error;
     return {seed:s,complete:false,adjusted:null,reason:error.message};

@@ -16,7 +16,7 @@ function cell(p,seed,n,limit,observe){
  for(let i=0;i<n;i++){
   simulations++;const checkpoints={},options={budget:limit*p.T0/p.kB};
   if(observe)options.onEvent=e=>observe(e,checkpoints);
-  try{const r=simulate(p,seed+i,options);rows.push({seed:seed+i,complete:true,effort:r.effort,days:r.days,adjusted:r.delivery_plus_remaining_build_effort,panic:r.release_panic_effort/p.R,open:r.open_questions,remaining90:r.effort-checkpoints[90],remaining100:r.effort-checkpoints[100],...checkpoints});}
+  try{const r=simulate(p,seed+i,options);rows.push({seed:seed+i,complete:true,effort:r.expenditure.total,days:r.days,adjusted:r.expenditure.includingRemainingBuild,panic:r.release?.panicEffort/p.R,open:r.alignmentNeeds.openQuestions,remaining90:r.expenditure.total-checkpoints[90],remaining100:r.expenditure.total-checkpoints[100],...checkpoints});}
   catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;rows.push({seed:seed+i,complete:false});}
  }
  const ok=rows.filter(r=>r.complete);return {rows,ok,completed:ok.length,n,effort:mean(ok,'effort'),adjusted:mean(ok,'adjusted'),panic:mean(ok,'panic')};

@@ -1,16 +1,27 @@
-import type { Config, AlignmentNeed } from './config.js';
+import type {Config, AlignmentNeed} from './config.js';
 import type {
   Options,
   Result,
   Forecast,
   PendingReview,
   ResearchCheckpoint,
-  Event
+  Event,
+  ExpenditureSummary,
+  ImplementationSummary,
+  ConfidenceSummary,
+  AlignmentNeedsSummary,
+  ConsequenceSummary,
+  DeliveryAudit,
+  ReleaseSummary,
+  ReviewSummary,
+  ActualImplementation,
+  TimingSummary,
 } from './types.js';
-import type { BuildQueue } from './build-queue.js';
-import { sum } from './common.js';
-import { Channel, confidence, ids, invalidatedWork } from './economics.js';
-import { prior, Streams, seedOf, draw } from './random.js';
+import type {BuildQueue} from './build-queue.js';
+import {sum} from './common.js';
+import {Channel, confidence, ids, invalidatedWork} from './economics.js';
+import {prior, Streams, seedOf, draw} from './random.js';
+
 /** Audit delivery quality using the observed needs and sampled latent needs. */
 export function deliveryQuality(
   configuration: Config,
@@ -19,7 +30,7 @@ export function deliveryQuality(
   hiddenNeeds: number[],
   knownNeeds: AlignmentNeed[],
   seed: number,
-) {
+): DeliveryAudit {
   const audit = new Streams(seedOf(seed, 104729, 987654321));
   const latentNeeds: AlignmentNeed[] = [];
   for (const channel of ids) {
@@ -27,7 +38,7 @@ export function deliveryQuality(
       latentNeeds.push(draw(configuration, channel, audit.q));
     }
   }
-  function evaluate(items: AlignmentNeed[]) {
+  function evaluate(items: AlignmentNeed[]): ConsequenceSummary {
     let validWork = acceptedWork;
     let scope = configuration.world_model === 'fixed_scope'
       ? configuration.T0
@@ -54,11 +65,11 @@ export function deliveryQuality(
     return {
       bugs,
       changes,
-      invalidated: acceptedWork - validWork,
-      scope_added: missing,
-      scope_removed: removed,
+      invalidatedWork: acceptedWork - validWork,
+      scopeAdded: missing,
+      scopeRemoved: removed,
       repair: Math.max(0, scope - validWork),
-      surplus: Math.max(0, validWork - scope)
+      surplus: Math.max(0, validWork - scope),
     };
   }
   const known = evaluate(knownNeeds);
@@ -66,8 +77,10 @@ export function deliveryQuality(
   const combined = evaluate([...knownNeeds, ...latentNeeds]);
 
   return {
-    open_questions: knownNeeds.length,
-    known_U: 1
+    known,
+    latent,
+    combined,
+    knownConsequenceProbability: 1
       - knownNeeds.reduce(
         (confidence, need) => {
           const [probability] = prior(configuration, need.channel);
@@ -75,29 +88,8 @@ export function deliveryQuality(
         },
         1
       ),
-    latent_questions: latentNeeds.length,
-    known_bugs: known.bugs,
-    known_changes: known.changes,
-    known_invalidated: known.invalidated,
-    known_scope_added: known.scope_added,
-    known_scope_removed: known.scope_removed,
-    known_repair: known.repair,
-    known_surplus: known.surplus,
-    latent_bugs: latent.bugs,
-    latent_changes: latent.changes,
-    latent_invalidated: latent.invalidated,
-    latent_scope_added: latent.scope_added,
-    latent_scope_removed: latent.scope_removed,
-    latent_repair: latent.repair,
-    latent_surplus: latent.surplus,
-    qa_bugs: combined.bugs,
-    qa_changes: combined.changes,
-    qa_invalidated: combined.invalidated,
-    qa_scope_added: combined.scope_added,
-    qa_scope_removed: combined.scope_removed,
-    qa_repair: combined.repair,
-    qa_surplus: combined.surplus,
-    qa_build_effort: combined.repair / configuration.kB,
+    latentQuestions: latentNeeds.length,
+    repairEffort: combined.repair / configuration.kB,
   };
 }
 interface ActualState {
@@ -157,196 +149,211 @@ interface ResultState {
   checkpoints: ResearchCheckpoint[];
   events: Event[];
 }
+function summarizeExpenditure(
+  state: ResultState,
+  audit: DeliveryAudit | undefined,
+): ExpenditureSummary {
+  const detection = state.detectionEffortByChannel;
+  return {
+    total: state.expenditure,
+    limit: state.budget,
+    building: state.buildingEffort,
+    resolution: state.resolutionEffort,
+    existingDetection: state.existingDetectionEffort,
+    futureDetection: state.futureDetectionEffort,
+    existingWhatDetection: detection[Channel.ExistingWhat],
+    futureWhatDetection: detection[Channel.FutureWhat],
+    existingHowDetection: detection[Channel.ExistingHow],
+    futureHowDetection: detection[Channel.FutureHow],
+    beforeFirstBuild: state.firstBuild ?? 0,
+    ...(state.fixedScope && audit ? {
+      includingRemainingBuild: state.expenditure + audit.repairEffort,
+    } : {}),
+  };
+}
+
+function summarizeActualImplementation(
+  configuration: Config,
+  state: ResultState,
+  audit: DeliveryAudit | undefined,
+): ActualImplementation {
+  const actual = state.actualState();
+  const result: ActualImplementation = {
+    scope: actual.actualScope,
+    remainingWork: actual.actualRemainingWork,
+    initialScope: state.initialActual!.actualScope,
+    initialRemainingWork: state.initialActual!.actualRemainingWork,
+    ...(actual.actual_useful_work === undefined ? {} : {
+      usefulWork: actual.actual_useful_work,
+    }),
+    ...(actual.actual_unnecessary_work === undefined ? {} : {
+      unnecessaryWork: actual.actual_unnecessary_work,
+    }),
+  };
+  // Audit estimates latent incorrect work once; there is no latent scope to add.
+  if (state.fixedScope && audit) {
+    const usefulWork = configuration.T0 - audit.combined.repair;
+    const unnecessaryWork = Math.max(0, state.acceptedWork - usefulWork);
+    result.remainingWork = audit.combined.repair;
+    result.usefulWork = usefulWork;
+    result.unnecessaryWork = unnecessaryWork;
+    result.wasteUnits = state.invalidatedWorkUnits + unnecessaryWork;
+    result.completionFraction = configuration.T0 > 0
+      ? usefulWork / configuration.T0
+      : 1;
+  }
+  return result;
+}
+
+function summarizeImplementation(
+  configuration: Config,
+  state: ResultState,
+  audit: DeliveryAudit | undefined,
+  trace: boolean,
+): ImplementationSummary {
+  return {
+    acceptedWork: state.acceptedWork,
+    understoodScope: state.understoodScope,
+    builtUnits: state.builtUnits,
+    invalidatedWork: state.invalidatedWorkUnits,
+    scopeCorrection: state.scopeCorrectionUnits,
+    storiesCompleted: state.queue.completed,
+    storiesCancelled: state.queue.cancelled,
+    storiesAdded: state.queue.added,
+    ...(state.fixedScope ? {initialUnderstoodScope: state.startingScope} : {}),
+    ...(state.trackActualScope ? {
+      actual: summarizeActualImplementation(configuration, state, audit),
+    } : {}),
+    ...(trace ? {resolvedStories: state.queue.resolved} : {}),
+  };
+}
+
+function summarizeConfidence(
+  configuration: Config,
+  state: ResultState,
+): ConfidenceSummary {
+  const hiddenNeeds = state.hiddenNeeds;
+  const elapsed = state.reviewRequired
+    ? state.elapsed - state.startElapsed
+    : (state.expenditure - state.startingExpenditure) / configuration.R;
+  const existing = confidence(hiddenNeeds, Channel.ExistingWhat);
+  const future = confidence(hiddenNeeds, Channel.FutureWhat);
+  return {
+    existing,
+    future,
+    existingWhat: Math.exp(-hiddenNeeds[Channel.ExistingWhat]),
+    existingHow: Math.exp(-hiddenNeeds[Channel.ExistingHow]),
+    futureWhat: Math.exp(-hiddenNeeds[Channel.FutureWhat]),
+    futureHow: Math.exp(-hiddenNeeds[Channel.FutureHow]),
+    meanExisting: state.elapsed > state.startElapsed
+      ? state.confidenceIntegral[0] / elapsed
+      : 1,
+    meanFuture: state.elapsed > state.startElapsed
+      ? state.confidenceIntegral[1] / elapsed
+      : 1,
+    existingGap: state.confidenceGapIntegral[0],
+    futureGap: state.confidenceGapIntegral[1],
+    futureBeforeFirstBuild: state.confidenceAtFirstBuild ?? future,
+  };
+}
+
+function summarizeAlignmentNeeds(state: ResultState): AlignmentNeedsSummary {
+  const discoveries = state.discoveryCounts;
+  const implementationOpen =
+      state.queue.items.length + state.pendingReviews.length;
+  return {
+    identified: state.initialIdentified + state.queue.added + sum(discoveries),
+    open: implementationOpen + state.knownNeeds.length,
+    implementationIdentified: state.queue.added,
+    implementationOpen,
+    openQuestions: state.knownNeeds.length,
+    existingQuestions: discoveries[Channel.ExistingWhat] +
+        discoveries[Channel.CodeReview] + discoveries[Channel.ExistingHow],
+    futureQuestions: discoveries[Channel.FutureWhat] +
+        discoveries[Channel.FutureHow],
+    codeReviewQuestions: discoveries[Channel.CodeReview],
+    existingWhat: discoveries[Channel.ExistingWhat],
+    futureWhat: discoveries[Channel.FutureWhat],
+    existingHow: discoveries[Channel.ExistingHow],
+    futureHow: discoveries[Channel.FutureHow],
+  };
+}
+
+function summarizeRelease(
+  configuration: Config,
+  state: ResultState,
+): ReleaseSummary | undefined {
+  if (state.firstImplementationEffort === undefined) {
+    return undefined;
+  }
+  const panicEffort = state.expenditure - state.firstImplementationEffort;
+  return {
+    implementationEffort: state.firstImplementationEffort,
+    implementationDay: state.firstImplementationDay!,
+    existingConfidenceAtImplementation:
+        state.existingConfidenceAtFirstImplementation!,
+    futureConfidenceAtImplementation:
+        state.futureConfidenceAtFirstImplementation!,
+    panicEffort,
+    panicPercentage: 100 * panicEffort / (configuration.T0 / configuration.kB),
+    panicDays: state.elapsed - state.firstImplementationDay!,
+  };
+}
+
+function summarizeReviews(state: ResultState): ReviewSummary {
+  return {
+    effort: state.reviewEffort,
+    idleDays: state.idleDays,
+    batches: state.reviewedBatches,
+    peakPending: state.peakPending,
+    meanPending: state.pendingArea /
+        Math.max(1e-12, state.elapsed - state.startElapsed),
+    pendingWork: state.pendingWork(),
+  };
+}
+
+/** Build the simulation outcome from the final observed state. */
 export function assembleResult(
   configuration: Config,
   seed: number,
   options: Options,
   complete: boolean,
-  state: ResultState
+  state: ResultState,
 ): Result {
-  const {
-    acceptedWork,
-    understoodScope,
-    budget,
-    detectionEffortByChannel,
-    discoveryCounts,
-    expenditure,
-    elapsed,
-    startElapsed,
-    startingExpenditure,
-    reviewRequired,
-    reviewEffort,
-    idleDays,
-    reviewedBatches,
-    peakPending,
-    pendingArea,
-    pendingWork,
-    invalidatedWorkUnits,
-    scopeCorrectionUnits,
-    buildingEffort,
-    existingDetectionEffort,
-    futureDetectionEffort,
-    resolutionEffort,
-    firstBuild,
-    confidenceAtFirstBuild,
-    hiddenNeeds,
-    confidenceIntegral,
-    confidenceGapIntegral,
-    forecasts,
-    queue,
-    builtUnits,
-    firstImplementationEffort,
-    firstImplementationDay,
-    existingConfidenceAtFirstImplementation,
-    futureConfidenceAtFirstImplementation,
-    initialIdentified,
-    pendingReviews,
-    knownNeeds,
-    scheduled,
-    examinationPeriods,
-    timingDecisions,
-    timingDeferrals,
-    trackActualScope,
-    actualState,
-    initialActual,
-    fixedScope,
-    startingScope,
-    checkpointTargets,
-    checkpoints,
-    events
-  } = state;
-  const quality = complete ? deliveryQuality(
+  const audit = complete ? deliveryQuality(
     configuration,
-    acceptedWork,
-    understoodScope,
-    hiddenNeeds,
-    knownNeeds,
+    state.acceptedWork,
+    state.understoodScope,
+    state.hiddenNeeds,
+    state.knownNeeds,
     seed,
   ) : undefined;
-  const result: Result = {
-    acceptedWork: acceptedWork,
-    understoodScope: understoodScope,
-    expenditure_limit: budget,
-    examination_existing_what: detectionEffortByChannel[Channel.ExistingWhat],
-    examination_future_what: detectionEffortByChannel[Channel.FutureWhat],
-    examination_existing_how: detectionEffortByChannel[Channel.ExistingHow],
-    examination_future_how: detectionEffortByChannel[Channel.FutureHow],
-    discoveries_existing_what: discoveryCounts[Channel.ExistingWhat],
-    discoveries_future_what: discoveryCounts[Channel.FutureWhat],
-    discoveries_existing_how: discoveryCounts[Channel.ExistingHow],
-    discoveries_future_how: discoveryCounts[Channel.FutureHow],
-    effort: expenditure,
-    days: reviewRequired ? elapsed : expenditure / configuration.R,
-    ...(reviewRequired ? {
-      reviewEffort,
-      idle_days: idleDays,
-      reviewed_batches: reviewedBatches,
-      peak_pending: peakPending,
-      mean_pending: pendingArea / Math.max(1e-12, elapsed - startElapsed),
-      pending_investment: pendingWork()
+  const release = summarizeRelease(configuration, state);
+  const timing: TimingSummary | undefined =
+      state.scheduled || options.timingLookahead ? {
+        ...(state.scheduled ? {examinationPeriods: state.examinationPeriods} : {}),
+        ...(options.timingLookahead ? {
+          decisions: state.timingDecisions,
+          deferrals: state.timingDeferrals,
+        } : {}),
+      } : undefined;
+  return {
+    days: state.reviewRequired
+      ? state.elapsed
+      : state.expenditure / configuration.R,
+    expenditure: summarizeExpenditure(state, audit),
+    implementation: summarizeImplementation(
+      configuration, state, audit, options.trace ?? false),
+    confidence: summarizeConfidence(configuration, state),
+    alignmentNeeds: summarizeAlignmentNeeds(state),
+    ...(audit ? {audit} : {}),
+    ...(release ? {release} : {}),
+    ...(state.reviewRequired ? {reviews: summarizeReviews(state)} : {}),
+    ...(timing ? {timing} : {}),
+    forecasts: state.forecasts,
+    ...(state.checkpointTargets.length ? {
+      checkpoints: state.checkpoints.slice(),
     } : {}),
-    invalidatedWork: invalidatedWorkUnits,
-    scopeCorrection: scopeCorrectionUnits,
-    buildingEffort,
-    existingDetectionEffort,
-    futureDetectionEffort,
-    resolutionEffort,
-    firstBuildEffort: firstBuild ?? 0,
-    futureConfidenceAtFirstBuild: confidenceAtFirstBuild
-      ?? confidence(hiddenNeeds, Channel.FutureWhat),
-    existingQuestions: discoveryCounts[Channel.ExistingWhat]
-      + discoveryCounts[Channel.CodeReview]
-      + discoveryCounts[Channel.ExistingHow],
-    codeReviewQuestions: discoveryCounts[Channel.CodeReview],
-    futureQuestions: discoveryCounts[Channel.FutureWhat]
-      + discoveryCounts[Channel.FutureHow],
-    existingConfidence: confidence(hiddenNeeds, Channel.ExistingWhat),
-    futureConfidence: confidence(hiddenNeeds, Channel.FutureWhat),
-    existingWhatConfidence: Math.exp(-hiddenNeeds[Channel.ExistingWhat]),
-    existingHowConfidence: Math.exp(-hiddenNeeds[Channel.ExistingHow]),
-    futureWhatConfidence: Math.exp(-hiddenNeeds[Channel.FutureWhat]),
-    futureHowConfidence: Math.exp(-hiddenNeeds[Channel.FutureHow]),
-    meanExistingConfidence: elapsed > startElapsed
-      ? confidenceIntegral[0]
-      / (reviewRequired
-        ? elapsed - startElapsed
-        : (expenditure - startingExpenditure) / configuration.R)
-      : 1,
-    meanFutureConfidence: elapsed > startElapsed
-      ? confidenceIntegral[1]
-      / (reviewRequired
-        ? elapsed - startElapsed
-        : (expenditure - startingExpenditure) / configuration.R)
-      : 1,
-    existingConfidenceGap: confidenceGapIntegral[0],
-    futureConfidenceGap: confidenceGapIntegral[1],
-    forecasts,
-    ...(quality ?? {open_questions: knownNeeds.length}),
-    storiesCompleted: queue.completed,
-    storiesCancelled: queue.cancelled,
-    storiesAdded: queue.added,
-    builtUnits,
-    ...(firstImplementationEffort === undefined ? {} : {
-      first_implementation_effort: firstImplementationEffort,
-      first_implementation_day: firstImplementationDay,
-      first_implementation_CI: existingConfidenceAtFirstImplementation,
-      first_implementation_CF: futureConfidenceAtFirstImplementation,
-      release_panic_effort: expenditure - firstImplementationEffort,
-      release_panic_pct: 100 * (expenditure - firstImplementationEffort)
-        / (configuration.T0 / configuration.kB),
-      release_panic_days: elapsed - firstImplementationDay!
-    }),
-    alignment_needs_identified: initialIdentified + queue.added +
-        sum(discoveryCounts),
-    alignment_needs_open: queue.items.length + pendingReviews.length +
-        knownNeeds.length,
-    implementation_needs_identified: queue.added,
-    implementation_needs_open: queue.items.length + pendingReviews.length,
+    ...(options.trace ? {events: state.events} : {}),
   };
-  if (scheduled) {
-    result.examination_periods = examinationPeriods;
-  }
-  if (options.timingLookahead) {
-    result.timing_decisions = timingDecisions;
-    result.timing_deferrals = timingDeferrals;
-  }
-  if (trackActualScope) {
-    const actual = actualState();
-    result.actualScope = actual.actualScope;
-    result.actualRemainingWork = actual.actualRemainingWork;
-    if (actual.actual_useful_work !== undefined) {
-      result.actual_useful_work = actual.actual_useful_work;
-    }
-    if (actual.actual_unnecessary_work !== undefined) {
-      result.actual_unnecessary_work = actual.actual_unnecessary_work;
-    }
-    result.initial_actual_scope = initialActual!.actualScope;
-    result.initial_actual_remaining_work = initialActual!.actualRemainingWork;
-  }
-  if (fixedScope) {
-    result.initial_understood_scope = startingScope;
-    // Audit estimates latent incorrect work once; there is no latent scope to add.
-    if (quality) {
-      const remaining = quality.qa_repair;
-      result.actualRemainingWork = remaining;
-      result.actual_useful_work = configuration.T0 - remaining;
-      result.actual_unnecessary_work = Math.max(
-        0,
-        acceptedWork - result.actual_useful_work
-      );
-      result.total_building_waste_units = invalidatedWorkUnits + result.actual_unnecessary_work;
-      result.actual_completion_fraction = configuration.T0 > 0
-        ? result.actual_useful_work / configuration.T0
-        : 1;
-      result.delivery_plus_remaining_build_effort = expenditure + quality.qa_build_effort;
-    }
-  }
-  if (checkpointTargets.length) {
-    result.checkpoints = checkpoints.slice();
-  }
-  if (options.trace) {
-    result.events = events;
-    result.resolvedStories = queue.resolved;
-  }
-  return result;
 }

@@ -15,7 +15,7 @@ test('progress examination starts once per milestone, not on every build or rewo
  const r=simulate(p,21,{trace:true,budget:2000});
  const starts=r.events.filter(e=>e.action==='examination_period_start');
  assert.deepEqual(starts.map(e=>e.milestone),[0,25,50,75]);
- assert.equal(r.examination_periods,4);
+ assert.equal(r.timing?.examinationPeriods,4);
  let active=false;
  for(const e of r.events){
  if(e.action==='examination_period_start'){assert.equal(active,false);active=true;assert.ok(e.position+1e-8>=e.milestone);}
@@ -23,14 +23,14 @@ test('progress examination starts once per milestone, not on every build or rewo
  if(e.action==='review'&&e.acceptedWork+(e.pendingWork??0)<e.understoodScope-1e-8)assert.ok(active,'discretionary review outside scheduled period');
  if(e.action==='build')assert.equal(active,false);
  }
- assert.equal(active,false);assert.ok(r.existingConfidence>=p.CG-1e-8&&r.futureConfidence>=p.CG-1e-8);
- near(r.effort,r.buildingEffort+r.existingDetectionEffort+r.futureDetectionEffort+r.resolutionEffort+r.reviewEffort);
+ assert.equal(active,false);assert.ok(r.confidence.existing>=p.CG-1e-8&&r.confidence.future>=p.CG-1e-8);
+ near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.reviews?.effort);
 });
 
 test('100 percent schedule permits only initial discretionary examination and normal release',()=>{
  const r=simulate(config({...simple,CI0:.4,CF0:.4,thetaI:1,thetaF:.1,examination_trigger:'progress',examination_interval:100}),31,{trace:true,budget:2000});
  assert.deepEqual(r.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[0]);
- assert.ok(r.existingConfidence>=simple.CG-1e-8&&r.futureConfidence>=simple.CG-1e-8);
+ assert.ok(r.confidence.existing>=simple.CG-1e-8&&r.confidence.future>=simple.CG-1e-8);
 });
 
 test('time schedule opens at elapsed day boundaries including during review waiting',()=>{
@@ -40,7 +40,7 @@ test('time schedule opens at elapsed day boundaries including during review wait
  assert.equal(starts[0].milestone,0);
  assert.ok(starts.every((e,i)=>e.day+1e-8>=e.milestone&&(i===0||e.milestone>starts[i-1].milestone)));
  assert.ok(r.events.some((e,i)=>e.action==='wait_review'&&r.events[i+1]?.action==='examination_period_start'),'time checkpoint reached while waiting');
- assert.ok(r.days>5.1&&r.effort>11,'real reviews now consume time and effort');assert.ok(Number.isFinite(r.forecasts[0].meanDays));
+ assert.ok(r.days>5.1&&r.expenditure.total>11,'real reviews now consume time and effort');assert.ok(Number.isFinite(r.forecasts[0].meanDays));
 });
 
 test('scheduled snapshots preserve consumed and active periods',()=>{

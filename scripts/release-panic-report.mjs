@@ -17,7 +17,7 @@ function experiment(size,ss=scenarios,n=16,cutoff=limit,trace=false){
    try{r=simulate(p,seed+i,{budget:cutoff*p.T0/p.kB,onEvent:trace?e=>t.observe(e):undefined,onPartial:x=>r=x});complete=true;}
    catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;reason=e.message;}
    if(trace)traces.push(t.finish(complete));
-   runs.push({seed:seed+i,complete,reason,days:r?.days??null,effort:r?.effort??null,panic:r?.release_panic_pct??null,panicDays:r?.release_panic_days??null,panicEffort:r?.release_panic_effort??null,first:r?.first_implementation_day??null,ci:r?.first_implementation_CI??null,cf:r?.first_implementation_CF??null,qa:r?.qa_repair??null,open:r?.open_questions??null});
+   runs.push({seed:seed+i,complete,reason,days:r?.days??null,effort:r?.expenditure.total??null,panic:r?.release?.panicPercentage??null,panicDays:r?.release?.panicDays??null,panicEffort:r?.release?.panicEffort??null,first:r?.release?.implementationDay??null,ci:r?.release?.existingConfidenceAtImplementation??null,cf:r?.release?.futureConfidenceAtImplementation??null,qa:r?.audit?.combined.repair??null,open:r?.alignmentNeeds.openQuestions??null});
   }
   const ok=runs.filter(r=>r.complete),avg=k=>mean(ok.map(r=>r[k]).filter(v=>v!==null));
   return {name:s.name,size,completed:ok.length,attempted:n,days:avg('days'),panic:avg('panic'),panicDays:avg('panicDays'),effort:avg('effort'),qa:avg('qa'),open:avg('open'),under10:runs.filter(r=>r.complete&&r.panic!==null&&r.panic<=10).length,runs,traces,link:link(j)};

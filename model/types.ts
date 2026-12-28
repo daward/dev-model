@@ -117,136 +117,151 @@ export interface Event {
   [eventField: string]: number | string;
 }
 
-/**
- * Simulation outcome with optional metrics for the selected world and policies.
- * Report and research serializers translate these fields at their boundaries.
- */
-export interface Result {
-  /** Accepted implementation and understood scope (work units). */
+/** Cumulative expenditure by activity, in person-days. */
+export interface ExpenditureSummary {
+  total: number;
+  limit: number;
+  building: number;
+  resolution: number;
+  existingDetection: number;
+  futureDetection: number;
+  existingWhatDetection: number;
+  futureWhatDetection: number;
+  existingHowDetection: number;
+  futureHowDetection: number;
+  /** Expenditure before the first build action. */
+  beforeFirstBuild: number;
+  /** Delivery expenditure plus the audited cost of remaining work. */
+  includingRemainingBuild?: number;
+}
+
+/** True scope and useful implementation accounting, in work units. */
+export interface ActualImplementation {
+  scope: number;
+  remainingWork: number;
+  initialScope: number;
+  initialRemainingWork: number;
+  usefulWork?: number;
+  unnecessaryWork?: number;
+  wasteUnits?: number;
+  completionFraction?: number;
+}
+
+/** Implementation as understood by the team, and actual work when tracked. */
+export interface ImplementationSummary {
   acceptedWork: number;
   understoodScope: number;
-  /** Total expenditure (person-days). */
-  effort: number;
-  /** Elapsed time (days). */
-  days: number;
-  /** Invalidated implementation (work units). */
+  initialUnderstoodScope?: number;
+  builtUnits: number;
   invalidatedWork: number;
-  /** Net correction to understood scope (work units). */
   scopeCorrection: number;
-  /** Building, detection and resolution expenditure (person-days). */
-  buildingEffort: number;
-  existingDetectionEffort: number;
-  futureDetectionEffort: number;
-  resolutionEffort: number;
-  /** Expenditure before the first build action (person-days). */
-  firstBuildEffort: number;
-  /** Future-work confidence before the first build action. */
-  futureConfidenceAtFirstBuild: number;
-  /** Discovered questions concerning existing and future work, respectively. */
-  existingQuestions: number;
-  futureQuestions: number;
-  /** Final confidence in existing and future work. */
-  existingConfidence: number;
-  futureConfidence: number;
-  /** Mean confidence over the simulated period. */
-  meanExistingConfidence: number;
-  meanFutureConfidence: number;
-  /** Time-integrated confidence shortfall weighted by understood scope. */
-  existingConfidenceGap: number;
-  futureConfidenceGap: number;
-  forecasts: Forecast[];
-  checkpoints?: ResearchCheckpoint[];
-  events?: Event[];
-  resolvedStories?: StoryResolution[];
   storiesCompleted: number;
   storiesCancelled: number;
   storiesAdded: number;
-  /** Implementation built during this simulation (work units). */
-  builtUnits: number;
-  /** Maximum expenditure allowed by the simulation (person-days). */
-  expenditure_limit: number;
-  /** Detection expenditure by channel (person-days). */
-  examination_existing_what: number;
-  examination_future_what: number;
-  examination_existing_how: number;
-  examination_future_how: number;
-  /** Discovered alignment needs by channel. */
-  discoveries_existing_what: number;
-  discoveries_future_what: number;
-  discoveries_existing_how: number;
-  discoveries_future_how: number;
+  resolvedStories?: StoryResolution[];
+  actual?: ActualImplementation;
+}
+
+/** Final and time-averaged confidence in existing and future work. */
+export interface ConfidenceSummary {
+  existing: number;
+  future: number;
+  existingWhat: number;
+  existingHow: number;
+  futureWhat: number;
+  futureHow: number;
+  meanExisting: number;
+  meanFuture: number;
+  /** Time-integrated confidence shortfall weighted by understood scope. */
+  existingGap: number;
+  futureGap: number;
+  futureBeforeFirstBuild: number;
+}
+
+/** Counts of alignment and implementation needs, including discoveries. */
+export interface AlignmentNeedsSummary {
+  identified: number;
+  open: number;
+  implementationIdentified: number;
+  implementationOpen: number;
+  openQuestions: number;
+  existingQuestions: number;
+  futureQuestions: number;
   codeReviewQuestions: number;
-  /** Final confidence by detection channel. */
-  existingWhatConfidence: number;
-  existingHowConfidence: number;
-  futureWhatConfidence: number;
-  futureHowConfidence: number;
+  existingWhat: number;
+  futureWhat: number;
+  existingHow: number;
+  futureHow: number;
+}
 
-  // Review accounting is present only when mandatory review is enabled.
-  reviewEffort?: number;
-  idle_days?: number;
-  reviewed_batches?: number;
-  peak_pending?: number;
-  mean_pending?: number;
-  pending_investment?: number;
+/** Consequences of a set of alignment needs at delivery. */
+export interface ConsequenceSummary {
+  bugs: number;
+  changes: number;
+  invalidatedWork: number;
+  scopeAdded: number;
+  scopeRemoved: number;
+  /** Remaining implementation required to repair delivery (work units). */
+  repair: number;
+  /** Excess implementation (work units). */
+  surplus: number;
+}
 
-  /** Number of discovered needs still unresolved. */
-  open_questions: number;
-  // Delivery audit metrics are absent if the simulation does not complete.
+/** Consequences of observed and sampled latent needs after delivery. */
+export interface DeliveryAudit {
+  known: ConsequenceSummary;
+  latent: ConsequenceSummary;
+  combined: ConsequenceSummary;
   /** Probability that at least one known need has a consequence. */
-  known_U?: number;
-  latent_questions?: number;
-  known_bugs?: number;
-  known_changes?: number;
-  known_invalidated?: number;
-  known_scope_added?: number;
-  known_scope_removed?: number;
-  known_repair?: number;
-  known_surplus?: number;
-  latent_bugs?: number;
-  latent_changes?: number;
-  latent_invalidated?: number;
-  latent_scope_added?: number;
-  latent_scope_removed?: number;
-  latent_repair?: number;
-  latent_surplus?: number;
-  qa_bugs?: number;
-  qa_changes?: number;
-  qa_invalidated?: number;
-  qa_scope_added?: number;
-  qa_scope_removed?: number;
-  qa_repair?: number;
-  qa_surplus?: number;
-  qa_build_effort?: number;
+  knownConsequenceProbability: number;
+  latentQuestions: number;
+  /** Expenditure required to build the remaining audited work. */
+  repairEffort: number;
+}
 
-  // Release panic is measured only once implementation first finishes.
-  first_implementation_effort?: number;
-  first_implementation_day?: number;
-  first_implementation_CI?: number;
-  first_implementation_CF?: number;
-  release_panic_effort?: number;
-  release_panic_pct?: number;
-  release_panic_days?: number;
+/** Implementation completion and expenditure incurred after that point. */
+export interface ReleaseSummary {
+  implementationEffort: number;
+  implementationDay: number;
+  existingConfidenceAtImplementation: number;
+  futureConfidenceAtImplementation: number;
+  panicEffort: number;
+  panicPercentage: number;
+  panicDays: number;
+}
 
-  alignment_needs_identified: number;
-  alignment_needs_open: number;
-  implementation_needs_identified: number;
-  implementation_needs_open: number;
-  examination_periods?: number;
-  timing_decisions?: number;
-  timing_deferrals?: number;
+/** Mandatory review activity, pending implementation and waiting time. */
+export interface ReviewSummary {
+  effort: number;
+  idleDays: number;
+  batches: number;
+  peakPending: number;
+  meanPending: number;
+  pendingWork: number;
+}
 
-  // Scope and delivery accounting depend on the selected world model.
-  actualScope?: number;
-  actualRemainingWork?: number;
-  initial_actual_scope?: number;
-  initial_actual_remaining_work?: number;
-  initial_understood_scope?: number;
-  actual_useful_work?: number;
-  actual_unnecessary_work?: number;
-  total_building_waste_units?: number;
-  actual_completion_fraction?: number;
-  delivery_plus_remaining_build_effort?: number;
+/** Diagnostic counts for scheduled examination and legacy timing probes. */
+export interface TimingSummary {
+  examinationPeriods?: number;
+  decisions?: number;
+  deferrals?: number;
+}
+
+/** Simulation outcome, grouped by the model concepts it measures. */
+export interface Result {
+  /** Elapsed time in days, including waiting for mandatory reviews. */
+  days: number;
+  expenditure: ExpenditureSummary;
+  implementation: ImplementationSummary;
+  confidence: ConfidenceSummary;
+  alignmentNeeds: AlignmentNeedsSummary;
+  audit?: DeliveryAudit;
+  release?: ReleaseSummary;
+  reviews?: ReviewSummary;
+  timing?: TimingSummary;
+  forecasts: Forecast[];
+  checkpoints?: ResearchCheckpoint[];
+  events?: Event[];
 }
 
 /** Optional execution controls and observation callbacks for a simulation. */

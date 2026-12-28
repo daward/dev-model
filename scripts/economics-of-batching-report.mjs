@@ -32,9 +32,9 @@ function run({size=200,decay=.025,rate=.25,cost,trigger='economic',interval,seed
     lastE=e.expenditure;previous=e;
    }});
    if(gross-last>1e-7)gaps.push(gross-last);
-   if(Math.abs(gross-r.builtUnits)>1e-6||Math.abs(gaps.reduce((a,b)=>a+b,0)-gross)>1e-6)throw Error('Batch accounting');
+   if(Math.abs(gross-r.implementation.builtUnits)>1e-6||Math.abs(gaps.reduce((a,b)=>a+b,0)-gross)>1e-6)throw Error('Batch accounting');
    if(emptyPeriods!==0)throw Error('A scheduled checkpoint skipped examination');
-   runs.push({seed:ss,complete:true,periods,emptyPeriods,examinationEffort:r.existingDetectionEffort+r.futureDetectionEffort,buildingEffort:r.buildingEffort,resolutionEffort:r.resolutionEffort,codeReviewEffort:r.reviewEffort??0,adjusted:r.delivery_plus_remaining_build_effort,effort:r.effort,repair:r.qa_build_effort,build:r.builtUnits,gaps,meanGap:mean(gaps),examinations,panic:r.release_panic_days});
+   runs.push({seed:ss,complete:true,periods,emptyPeriods,examinationEffort:r.expenditure.existingDetection+r.expenditure.futureDetection,buildingEffort:r.expenditure.building,resolutionEffort:r.expenditure.resolution,codeReviewEffort:r.reviews?.effort??0,adjusted:r.expenditure.includingRemainingBuild,effort:r.expenditure.total,repair:r.audit?.repairEffort,build:r.implementation.builtUnits,gaps,meanGap:mean(gaps),examinations,panic:r.release?.panicDays});
   }catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;runs.push({seed:ss,complete:false,reason:e.message});}
  }
  const ok=runs.filter(r=>r.complete),g=ok.flatMap(r=>r.gaps);

@@ -20,7 +20,7 @@ for(const c of (process.argv[6]===undefined?cases:[cases[Number(process.argv[6])
  for(let i=0;i<n;i++){
   for(const r of rows){
    try{const x=simulate(r.config,seed+i,{budget:50*c.size/r.config.kB,...(r.name==='lookahead'?analytic?{timingAnalytic:analytic}:{timingLookahead:{samples,maxStories:2}}:{})});
-    r.rows.push({seed:seed+i,complete:true,effort:x.effort,adjusted:x.delivery_plus_remaining_build_effort,panic:x.release_panic_days,decisions:x.timing_decisions,deferrals:x.timing_deferrals});
+    r.rows.push({seed:seed+i,complete:true,effort:x.expenditure.total,adjusted:x.expenditure.includingRemainingBuild,panic:x.release?.panicDays,decisions:x.timing?.decisions,deferrals:x.timing?.deferrals});
    }catch(e){if(!['resource limit','step limit'].includes(e.message))throw e;r.rows.push({seed:seed+i,complete:false});}
   }
  }
