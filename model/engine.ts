@@ -1,4 +1,4 @@
-import type { Config, AlignmentNeed, ExaminationTrigger, ExaminationPolicyState } from './config.js';
+import type { Config, ExaminationTrigger, ExaminationPolicyState } from './config.js';
 import type {
   Options,
   Result,
@@ -14,21 +14,14 @@ import {
   detectionChannels,
   isExisting,
   uncertaintyShare,
-  boundedScopeCorrection,
   combined,
   confidence,
   detectionSensitivity,
   detectionCost,
-  examinationSize,
-  questionComplexity,
-  invalidatedWork,
-  resolutionWork,
-  resolutionExpense,
   detectionValue,
   knownResolutionEconomics,
   knownConsequenceValue,
   resolveAtRelease,
-  implementationComplexity,
   reviewCost,
   reviewDiscoveryFraction,
   detectionRate,
@@ -37,17 +30,25 @@ import {
   detectionEffectiveness,
   efficientDetectionEffort,
   detectionDurations,
-  consequenceProbability,
 } from './economics.js';
 import {
-  scopeDistribution,
   DiscoveryStreams,
   buildMultiplier,
   Random,
   seedOf
 } from './random.js';
-import { BuildQueue, implementationExtent, IMPLEMENTATION_NEED_MEAN } from './build-queue.js';
-import type { BuildingUncertainty } from './build-queue.js';
+import {BuildQueue} from './build-queue.js';
+import {
+  drawQuestion,
+  examinationSize,
+  expectedScopeCorrection,
+  implementationComplexity,
+  implementationNeeds,
+  IMPLEMENTATION_NEED_MEAN,
+  ImplementationNeed,
+  QuestionNeed,
+  questionComplexity,
+} from './alignment-need.js';
 import { acceptancePlan, acceptanceIncrement } from './acceptance.js';
 import type { Candidate } from './timing.js';
 import { forecastConfig } from './forecast.js';
@@ -81,7 +82,7 @@ class Simulation {
   private understoodScope: number;
   private readonly hiddenNeeds: number[];
   private expenditure: number;
-  private readonly knownNeeds: AlignmentNeed[];
+  private readonly knownNeeds: QuestionNeed[];
   private totalBuiltUnits: number;
   private nextBuildUnit: number;
   private readonly reviewRequired: boolean;
@@ -160,7 +161,7 @@ class Simulation {
     this.understoodScope = snapshot?.understoodScope ?? configuration.T0;
     this.hiddenNeeds = this.initialHiddenNeeds();
     this.expenditure = snapshot?.expenditure ?? 0;
-    this.knownNeeds = snapshot?.knownNeeds.map(need => ({...need})) ?? [];
+    this.knownNeeds = snapshot?.knownNeeds.map(need => new QuestionNeed(configuration, need)) ?? [];
     this.totalBuiltUnits = snapshot?.totalBuiltUnits ?? 0;
     this.nextBuildUnit = snapshot?.nextBuildUnit ?? 1;
     this.reconcileInitialScope();
@@ -297,7 +298,7 @@ class Simulation {
     if (this.fixedScope && !this.options.snapshot) {
       // The initial understood estimate uses the existing scope-change prior,
       // not a second random world or pre-generated list of uncertainties.
-      const expectedCorrection = sum(scopeDistribution(this.configuration, Channel.FutureWhat).map(({probability, scopeCorrection}) => probability * scopeCorrection));
+      const expectedCorrection = expectedScopeCorrection(this.configuration, Channel.FutureWhat);
       this.understoodScope = this.configuration.initial_understood_scope ?? Math.max(
         this.acceptedWork,
         this.configuration.T0
@@ -318,13 +319,10 @@ class Simulation {
     }
     if (this.fixedScope && this.options.snapshot) {
       let scopeGap = this.configuration.T0 - this.understoodScope;
-      for (const {channel, scopeCorrection} of this.knownNeeds) {
-        check(
-          Math.abs(scopeCorrection
-            - boundedScopeCorrection(channel, scopeCorrection, scopeGap)) < 1e-8,
-          'snapshot scope correction exceeds fixed target'
-        );
-        scopeGap -= scopeCorrection;
+      for (const need of this.knownNeeds) {
+        check(need.fitsScopeGap(scopeGap),
+          'snapshot scope correction exceeds fixed target');
+        scopeGap -= need.scopeCorrection;
       }
     }
   }
@@ -352,17 +350,15 @@ class Simulation {
     return this.acceptedWork + this.pendingWork();
   }
 
-  private actualRemaining() {
+  private actualRemaining(additionalNeed?: QuestionNeed) {
     // Existing unresolved consequences may require rebuilding. Reuse the
     // same invalidation formula as the audit, without generating any marks.
     let validWork = this.exposedWork();
-    for (const {channel, severity} of this.knownNeeds) {
-      validWork -= invalidatedWork(
-        this.configuration,
-        channel,
-        validWork,
-        severity
-      );
+    for (const need of this.knownNeeds) {
+      validWork -= need.invalidatedWork(validWork);
+    }
+    if (additionalNeed) {
+      validWork -= additionalNeed.invalidatedWork(validWork);
     }
     return Math.max(0, Math.max(0, this.actualScope) - validWork);
   }
@@ -400,12 +396,9 @@ class Simulation {
       : this.detectionSize(channel);
   }
 
-  private submitForReview(item?: BuildingUncertainty) {
+  private submitForReview(item?: ImplementationNeed) {
     if (this.unsubmittedWork > 1e-9) {
-      const complexity = item ? {
-        requirements_complexity: item.requirements_complexity,
-        code_complexity: item.code_complexity
-      } : implementationComplexity(
+      const complexity = item ? item.complexity : implementationComplexity(
         this.configuration,
         this.unsubmittedWork,
         this.understoodScope
@@ -423,12 +416,9 @@ class Simulation {
   }
 
   private identifyImplementation(amount: number) {
-    const extent = implementationExtent(this.seed, this.queue.added, amount);
-    return this.queue.identifyFromDetection(
-      extent,
-      this.configuration,
-      this.understoodScope
-    );
+    return this.queue.add(ImplementationNeed.discover(
+      this.configuration, this.understoodScope, amount,
+      this.seed, this.queue.added));
   }
 
   private discoverImplementation(probability: number) {
@@ -446,28 +436,25 @@ class Simulation {
         'implementation_need_identified',
         {
           size: item.initial,
-          requirements_complexity: item.requirements_complexity,
-          code_complexity: item.code_complexity,
+          ...item.complexity,
           channel: Channel.FutureWhat
         }
       );
     }
   }
 
-  private resizeImplementation(target: number) {
+  private resizeImplementation(target: number, newNeeds?: ImplementationNeed[]) {
     const active = this.queue.items[0];
     const increase = this.queue.resize(target);
     if (this.reviewRequired && this.unsubmittedWork > 1e-9 && active
       && !this.queue.items.includes(active)) {
       this.submitForReview(active);
     }
-    let remainder = increase;
-    while (remainder > 1e-9) {
-      const previous = this.queue.identified;
-      if (!this.identifyImplementation(remainder)) {
-        break;
-      }
-      remainder -= this.queue.identified - previous;
+    const needs = newNeeds ?? implementationNeeds(
+      this.configuration, this.understoodScope, Math.max(0, increase),
+      this.seed, this.queue.added);
+    for (const need of needs) {
+      this.queue.add(need);
     }
   }
 
@@ -719,35 +706,19 @@ class Simulation {
     );
     this.discoveryCounts[channel] += discoveredCount;
     for (let i = 0; i < discoveredCount; i++) {
-      const item = this.discoveryStreams.mark(this.configuration, channel);
-      if (this.trackActualScope) {
-        if (this.fixedScope) {
-          // Revealed scope corrects a scalar estimate of the fixed target.
-          // Already discovered corrections are reserved until resolution.
-          const scopeGap = this.configuration.T0 - this.understoodScope
-            - sum(this.knownNeeds.map(item => item.scopeCorrection));
-          item.scopeCorrection = boundedScopeCorrection(channel, item.scopeCorrection, scopeGap);
-        }
-        else {
-          this.actualScope += item.scopeCorrection;
-        } // historical realization mode
-        this.knownNeeds.push(item);
-        item.resolutionWork = resolutionWork(
-          this.configuration,
-          channel,
-          isExisting(channel) ? this.exposedWork() : this.actualRemaining()
-        );
+      const scopeGap = this.fixedScope
+        ? this.configuration.T0 - this.understoodScope
+          - sum(this.knownNeeds.map(item => item.scopeCorrection))
+        : undefined;
+      const item = drawQuestion(this.configuration, channel,
+        this.discoveryStreams.mark(channel), scopeGap);
+      if (this.trackActualScope && !this.fixedScope) {
+        this.actualScope += item.scopeCorrection;
       }
-      else {
-        item.resolutionWork = resolutionWork(
-          this.configuration,
-          channel,
-          isExisting(channel)
-            ? this.exposedWork()
-            : this.understoodScope - this.exposedWork()
-        );
-        this.knownNeeds.push(item);
-      }
+      const size = isExisting(channel) ? this.exposedWork()
+        : this.trackActualScope ? this.actualRemaining(item)
+        : this.understoodScope - this.exposedWork();
+      this.knownNeeds.push(item.withDiscoverySize(size));
     }
     return discoveredCount;
   }
@@ -854,13 +825,11 @@ class Simulation {
         || (!mandatory && this.hiddenNeeds[channel] <= 0)) {
         continue;
       }
-      const meanSeverity = consequenceProbability(channel) / 2;
       const savingsPerDiscovery = detectionValue(
         this.configuration,
         channel,
         currentExposure,
         this.understoodScope,
-        meanSeverity
       );
       const sensitivity = mandatory
         ? 1
@@ -937,18 +906,20 @@ class Simulation {
     );
   }
 
-  private resolve(item: AlignmentNeed) {
-    const {channel, scopeCorrection, severity} = item;
-    const cost = resolutionExpense(this.configuration, item);
+  private resolve(item: QuestionNeed) {
+    const {channel, scopeCorrection} = item;
+    const cost = item.cost();
     this.spend(cost, -1, 0, true);
     this.resolutionEffort += cost;
     this.knownNeeds.splice(this.knownNeeds.indexOf(item), 1);
-    const loss = invalidatedWork(
-      this.configuration,
-      channel,
-      this.exposedWork(),
-      severity
-    );
+    const resolution = item.resolve({
+      exposedWork: this.exposedWork(),
+      understoodScope: this.understoodScope,
+      remainingImplementation: this.queue.remaining,
+      seed: this.seed,
+      nextImplementationIndex: this.queue.added,
+    });
+    const loss = resolution.implementationInvalidated;
     const fraction = this.exposedWork() > 0 ? loss / this.exposedWork() : 0;
     this.acceptedWork -= fraction * this.acceptedWork;
     if (this.reviewRequired) {
@@ -957,7 +928,7 @@ class Simulation {
         batch.workUnits *= 1 - fraction;
       }
     }
-    const appliedScopeCorrection = Math.max(-this.understoodScope, scopeCorrection);
+    const appliedScopeCorrection = resolution.scopeCorrection;
     this.understoodScope += appliedScopeCorrection;
     // Normally resolution transfers an already-realized change into T.
     // If clipping prevents removing nonexistent scope, reconcile the
@@ -967,7 +938,9 @@ class Simulation {
     }
     this.invalidatedWorkUnits += loss;
     this.scopeCorrectionUnits += appliedScopeCorrection;
-    this.resizeImplementation(Math.max(0, this.understoodScope - this.exposedWork()));
+    this.resizeImplementation(
+      Math.max(0, this.understoodScope - this.exposedWork()),
+      resolution.newNeeds);
     if (appliedScopeCorrection > 0 && !this.fixedScope) {
       for (const channel of detectionChannels) {
         this.hiddenNeeds[channel] += uncertaintyShare * this.configuration.density
@@ -991,7 +964,7 @@ class Simulation {
       understoodScope: this.understoodScope,
       hiddenNeeds: this.hiddenNeeds,
       expenditure: this.expenditure,
-      knownNeeds: this.knownNeeds,
+      knownNeeds: this.knownNeeds.map(need => need.snapshot()),
       totalBuiltUnits: this.totalBuiltUnits,
       nextBuildUnit: this.nextBuildUnit,
       queue: this.queue,
@@ -1304,7 +1277,7 @@ class Simulation {
       this.resolve(best(
         eligible,
         item => {
-          const cost = resolutionExpense(this.configuration, item);
+          const cost = item.cost();
           const consequenceValue = knownConsequenceValue(
             this.configuration,
             item,
@@ -1459,9 +1432,9 @@ class Simulation {
     const buildUnits = Math.min(
       remainingWork,
       this.nextBuildUnit - this.totalBuiltUnits,
-      item.remaining
+      item.resolve().implementationAdded
     );
-    const cost = buildUnits / this.configuration.kB * this.currentMultiplier();
+    const cost = item.cost(buildUnits) * this.currentMultiplier();
     this.spend(cost, -1, buildUnits);
     this.buildingEffort += cost;
     this.builtUnits += buildUnits;

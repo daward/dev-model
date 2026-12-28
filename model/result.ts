@@ -1,4 +1,4 @@
-import type {Config, AlignmentNeed} from './config.js';
+import type {Config} from './config.js';
 import type {
   Options,
   Result,
@@ -19,8 +19,10 @@ import type {
 } from './types.js';
 import type {BuildQueue} from './build-queue.js';
 import {sum} from './common.js';
-import {Channel, confidence, ids, invalidatedWork} from './economics.js';
-import {prior, Streams, seedOf, draw} from './random.js';
+import {Channel, confidence, ids} from './economics.js';
+import {Streams, seedOf} from './random.js';
+import {drawQuestion, prior} from './alignment-need.js';
+import type {QuestionNeed} from './alignment-need.js';
 
 /** Audit delivery quality using the observed needs and sampled latent needs. */
 export function deliveryQuality(
@@ -28,17 +30,17 @@ export function deliveryQuality(
   acceptedWork: number,
   understoodScope: number,
   hiddenNeeds: number[],
-  knownNeeds: AlignmentNeed[],
+  knownNeeds: QuestionNeed[],
   seed: number,
 ): DeliveryAudit {
   const audit = new Streams(seedOf(seed, 104729, 987654321));
-  const latentNeeds: AlignmentNeed[] = [];
+  const latentNeeds: QuestionNeed[] = [];
   for (const channel of ids) {
     for (let k = audit.poisson(hiddenNeeds[channel]); k > 0; k--) {
-      latentNeeds.push(draw(configuration, channel, audit.q));
+      latentNeeds.push(drawQuestion(configuration, channel, audit.q));
     }
   }
-  function evaluate(items: AlignmentNeed[]): ConsequenceSummary {
+  function evaluate(items: QuestionNeed[]): ConsequenceSummary {
     let validWork = acceptedWork;
     let scope = configuration.world_model === 'fixed_scope'
       ? configuration.T0
@@ -47,8 +49,9 @@ export function deliveryQuality(
     let removed = 0;
     let bugs = 0;
     let changes = 0;
-    for (const {channel, scopeCorrection, severity} of items) {
-      const loss = invalidatedWork(configuration, channel, validWork, severity);
+    for (const need of items) {
+      const {scopeCorrection} = need;
+      const loss = need.invalidatedWork(validWork);
       validWork -= loss;
       if (configuration.world_model !== 'fixed_scope') {
         scope += Math.max(-scope, scopeCorrection);
@@ -143,7 +146,7 @@ interface ResultState {
   forecasts: Forecast[];
   queue: BuildQueue;
   pendingReviews: PendingReview[];
-  knownNeeds: AlignmentNeed[];
+  knownNeeds: QuestionNeed[];
   actualState: () => ActualState;
   initialActual: ActualState | undefined;
   checkpoints: ResearchCheckpoint[];

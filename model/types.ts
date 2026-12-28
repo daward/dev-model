@@ -1,5 +1,6 @@
-import type {BuildQueue, StoryResolution} from './build-queue.js';
-import type {AlignmentNeed, ExaminationPolicyState} from './config.js';
+import type {BuildQueue} from './build-queue.js';
+import type {QuestionSnapshot, StoryResolution} from './alignment-need.js';
+import type {ExaminationPolicyState} from './config.js';
 
 /** Implementation awaiting mandatory review before it can be accepted. */
 export interface PendingReview {
@@ -35,7 +36,7 @@ export interface Snapshot {
   /** Expenditure (person-days). */
   expenditure: number;
   /** Discovered alignment needs still awaiting resolution. */
-  knownNeeds: AlignmentNeed[];
+  knownNeeds: QuestionSnapshot[];
   /** All implementation units built, including work later invalidated. */
   totalBuiltUnits: number;
   /** Next whole implementation unit at which to draw feedback. */

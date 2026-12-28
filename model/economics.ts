@@ -1,23 +1,13 @@
-import type { Config, AlignmentNeed } from './config.js';
-import { check } from './common.js';
-/** Stable channel indices used by saved configurations, snapshots and results. */
-export const Channel = {
-  ExistingWhat: 0,
-  FutureWhat: 1,
-  CodeReview: 2,
-  ExistingHow: 3,
-  FutureHow: 4,
-} as const;
-export const detectionChannels: number[] = [
-  Channel.ExistingWhat,
-  Channel.FutureWhat,
-  Channel.ExistingHow,
-  Channel.FutureHow,
-];
-export const ids = detectionChannels;
-export const isExisting = (channel: number) => channel === Channel.ExistingWhat
-  || channel === Channel.ExistingHow
-  || channel === Channel.CodeReview;
+import type {Config} from './config.js';
+import {Channel, detectionChannels, isExisting} from './channels.js';
+import {
+  estimatedQuestion,
+  implementationComplexity,
+  examinationSize,
+} from './alignment-need.js';
+import type {QuestionNeed, NeedComplexity} from './alignment-need.js';
+export {Channel, detectionChannels, ids, isExisting} from './channels.js';
+
 const channelConfiguration = (configuration: Config, channel: number) => configuration.channels?.[detectionChannels.indexOf(channel)];
 /** Inverse detection priority: lower sensitivity means greater willingness to spend. */
 export function detectionSensitivity(
@@ -42,17 +32,6 @@ export function detectionSensitivity(
  * This is an illustrative modeling assumption, not a calibrated measurement.
  */
 export const uncertaintyShare = .5;
-/** A revelation can correct an estimate, never create or destroy true scope. */
-export function boundedScopeCorrection(
-  channel: number,
-  magnitude: number,
-  gap: number
-): number {
-  return (channel === Channel.ExistingWhat
-    || channel === Channel.FutureWhat)
-    ? Math.sign(gap) * Math.min(Math.abs(gap), Math.abs(magnitude))
-    : 0;
-}
 /** Combine what and how for the same stage. Their stable indices differ by three. */
 export function combined(hiddenNeeds: number[], whatChannel: number): number {
   return hiddenNeeds[whatChannel] + hiddenNeeds[whatChannel + 3];
@@ -63,78 +42,24 @@ export function detectionCost(configuration: Config, channel: number): number {
     (isExisting(channel) ? configuration.fDI : configuration.fDF) ??
     configuration.fD;
 }
-/** Sublinear examination scaling, without an arbitrary reference project size. */
-export function examinationSize(size: number, complexity = 1): number {
-  check(
-    Number.isFinite(complexity) && complexity >= 0 && complexity <= 1,
-    'invalid complexity'
-  );
-  return Math.pow(Math.max(1e-8, size), complexity);
-}
-/** Code-review and incidental questions are how questions. */
-export function questionComplexity(
-  configuration: Config,
-  channel: number
-): number {
-  return channel === Channel.ExistingWhat || channel === Channel.FutureWhat
-    ? configuration.requirements_complexity
-    : configuration.code_complexity;
-}
-/** A wrong decision can affect at most one unit locally or all available work globally. */
-export function affectedWork(size: number, complexity: number): number {
-  return Math.min(Math.max(0, size), examinationSize(size, complexity));
-}
-/** Preserve the old existing/future average (45%) without changing a
- * problem's severity when implementation transfers its risk. The v0.13
- * probabilities were illustrative, not calibrated. Incidental code review
- * (channel 2) is a separate discovery mechanism and retains its own prior. */
-export const consequenceProbability = (channel: number) => channel === Channel.CodeReview ? .25 : .45;
-export function invalidatedWork(
-  configuration: Config,
-  channel: number,
-  size: number,
-  severity: number
-): number {
-  return Math.min(
-    Math.max(0, size),
-    affectedWork(size, questionComplexity(configuration, channel)) * severity
-  );
-}
-/** Resolution work is determined at discovery, before team effectiveness and fixed overhead. */
-export function resolutionWork(
-  configuration: Config,
-  channel: number,
-  size: number
-): number {
-  return affectedWork(
-    Math.max(0, size),
-    questionComplexity(configuration, channel)
-  );
-}
-/** The same resolution expense is used for decisions and execution. */
-export function resolutionExpense(configuration: Config, item: AlignmentNeed): number {
-  const {resolutionWork} = item;
-  const { fR: setupCost, kR: resolutionRate } = configuration;
-  return setupCost + resolutionWork / resolutionRate;
-}
 /** Value of a specific known consequence at delivery, not the prior mean of a channel. */
 export function knownConsequenceValue(
   configuration: Config,
-  item: AlignmentNeed,
+  item: QuestionNeed,
   exposed: number
 ): number {
-  const {channel, scopeCorrection, severity} = item;
-  return (invalidatedWork(configuration, channel, exposed, severity)
+  const {scopeCorrection} = item;
+  return (item.invalidatedWork(exposed)
     + Math.abs(scopeCorrection))
     / configuration.kB;
 }
 export function resolveAtRelease(
   configuration: Config,
-  item: AlignmentNeed,
+  item: QuestionNeed,
   exposed: number
 ): boolean {
   return configuration.release_rule === 'strict'
-    || knownConsequenceValue(configuration, item, exposed) > configuration.thetaR * resolutionExpense(configuration, item);
+    || knownConsequenceValue(configuration, item, exposed) > configuration.thetaR * item.cost();
 }
 /** Compare remaining expenditure if this known need is resolved now or at delivery.
  * Resolution work is already determined at discovery. A scope correction changes
@@ -144,12 +69,12 @@ export function resolveAtRelease(
  */
 export function knownResolutionEconomics(
   configuration: Config,
-  item: AlignmentNeed,
+  item: QuestionNeed,
   exposedWork: number,
   understoodScope: number
 ) {
-  const {channel, scopeCorrection, severity} = item;
-  const cost = resolutionExpense(configuration, item);
+  const {scopeCorrection} = item;
+  const cost = item.cost();
   const correctedScope = Math.max(0, understoodScope + scopeCorrection);
   const { kB: buildingRate, thetaR: resolutionSensitivity } = configuration;
   const finalExposure = Math.max(exposedWork, understoodScope);
@@ -157,7 +82,7 @@ export function knownResolutionEconomics(
     return Math.max(
       0,
       correctedScope - exposure
-      + invalidatedWork(configuration, channel, exposure, severity)
+      + item.invalidatedWork(exposure)
     ) / buildingRate;
   }
   const release = resolveAtRelease(configuration, item, finalExposure);
@@ -192,7 +117,6 @@ export function detectionValue(
   channel: number,
   exposedWork: number,
   understoodScope: number,
-  severity: number
 ): number {
   const relevantScopeNow = isExisting(channel)
     ? exposedWork
@@ -201,18 +125,10 @@ export function detectionValue(
     ? understoodScope
     : 0;
 
-  const earlyNeed: AlignmentNeed = {
-    channel,
-    resolutionWork: resolutionWork(configuration, channel, relevantScopeNow),
-    scopeCorrection: 0,
-    severity,
-  };
-  const lateNeed: AlignmentNeed = {
-    channel,
-    resolutionWork: resolutionWork(configuration, channel, relevantScopeLater),
-    scopeCorrection: 0,
-    severity,
-  };
+  const earlyNeed = estimatedQuestion(
+    configuration, channel, relevantScopeNow);
+  const lateNeed = estimatedQuestion(
+    configuration, channel, relevantScopeLater);
 
   const early = knownResolutionEconomics(
     configuration,
@@ -246,12 +162,11 @@ export function detectionValue(
       reviewOpportunities
     );
 
-    const reviewNeed: AlignmentNeed = {
-      channel: Channel.CodeReview,
-      resolutionWork: resolutionWork(configuration, Channel.CodeReview, expectedReviewExposure),
-      scopeCorrection: 0,
-      severity: consequenceProbability(Channel.CodeReview) / 2,
-    };
+    const reviewNeed = estimatedQuestion(
+      configuration,
+      Channel.CodeReview,
+      expectedReviewExposure,
+    );
     const review = knownResolutionEconomics(
       configuration,
       reviewNeed,
@@ -269,21 +184,6 @@ export function detectionValue(
 }
 /** Observed team-61 gross review-session P90/P10 = 147.2/6; rounded to 24.5. */
 export const REVIEW_EFFORT_MAX_MULTIPLIER = 24.5;
-export interface NeedComplexity {
-  requirements_complexity: number;
-  code_complexity: number;
-}
-export function implementationComplexity(
-  configuration: Config,
-  amount: number,
-  scope: number
-): NeedComplexity {
-  const share = scope > 0 ? Math.min(1, Math.max(0, amount / scope)) : 0;
-  return {
-    requirements_complexity: configuration.requirements_complexity * share,
-    code_complexity: configuration.code_complexity * share
-  };
-}
 /** Review cost depends on the completed need's own complexity, not the whole project's. */
 export function reviewCost(
   configuration: Config,

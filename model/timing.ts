@@ -1,9 +1,9 @@
-import type { AlignmentNeed } from './config.js';
+import type {QuestionNeed} from './alignment-need.js';
 export type Candidate = {
   kind: 'review' | 'resolve';
   channel: number;
   effort: number;
-  item?: AlignmentNeed;
+  item?: QuestionNeed;
   net: number;
   benefit: number;
   cost: number;

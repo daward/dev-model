@@ -2,7 +2,6 @@
 export { config, defaults } from './model/config.js';
 export type {
   Config,
-  AlignmentNeed,
   Policy,
   ExaminationTrigger,
   ExaminationPolicyState,
@@ -10,28 +9,31 @@ export type {
 export {
   detectionEffectiveness,
   legacyDetectionEffectiveness,
+  REVIEW_EFFORT_MAX_MULTIPLIER,
+  reviewCost,
+  effectiveConfidenceDecay,
+  flow,
+} from './model/economics.js';
+export {
   examinationSize,
   questionComplexity,
   affectedWork,
   invalidatedWork,
   resolutionWork,
-  REVIEW_EFFORT_MAX_MULTIPLIER,
   implementationComplexity,
-  reviewCost,
-  effectiveConfidenceDecay,
-  flow,
-} from './model/economics.js';
-export type { NeedComplexity } from './model/economics.js';
-export { prior, buildMultiplier } from './model/random.js';
-export {
-  BuildQueue,
   IMPLEMENTATION_NEED_MEAN,
   implementationExtent,
-} from './model/build-queue.js';
+  prior,
+} from './model/alignment-need.js';
 export type {
-  BuildingUncertainty,
+  AlignmentNeed,
+  NeedComplexity,
+  QuestionSnapshot,
+  Resolution,
   StoryResolution,
-} from './model/build-queue.js';
+} from './model/alignment-need.js';
+export {buildMultiplier} from './model/random.js';
+export {BuildQueue} from './model/build-queue.js';
 export { deliveryQuality } from './model/result.js';
 export type {
   PendingReview,

@@ -5,14 +5,6 @@ export interface ExaminationPolicyState {
   reviewed?: boolean;
 }
 export type Policy = 'legacy' | 'efficiency' | 'net_value' | 'exposure' | 'resolution_first' | 'consequence_first';
-/** A discovered need with its specific modeled consequences. */
-export interface AlignmentNeed {
-  channel: number;
-  resolutionWork: number;
-  scopeCorrection: number;
-  severity: number;
-}
-
 /** Historical field names are retained for existing saved scenarios and reports. */
 export interface Config {
   /** Order: existing what, future what, existing how, future how. */
