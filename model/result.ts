@@ -1,8 +1,7 @@
 import type {Config} from './config.js';
 import type {
-  Options,
-  Result,
-  Forecast,
+  SimulationOptions,
+  SimulationResult,
   PendingReview,
   ResearchCheckpoint,
   Event,
@@ -147,7 +146,6 @@ interface ResultState {
   existingConfidenceAtFirstImplementation: number | undefined;
   futureConfidenceAtFirstImplementation: number | undefined;
   pendingWork: () => number;
-  forecasts: Forecast[];
   queue: BuildQueue;
   pendingReviews: PendingReview[];
   knownNeeds: AlignmentNeed[];
@@ -325,10 +323,10 @@ function summarizeReviews(state: ResultState): ReviewSummary {
 export function assembleResult(
   configuration: Config,
   seed: number,
-  options: Options,
+  options: SimulationOptions,
   complete: boolean,
   state: ResultState,
-): Result {
+): SimulationResult {
   const audit = complete ? deliveryQuality(
     configuration,
     state.acceptedWork,
@@ -359,7 +357,6 @@ export function assembleResult(
     ...(release ? {release} : {}),
     ...(state.reviewRequired ? {reviews: summarizeReviews(state)} : {}),
     ...(timing ? {timing} : {}),
-    forecasts: state.forecasts,
     ...(state.checkpointTargets.length ? {
       checkpoints: state.checkpoints.slice(),
     } : {}),

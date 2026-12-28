@@ -36,7 +36,7 @@ Read the relevant implementation and targeted tests first; do not load the whole
 | Implementation needs and review | `model/build-queue.ts`, review transitions in `model/engine.ts` | `tests/model-review.test.mjs` |
 | Economic timing | `model/investment/`, `model/detection/policy.ts` | `tests/timing-analytic.test.mjs`, `tests/economic-timing.test.mjs` |
 | Release acceptance | `model/acceptance.ts` | `tests/model.test.mjs` (release) |
-| Forecast branches | `model/forecast.ts`, `model/types.ts` | `tests/model-forecast.test.mjs` |
+| Forecast branches | `model/forecast/` | `tests/model-forecast.test.mjs` |
 | Audit and accounting | `model/result.ts` | `tests/model.test.mjs` (accounting, release) |
 | Main state transitions and scheduled detection | `model/engine.ts` | `tests/model-scheduling.test.mjs`, `tests/model-confidence.test.mjs` |
 | Saved evidence and packaging | `scripts/engine-provenance.mjs`, `scripts/build.mjs`, `research/package.mjs` | `tests/saved-results.test.mjs`, `tests/report-claims.test.mjs` |

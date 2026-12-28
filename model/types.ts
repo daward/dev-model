@@ -73,37 +73,6 @@ export interface ResearchCheckpoint {
   actualRemainingWork?: number;
 }
 
-/** Distribution of delivery outcomes projected from an observed checkpoint. */
-export interface Forecast {
-  /** Requested expenditure threshold (person-days). */
-  checkpoint: number;
-  /** Accepted implementation at the checkpoint (work units). */
-  acceptedWork: number;
-  /** Actual expenditure at the checkpoint (person-days). */
-  expenditure: number;
-  /** Confidence in existing and future work, respectively. */
-  existingConfidence: number;
-  futureConfidence: number;
-  /** Mean projected delivery expenditure, capped at the simulation budget. */
-  meanEffort: number;
-  /** Tenth and ninetieth percentiles of projected delivery expenditure. */
-  lowerEffort: number;
-  upperEffort: number;
-  /** Fraction of forecast branches that complete within the budget. */
-  completionFraction: number;
-  /** Projected delivery duration in elapsed days. */
-  meanDays?: number;
-  lowerDays?: number;
-  upperDays?: number;
-  /** Implementation awaiting review (work units). */
-  pendingWork?: number;
-  /** Channel-specific confidence: existing/future what and how. */
-  existingWhatConfidence?: number;
-  existingHowConfidence?: number;
-  futureWhatConfidence?: number;
-  futureHowConfidence?: number;
-}
-
 /** State recorded after a simulation action, plus action-specific details. */
 export interface Event {
   action: string;
@@ -250,7 +219,7 @@ export interface TimingSummary {
 }
 
 /** Simulation outcome, grouped by the model concepts it measures. */
-export interface Result {
+export interface SimulationResult {
   /** Elapsed time in days, including waiting for mandatory reviews. */
   days: number;
   expenditure: ExpenditureSummary;
@@ -261,13 +230,12 @@ export interface Result {
   release?: ReleaseSummary;
   reviews?: ReviewSummary;
   timing?: TimingSummary;
-  forecasts: Forecast[];
   checkpoints?: ResearchCheckpoint[];
   events?: Event[];
 }
 
 /** Optional execution controls and observation callbacks for a simulation. */
-export interface Options {
+export interface SimulationOptions {
   /** @deprecated Omit; decisions now use direct marginal economic value. */
   timingAnalytic?: boolean | 'resolution-aware' | 'repeated';
   /**
@@ -298,17 +266,9 @@ export interface Options {
   /** Maximum allowable expenditure (person-days). */
   budget?: number;
   /** Receives the incomplete result when the simulation hits a run limit. */
-  onPartial?: (result: Result, reason: string) => void;
+  onPartial?: (result: SimulationResult, reason: string) => void;
   /** Expenditure thresholds (person-days) for recording observations. */
   checkpoints?: number[];
-  /** Number of forecast simulations to run at each checkpoint. */
-  branches?: number;
-  /** Receives sorted expenditure and elapsed-day forecast samples. */
-  onForecastSamples?: (
-      checkpoint: number,
-      expenditure: number,
-      effortSamples: number[],
-      elapsedDays?: number,
-      daySamples?: number[],
-  ) => void;
+  /** Observe the project state at a requested checkpoint. */
+  onCheckpoint?: (checkpoint: ResearchCheckpoint, snapshot: Snapshot) => void;
 }

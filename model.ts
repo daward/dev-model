@@ -27,10 +27,11 @@ export type {
   PendingReview,
   Snapshot,
   ResearchCheckpoint,
-  Forecast,
   Event,
-  Result,
-  Options,
+  SimulationOptions,
+  SimulationResult,
 } from './model/types.js';
-export { simulate } from './model/engine.js';
+export {forecast, simulateWithForecasts as simulate} from './model/forecast/index.js';
+export type {Forecast, ForecastOptions, Options, Result} from './model/forecast/index.js';
+export {simulateProject} from './model/engine.js';
 export type {Investment} from './model/investment/index.js';

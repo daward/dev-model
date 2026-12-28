@@ -1,9 +1,8 @@
 import type { Config } from './config.js';
 import type {
-  Options,
-  Result,
+  SimulationOptions,
+  SimulationResult,
   Event,
-  Forecast,
   ResearchCheckpoint,
   Snapshot,
   PendingReview
@@ -34,15 +33,14 @@ import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-ne
 import {complexityAdjustedSize, implementationComplexity} from './complexity.js';
 import type {NeedComplexity} from './complexity.js';
 import { acceptancePlan, acceptanceIncrement } from './acceptance.js';
-import { forecastConfig } from './forecast.js';
 import { assembleResult } from './result.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
-export function simulate(
+export function simulateProject(
   configuration: Config,
   seed: number,
-  options: Options = {}
-): Result {
+  options: SimulationOptions = {}
+): SimulationResult {
   return new Simulation(configuration, seed, options).run();
 }
 
@@ -97,7 +95,7 @@ class Simulation {
   private timingDecisions: number = 0;
   private timingDeferrals: number = 0;
   private readonly deferUntilBuiltUnits: number;
-  private forcedDetectionAction: NonNullable<Options['timingFirstAction']>['review'];
+  private forcedDetectionAction: NonNullable<SimulationOptions['timingFirstAction']>['review'];
   private forcedResolutionIndex: number | undefined;
   private firstImplementationEffort: number | undefined = undefined;
   private firstImplementationDay: number | undefined = undefined;
@@ -107,15 +105,13 @@ class Simulation {
   private readonly confidenceIntegral: number[] = [0, 0];
   private readonly confidenceGapIntegral: number[] = [0, 0];
   private readonly discoveryCounts: number[] = [0, 0, 0, 0, 0];
-  private readonly forecasts: Forecast[] = [];
   private readonly checkpointTargets: number[];
   private readonly checkpoints: ResearchCheckpoint[] = [];
   private nextCheckpointIndex: number = 0;
-  private readonly branches: number;
   constructor(
     private readonly configuration: Config,
     private readonly seed: number,
-    private readonly options: Options
+    private readonly options: SimulationOptions
   ) {
     const snapshot = options.snapshot;
     this.fixedScope = configuration.world_model === 'fixed_scope';
@@ -198,7 +194,6 @@ class Simulation {
     this.forcedDetectionAction = options.timingFirstAction?.review;
     this.forcedResolutionIndex = options.timingFirstAction?.resolve;
     this.checkpointTargets = options.checkpoints ?? [];
-    this.branches = options.branches ?? 0;
   }
 
   private validateEconomicConfiguration(): void {
@@ -781,8 +776,8 @@ class Simulation {
       knownNeeds: this.knownNeeds.map(snapshotQuestion),
       totalBuiltUnits: this.totalBuiltUnits,
       nextBuildUnit: this.nextBuildUnit,
-      queue: this.queue,
-      pendingReviews: this.pendingReviews,
+      queue: this.queue.copy(),
+      pendingReviews: this.pendingReviews.map(review => ({...review})),
       unsubmittedWork: this.unsubmittedWork,
       unsubmittedReviewOpportunities: this.unsubmittedReviewOpportunities,
       elapsedDays: this.elapsed,
@@ -793,96 +788,6 @@ class Simulation {
         examinationPolicyState: this.detectionPolicy.snapshot()
       } : {})
     });
-  }
-
-  private capture(checkpoint: number): void {
-    const snapshot = this.snapshot();
-    const configuration = forecastConfig(this.configuration, snapshot);
-    const samples = this.sampleForecast(checkpoint, configuration, snapshot);
-    this.forecasts.push(this.summarizeForecast(checkpoint, snapshot, samples));
-  }
-
-  private sampleForecast(
-    checkpoint: number, configuration: Config, snapshot: Snapshot
-  ): { effort: number[]; days: number[] } {
-    const random = new Random(seedOf(this.seed, 7919, Math.trunc(checkpoint * 1000)));
-    const effort: number[] = [];
-    const days: number[] = [];
-    for (let index = 0; index < this.branches; index++) {
-      try {
-        const result = simulate(
-          configuration,
-          random.below48(),
-          {
-            snapshot,
-            budget: this.budget,
-            timingAnalytic: this.options.timingAnalytic
-          }
-        );
-        effort.push(result.expenditure.total);
-        days.push(result.days);
-      } catch (error) {
-        if (!(error instanceof Error) ||
-          !['resource limit', 'step limit'].includes(error.message)) {
-          throw error;
-        }
-        effort.push(Infinity);
-        days.push(Infinity);
-      }
-    }
-    days.sort((a, b) => a - b);
-    effort.sort((a, b) => a - b);
-    return { effort, days };
-  }
-
-  private summarizeForecast(
-    checkpoint: number,
-    snapshot: Snapshot,
-    samples: { effort: number[]; days: number[] }
-  ): Forecast {
-    const {
-      acceptedWork,
-      hiddenNeeds,
-      expenditure,
-      elapsedDays: elapsed = expenditure / this.configuration.R
-    } = snapshot;
-    const { effort, days } = samples;
-    const lowerIndex = Math.max(0, Math.ceil(.1 * this.branches) - 1);
-    const upperIndex = Math.ceil(.9 * this.branches) - 1;
-    const pendingInvestment = this.pendingWork();
-    this.options.onForecastSamples?.(
-      checkpoint,
-      expenditure,
-      effort.slice(),
-      elapsed,
-      days.slice()
-    );
-    return {
-      checkpoint,
-      acceptedWork,
-      expenditure,
-      existingConfidence: Math.exp(-(
-        hiddenNeeds[Channel.ExistingWhat] + hiddenNeeds[Channel.ExistingHow])),
-      futureConfidence: Math.exp(-(
-        hiddenNeeds[Channel.FutureWhat] + hiddenNeeds[Channel.FutureHow])),
-      existingWhatConfidence: Math.exp(-hiddenNeeds[Channel.ExistingWhat]),
-      existingHowConfidence: Math.exp(-hiddenNeeds[Channel.ExistingHow]),
-      futureWhatConfidence: Math.exp(-hiddenNeeds[Channel.FutureWhat]),
-      futureHowConfidence: Math.exp(-hiddenNeeds[Channel.FutureHow]),
-      meanEffort: sum(effort.map(value => Math.min(this.budget, value)))
-        / this.branches,
-      lowerEffort: effort[lowerIndex],
-      upperEffort: effort[upperIndex],
-      completionFraction: effort.filter(Number.isFinite).length / this.branches,
-      ...(this.detectionPolicy.reviewRequired ? {
-        pendingWork: pendingInvestment,
-        meanDays: days.every(Number.isFinite)
-          ? sum(days) / this.branches
-          : Infinity,
-        lowerDays: days[lowerIndex],
-        upperDays: days[upperIndex]
-      } : {})
-    };
   }
 
   private result(complete: boolean) {
@@ -919,7 +824,6 @@ class Simulation {
         hiddenNeeds: this.hiddenNeedCounts(),
         confidenceIntegral: this.confidenceIntegral,
         confidenceGapIntegral: this.confidenceGapIntegral,
-        forecasts: this.forecasts,
         queue: this.queue,
         builtUnits: this.builtUnits,
         firstImplementationEffort: this.firstImplementationEffort,
@@ -945,7 +849,7 @@ class Simulation {
     );
   }
 
-  run(): Result {
+  run(): SimulationResult {
     this.log('initial');
     try {
       for (let step = 0; step < 100000; step++) {
@@ -964,7 +868,7 @@ class Simulation {
     }
   }
 
-  private step(): Result | undefined {
+  private step(): SimulationResult | undefined {
     const remainingWork = this.queue.remaining;
     this.recordProgress(remainingWork);
     this.recordCheckpoints();
@@ -1010,7 +914,7 @@ class Simulation {
   private recordCheckpoints(): void {
     while (this.nextCheckpointIndex < this.checkpointTargets.length
       && this.expenditure >= this.checkpointTargets[this.nextCheckpointIndex] - 1e-9) {
-      this.checkpoints.push({
+      const checkpoint: ResearchCheckpoint = {
         checkpoint: this.checkpointTargets[this.nextCheckpointIndex],
         expenditure: this.expenditure,
         buildingEffort: this.buildingEffort,
@@ -1022,10 +926,9 @@ class Simulation {
         understoodScope: this.understoodScope,
         pendingWork: this.pendingWork(),
         ...(this.trackActualScope ? this.actualState() : {})
-      });
-      if (this.branches) {
-        this.capture(this.checkpointTargets[this.nextCheckpointIndex]);
-      }
+      };
+      this.checkpoints.push(checkpoint);
+      this.options.onCheckpoint?.({...checkpoint}, this.snapshot());
       this.nextCheckpointIndex++;
     }
 
@@ -1065,7 +968,7 @@ class Simulation {
     }
     return false;
   }
-  private attemptRelease(): Result | undefined {
+  private attemptRelease(): SimulationResult | undefined {
     const eligible = this.knownNeeds.filter(item =>
       this.releasePolicy.requiresResolution(item, this.resolutionContext()));
     if (eligible.length) {
