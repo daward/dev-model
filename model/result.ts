@@ -15,8 +15,8 @@ import type {
   ReviewSummary,
   ActualImplementation,
   TimingSummary,
+  StoryResolution,
 } from './types.js';
-import type {InvestmentQueue} from './investment-queue.js';
 import {sum} from './common.js';
 import {Channel, detectionChannels} from './types.js';
 import {Streams, seedOf} from './random.js';
@@ -151,7 +151,13 @@ interface ResultState {
   existingConfidenceAtFirstImplementation: number | undefined;
   futureConfidenceAtFirstImplementation: number | undefined;
   pendingWork: () => number;
-  queue: InvestmentQueue;
+  implementation: {
+    count: number;
+    added: number;
+    completed: number;
+    cancelled: number;
+    resolved: StoryResolution[];
+  };
   pendingReviews: PendingReview[];
   knownNeeds: readonly AlignmentNeed[];
   actualState: () => ActualState;
@@ -227,14 +233,14 @@ function summarizeImplementation(
     builtUnits: state.builtUnits,
     invalidatedWork: state.invalidatedWorkUnits,
     scopeCorrection: state.scopeCorrectionUnits,
-    storiesCompleted: state.queue.implementationCompleted,
-    storiesCancelled: state.queue.implementationCancelled,
-    storiesAdded: state.queue.implementationAdded,
+    storiesCompleted: state.implementation.completed,
+    storiesCancelled: state.implementation.cancelled,
+    storiesAdded: state.implementation.added,
     ...(state.fixedScope ? {initialUnderstoodScope: state.startingScope} : {}),
     ...(state.trackActualScope ? {
       actual: summarizeActualImplementation(configuration, state, audit),
     } : {}),
-    ...(trace ? {resolvedStories: state.queue.implementationResolutions} : {}),
+    ...(trace ? {resolvedStories: state.implementation.resolved} : {}),
   };
 }
 
@@ -272,11 +278,11 @@ function summarizeConfidence(
 function summarizeAlignmentNeeds(state: ResultState): AlignmentNeedsSummary {
   const discoveries = state.discoveryCounts;
   const implementationOpen =
-      state.queue.implementationCount + state.pendingReviews.length;
+      state.implementation.count + state.pendingReviews.length;
   return {
-    identified: state.initialIdentified + state.queue.implementationAdded + sum(discoveries),
+    identified: state.initialIdentified + state.implementation.added + sum(discoveries),
     open: implementationOpen + state.knownNeeds.length,
-    implementationIdentified: state.queue.implementationAdded,
+    implementationIdentified: state.implementation.added,
     implementationOpen,
     openQuestions: state.knownNeeds.length,
     existingQuestions: discoveries[Channel.ExistingWhat] +

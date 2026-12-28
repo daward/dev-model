@@ -23,11 +23,12 @@ import {
 } from './random.js';
 import {InvestmentQueue} from './investment-queue.js';
 import {
+  AlignmentNeeds,
   createNeedFactory,
   questionStatistics,
   snapshotQuestion,
 } from './alignment-needs/index.js';
-import type {AlignmentNeed, Investment, InvestmentContext, ImplementationProgress, NeedFactory, Resolution, ResolutionContext, NeedComplexity, ImplementationNeed} from './types.js';
+import type {AlignmentNeed, Investment, InvestmentContext, ImplementationProgress, StoryResolution, NeedFactory, Resolution, ResolutionContext, NeedComplexity, ImplementationNeed} from './types.js';
 import { assembleResult } from './result.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
@@ -62,7 +63,16 @@ class Simulation {
   private readonly pendingReviews: PendingReview[];
   private actualScope: number;
   private readonly initialActual: ReturnType<Simulation['actualState']> | undefined;
-  private readonly queue: InvestmentQueue;
+  private readonly queue = new InvestmentQueue();
+  private readonly alignmentNeeds = new AlignmentNeeds(this.queue);
+  private readonly detectionInvestments: {
+    readonly opportunities: readonly Investment[];
+    readonly acquisition?: Investment;
+  };
+  private implementationAdded: number;
+  private implementationCompleted: number;
+  private implementationCancelled: number;
+  private readonly resolvedImplementations: StoryResolution[];
   private remainingWork: number;
   private readonly investmentContext: InvestmentContext;
   private readonly startingExpenditure: number;
@@ -144,18 +154,29 @@ class Simulation {
       configuration, seed, {
         releasePolicy: this.releasePolicy,
         channels: this.channels.questionChannels,
-        nextImplementationIndex: () => this.queue?.implementationAdded ?? 0,
+        nextImplementationIndex: () => this.implementationAdded ?? 0,
         resolutionContext: () => this.resolutionContext(),
       });
     const questions = this.needFactory.restoreQuestions(
       snapshot?.knownNeeds ?? [],
       this.fixedScope && snapshot
         ? configuration.T0 - this.understoodScope : undefined);
-    this.queue = new InvestmentQueue(
-      questions,
-      this.channels.investments(this.needFactory, this.codeReview, this.detectionPolicy.scheduled),
-      snapshot?.queue,
-    );
+    this.detectionInvestments = this.channels.investments(
+      this.needFactory, this.codeReview, this.detectionPolicy.scheduled);
+    for (const investment of this.detectionInvestments.opportunities) {
+      this.queue.add(investment);
+    }
+    for (const question of questions) {
+      this.queue.add(question);
+    }
+    for (const need of snapshot?.implementation?.implementations ?? []) {
+      this.queue.add(need.copy());
+    }
+    this.implementationAdded = snapshot?.implementation?.added ?? 0;
+    this.implementationCompleted = snapshot?.implementation?.completed ?? 0;
+    this.implementationCancelled = snapshot?.implementation?.cancelled ?? 0;
+    this.resolvedImplementations = snapshot?.implementation?.resolved.map(
+      story => ({...story})) ?? [];
     this.totalBuiltUnits = snapshot?.totalBuiltUnits ?? 0;
     this.nextBuildUnit = snapshot?.nextBuildUnit ?? 1;
     this.reconcileInitialScope();
@@ -173,7 +194,7 @@ class Simulation {
       ? configuration.T0
       : this.understoodScope + this.knownScopeCorrection();
     this.initialActual = this.trackActualScope ? this.actualState() : undefined;
-    if (snapshot && !snapshot.queue
+    if (snapshot && !snapshot.implementation
       && this.unsubmittedWork > 1e-9) {
       throw Error('Snapshot must include active implementation need');
     }
@@ -190,8 +211,8 @@ class Simulation {
     this.carriedRate = snapshot?.carriedBuildRate ?? null;
     this.startElapsed = this.elapsed;
     this.peakPending = this.pendingWork();
-    this.initialIdentified = this.queue.questions.length
-      + (snapshot?.queue
+    this.initialIdentified = this.alignmentNeeds.questions.length
+      + (snapshot?.implementation
         ? 0
         : this.pendingReviews.length);
     this.deferUntilBuiltUnits = options.timingFirstAction?.deferBuild ?? 0;
@@ -273,12 +294,12 @@ class Simulation {
 
   private knownScopeCorrection(): number {
     const context = this.resolutionContext();
-    return sum(this.queue.questions.map(need => need.resolve(context).scopeCorrection));
+    return sum(this.alignmentNeeds.questions.map(need => need.resolve(context).scopeCorrection));
   }
 
   private validImplementation(): number {
     let validWork = this.exposedWork();
-    for (const need of this.queue.questions) {
+    for (const need of this.alignmentNeeds.questions) {
       validWork -= need.resolve(this.resolutionContext(validWork))
         .implementationInvalidated;
     }
@@ -321,7 +342,7 @@ class Simulation {
   }
 
   private unidentifiedWork(): number {
-    return Math.max(0, this.remainingWork - this.queue.identifiedWork);
+    return Math.max(0, this.remainingWork - this.alignmentNeeds.identifiedWork);
   }
 
   private discoverImplementation(probability: number) {
@@ -331,10 +352,11 @@ class Simulation {
     const needs = this.needFactory.discoverImplementation(
       this.unidentifiedWork(), probability, this.implementationDiscovery);
     for (const need of needs) {
-      const identified = this.queue.addImplementation(need, this.unidentifiedWork());
+      const identified = this.alignmentNeeds.addImplementation(need, this.unidentifiedWork());
       if (!identified) {
         break;
       }
+      this.implementationAdded++;
       this.log('implementation_need_identified', {
         ...identified,
         channel: need.channel,
@@ -345,13 +367,16 @@ class Simulation {
   private resizeImplementation(target: number, newNeeds?: ImplementationNeed[]) {
     const increase = Math.max(0, target - this.remainingWork);
     this.remainingWork = target;
-    const cancelledActive = this.queue.resizeImplementation(target);
+    const {cancelled, cancelledActive} = this.alignmentNeeds.resizeImplementation(target);
+    this.implementationCancelled += cancelled;
     if (this.detectionPolicy.reviewRequired && this.unsubmittedWork > 1e-9 && cancelledActive) {
       this.submitForReview(cancelledActive);
     }
     const needs = newNeeds ?? this.needFactory.implementationNeeds(increase);
     for (const need of needs) {
-      this.queue.addImplementation(need, this.unidentifiedWork());
+      if (this.alignmentNeeds.addImplementation(need, this.unidentifiedWork())) {
+        this.implementationAdded++;
+      }
     }
   }
 
@@ -375,11 +400,11 @@ class Simulation {
           : {}),
         ...this.channels.confidenceSummary,
         ...(this.trackActualScope ? this.actualState() : {}),
-        open_alignment_needs: this.queue.questions.length + this.queue.implementationCount
+        open_alignment_needs: this.alignmentNeeds.questions.length + this.alignmentNeeds.implementations.length
           + this.pendingReviews.length,
-        open_implementation_needs: this.queue.implementationCount + this.pendingReviews.length,
-        open_question_needs: this.queue.questions.length,
-        identified_alignment_needs: this.initialIdentified + this.queue.implementationAdded
+        open_implementation_needs: this.alignmentNeeds.implementations.length + this.pendingReviews.length,
+        open_question_needs: this.alignmentNeeds.questions.length,
+        identified_alignment_needs: this.initialIdentified + this.implementationAdded
           + sum(this.discoveryCounts),
         ...details
       };
@@ -480,7 +505,7 @@ class Simulation {
       if (this.trackActualScope && !this.fixedScope) {
         this.actualScope += item.resolve(this.resolutionContext()).scopeCorrection;
       }
-      this.queue.addQuestion(item);
+      this.queue.add(item);
     }
     return discoveredCount;
   }
@@ -498,11 +523,11 @@ class Simulation {
       },
       resolution: {
         recordEffort: effort => { this.resolutionEffort += effort; },
-        remove: need => this.queue.removeQuestion(need),
+        remove: need => this.queue.remove(need),
         apply: resolution => this.applyResolution(resolution),
       },
       implementation: {
-        amount: need => this.queue.prepareImplementation(
+        amount: need => this.alignmentNeeds.prepareImplementation(
           need, Math.min(this.remainingWork, this.nextBuildUnit - this.totalBuiltUnits)),
         multiplier: () => this.currentMultiplier(),
         start: () => this.recordFirstBuild(),
@@ -578,11 +603,17 @@ class Simulation {
       understoodScope: this.understoodScope,
       hiddenNeeds: this.channels.hiddenNeeds,
       expenditure: this.expenditure,
-      knownNeeds: this.queue.questions.map(snapshotQuestion),
+      knownNeeds: this.alignmentNeeds.questions.map(snapshotQuestion),
       totalBuiltUnits: this.totalBuiltUnits,
       nextBuildUnit: this.nextBuildUnit,
       remainingImplementation: this.remainingWork,
-      queue: this.queue.snapshot(),
+      implementation: {
+        implementations: this.alignmentNeeds.implementations.map(need => need.copy()),
+        added: this.implementationAdded,
+        completed: this.implementationCompleted,
+        cancelled: this.implementationCancelled,
+        resolved: this.resolvedImplementations.map(story => ({...story})),
+      },
       pendingReviews: this.pendingReviews.map(review => ({...review})),
       unsubmittedWork: this.unsubmittedWork,
       unsubmittedReviewOpportunities: this.unsubmittedReviewOpportunities,
@@ -630,7 +661,13 @@ class Simulation {
         hiddenNeeds: this.channels.hiddenNeeds,
         confidenceIntegral: this.channels.confidenceIntegral,
         confidenceGapIntegral: this.channels.confidenceGapIntegral,
-        queue: this.queue,
+        implementation: {
+          count: this.alignmentNeeds.implementations.length,
+          added: this.implementationAdded,
+          completed: this.implementationCompleted,
+          cancelled: this.implementationCancelled,
+          resolved: this.resolvedImplementations,
+        },
         builtUnits: this.builtUnits,
         firstImplementationEffort: this.firstImplementationEffort,
         firstImplementationDay: this.firstImplementationDay,
@@ -638,7 +675,7 @@ class Simulation {
         futureConfidenceAtFirstImplementation: this.futureConfidenceAtFirstImplementation,
         initialIdentified: this.initialIdentified,
         pendingReviews: this.pendingReviews,
-        knownNeeds: this.queue.questions,
+        knownNeeds: this.alignmentNeeds.questions,
         scheduled: this.detectionPolicy.scheduled,
         examinationPeriods: this.detectionPolicy.periods,
         timingDecisions: this.timingDecisions,
@@ -686,7 +723,7 @@ class Simulation {
     this.updateSchedule(atRelease);
     if (atRelease) {
       if (this.releasePolicy.prepareRelease(
-          this.queue.questions, this.resolutionContext(), this.investmentContext)) {
+          () => this.alignmentNeeds.questions, this.resolutionContext(), this.investmentContext)) {
         this.checkAccounting();
         return this.result(true);
       }
@@ -694,10 +731,7 @@ class Simulation {
     }
 
     const action = this.builtUnits + 1e-9 >= this.deferUntilBuiltUnits
-      ? this.queue.best(
-        this.detectionPolicy.allowsDetection(false),
-        !this.detectionPolicy.inPeriod,
-      )
+      ? this.selectInvestment()
       : undefined;
     if (this.applyForcedAction()) {
       return undefined;
@@ -711,13 +745,28 @@ class Simulation {
     return undefined;
   }
 
+  private selectInvestment(): Investment | undefined {
+    const eligible = new Set<Investment>(this.alignmentNeeds.questions);
+    if (!this.detectionPolicy.inPeriod) {
+      for (const need of this.alignmentNeeds.availableImplementation()) {
+        eligible.add(need);
+      }
+    }
+    if (this.detectionPolicy.allowsDetection(false)) {
+      for (const detection of this.detectionInvestments.opportunities) {
+        eligible.add(detection);
+      }
+    }
+    return this.queue.best(investment => eligible.has(investment), 0);
+  }
+
   private recordTimingDecision(action: Investment | undefined, remainingWork: number): void {
     if (!this.options.timingLookahead || remainingWork <= 1e-9 ||
-        this.queue.questions.some(need => need === action)) {
+        this.alignmentNeeds.questions.some(need => need === action)) {
       return;
     }
     this.timingDecisions++;
-    if ((!action || action === this.queue.nextImplementation()) && this.queue.identifiedWork > 1e-9) {
+    if ((!action || action === this.alignmentNeeds.nextImplementation()) && this.alignmentNeeds.identifiedWork > 1e-9) {
       this.timingDeferrals++;
     }
   }
@@ -732,7 +781,7 @@ class Simulation {
     check(
       Math.abs(remainingWork
         - Math.max(0, this.understoodScope - this.exposedWork())) < 1e-6
-      && this.queue.identifiedWork <= remainingWork + 1e-6,
+      && this.alignmentNeeds.identifiedWork <= remainingWork + 1e-6,
       'queue balance'
     );
 
@@ -779,7 +828,7 @@ class Simulation {
 
   private applyForcedAction(): boolean {
     if (this.forcedResolutionIndex !== undefined) {
-      const item = this.queue.questions[this.forcedResolutionIndex];
+      const item = this.alignmentNeeds.questions[this.forcedResolutionIndex];
       check(!!item, 'resolution requires a known need');
       this.forcedResolutionIndex = undefined;
       item.execute(this.investmentContext);
@@ -810,10 +859,13 @@ class Simulation {
 
   }
   private performRequiredWork(remainingWork: number): void {
-    const acquisition = this.queue.acquisition(remainingWork);
+    const acquisition = remainingWork > 1e-9 && this.alignmentNeeds.identifiedWork <= 1e-9
+      ? this.detectionInvestments.acquisition : undefined;
     const scheduled = this.detectionPolicy.scheduled &&
         this.detectionPolicy.allowsDetection(true);
-    const required = acquisition ?? (scheduled ? this.queue.scheduled() : undefined);
+    const required = acquisition ?? (scheduled ? this.queue.best(
+      investment => this.detectionInvestments.opportunities.includes(investment))
+      : undefined);
     if (required) {
       required.execute(this.investmentContext);
       if (this.detectionPolicy.inPeriod) {
@@ -830,7 +882,7 @@ class Simulation {
       return;
     }
 
-    const investment = this.queue.nextImplementation();
+    const investment = this.alignmentNeeds.nextImplementation();
     if (!investment) {
       throw new Error('building requires detected implementation work');
     }
@@ -843,7 +895,9 @@ class Simulation {
     this.remainingWork -= amount;
     this.totalBuiltUnits += amount;
     if (resolution) {
-      this.queue.completeImplementation(need, resolution);
+      this.queue.remove(need);
+      this.implementationCompleted++;
+      this.resolvedImplementations.push(resolution);
       if (this.detectionPolicy.reviewRequired) {
         this.submitForReview(resolution);
       }

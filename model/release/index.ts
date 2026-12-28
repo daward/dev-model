@@ -20,11 +20,11 @@ export class ReleasePolicy implements ReleaseRule {
 
   /** Perform work required for release, or confirm the project can be released. */
   prepareRelease(
-    questions: readonly AlignmentNeed[],
+    questions: () => readonly AlignmentNeed[],
     context: ResolutionContext,
     project: InvestmentContext,
   ): boolean {
-    const eligible = questions.filter(need => this.requiresResolution(need, context));
+    const eligible = questions().filter(need => this.requiresResolution(need, context));
     if (eligible.length) {
       const investment = bestBy(eligible, need => this.legacyDecision
           ? -need.cost()
@@ -36,10 +36,10 @@ export class ReleasePolicy implements ReleaseRule {
     if (project.channels.meetsConfidence(this.confidenceTarget)) {
       return true;
     }
-    const count = questions.length;
+    const count = questions().length;
     for (const investment of project.channels.releaseInvestments(this.confidenceTarget)) {
       investment.execute(project);
-      if (questions.length !== count) {
+      if (questions().length !== count) {
         break;
       }
     }

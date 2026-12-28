@@ -121,8 +121,8 @@ export interface ImplementationProgress {
   readonly resolution?: StoryResolution;
 }
 
-/** The persistent portion of the investment queue; detection is recreated. */
-export interface InvestmentQueueSnapshot {
+/** Identified implementation and its accumulated accounting. */
+export interface ImplementationSnapshot {
   readonly implementations: readonly ImplementationNeed[];
   readonly completed: number;
   readonly cancelled: number;
@@ -259,7 +259,7 @@ export interface Snapshot {
   nextBuildUnit: number;
   /** Remaining understood implementation, including unidentified work. */
   remainingImplementation?: number;
-  queue?: InvestmentQueueSnapshot;
+  implementation?: ImplementationSnapshot;
   /** Building-rate multiplier carried over from a partially built unit. */
   carriedBuildRate?: number | null;
   examinationPolicyState?: ExaminationPolicyState;
