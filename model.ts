@@ -41,7 +41,7 @@ export type {
   Result,
 } from './model/types.js';
 export {buildMultiplier} from './model/random.js';
-export {BuildQueue} from './model/build-queue.js';
+export {InvestmentQueue} from './model/investment-queue.js';
 export { deliveryQuality } from './model/result.js';
 export type {
   PendingReview,

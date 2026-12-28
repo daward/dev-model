@@ -1,4 +1,3 @@
-import type {BuildQueue} from './build-queue.js';
 import type {ExaminationPolicyState} from './config.js';
 import type {Random} from './random.js';
 
@@ -53,7 +52,7 @@ export interface InvestmentContext {
     multiplier(): number;
     start(): void;
     recordProgress(amount: number): void;
-    complete(amount: number, effort: number): void;
+    complete(need: ImplementationNeed, progress: ImplementationProgress): void;
   };
   review: {
     restoreComplexity(amount: number): NeedComplexity;
@@ -108,7 +107,27 @@ export interface AlignmentNeed extends Investment {
 export interface ImplementationNeed extends AlignmentNeed {
   readonly kind: 'implementation';
   readonly complexity: NeedComplexity;
+  readonly remaining: number;
+  readonly started: boolean;
   limitTo(amount: number): ImplementationNeed;
+  reduceRemaining(amount: number): void;
+  copy(): ImplementationNeed;
+}
+
+/** Progress made by one execution of an implementation need. */
+export interface ImplementationProgress {
+  readonly amount: number;
+  readonly effort: number;
+  readonly resolution?: StoryResolution;
+}
+
+/** The persistent portion of the investment queue; detection is recreated. */
+export interface InvestmentQueueSnapshot {
+  readonly implementations: readonly ImplementationNeed[];
+  readonly completed: number;
+  readonly cancelled: number;
+  readonly added: number;
+  readonly resolved: readonly StoryResolution[];
 }
 
 /** Work and scope changes produced by resolving a need. */
@@ -238,7 +257,9 @@ export interface Snapshot {
   totalBuiltUnits: number;
   /** Next whole implementation unit at which to draw feedback. */
   nextBuildUnit: number;
-  queue?: BuildQueue;
+  /** Remaining understood implementation, including unidentified work. */
+  remainingImplementation?: number;
+  queue?: InvestmentQueueSnapshot;
   /** Building-rate multiplier carried over from a partially built unit. */
   carriedBuildRate?: number | null;
   examinationPolicyState?: ExaminationPolicyState;

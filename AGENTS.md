@@ -33,7 +33,7 @@ Read the relevant implementation and targeted tests first; do not load the whole
 | Inputs/defaults | `model/config.ts`, validation in `model/engine.ts` | `tests/model-configuration.test.mjs`, `tests/research.test.mjs` |
 | Confidence, decay, detection and resolution costs | `model/detection/`, `model/alignment-needs/` | `tests/model-confidence.test.mjs`, `tests/model.test.mjs`, `tests/examination-economics.test.mjs` |
 | RNG, priors, discovery draws | `model/random.ts` | `tests/model.test.mjs` (determinism, scope) |
-| Implementation needs and review | `model/build-queue.ts`, review transitions in `model/engine.ts` | `tests/model-review.test.mjs` |
+| Implementation needs and review | `model/investment-queue.ts`, review transitions in `model/engine.ts` | `tests/model-review.test.mjs` |
 | Economic timing | `model/engine.ts`, `model/detection/policy.ts` | `tests/timing-analytic.test.mjs`, `tests/economic-timing.test.mjs` |
 | Release acceptance | `model/detection/acceptance.ts` | `tests/model.test.mjs` (release) |
 | Forecast branches | `model/forecast/` | `tests/model-forecast.test.mjs` |

@@ -1,7 +1,8 @@
 import {Channel} from '../types.js';
 import type {Config} from '../config.js';
+import {check} from '../common.js';
 import {Random, seedOf} from '../random.js';
-import type {ImplementationNeed, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext} from '../types.js';
+import type {ImplementationNeed, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -93,12 +94,15 @@ export function createImplementationFactory(
   };
 }
 
-/** Identified implementation work. Execution progress is owned by the queue. */
+/** Identified implementation work owns its execution progress. */
 class Implementation implements ImplementationNeed {
   readonly kind = 'implementation';
   readonly channel = Channel.FutureWhat;
   private readonly amount: number;
   private readonly buildingCost: number;
+  private remainingAmount: number;
+  private built = 0;
+  private effort = 0;
   readonly complexity: NeedComplexity;
 
   constructor(
@@ -111,6 +115,7 @@ class Implementation implements ImplementationNeed {
     },
   ) {
     this.amount = amount;
+    this.remainingAmount = amount;
     this.buildingCost = amount / project.buildingRate;
     const share = project.scope > 0
         ? Math.min(1, Math.max(0, amount / project.scope)) : 0;
@@ -118,7 +123,26 @@ class Implementation implements ImplementationNeed {
       requirements_complexity: project.requirementsComplexity * share,
       code_complexity: project.codeComplexity * share,
     });
-    Object.freeze(this);
+  }
+
+  get remaining(): number {
+    return this.remainingAmount;
+  }
+
+  get started(): boolean {
+    return this.built > 0;
+  }
+
+  reduceRemaining(amount: number): void {
+    this.remainingAmount -= amount;
+  }
+
+  copy(): ImplementationNeed {
+    const need = new Implementation(this.amount, this.project);
+    need.remainingAmount = this.remainingAmount;
+    need.built = this.built;
+    need.effort = this.effort;
+    return need;
   }
 
   limitTo(amount: number): ImplementationNeed {
@@ -144,7 +168,24 @@ class Implementation implements ImplementationNeed {
       project.channels.duringImplementation(cost, amount);
       project.implementation.recordProgress(amount);
     });
-    project.implementation.complete(amount, cost);
+    const resolution = this.recordProgress(amount, cost);
+    project.implementation.complete(this, {amount, effort: cost, resolution});
+  }
+
+  private recordProgress(amount: number, effort: number): StoryResolution | undefined {
+    check(amount <= this.remainingAmount + 1e-8, 'implementation need balance');
+    this.remainingAmount -= amount;
+    this.built += amount;
+    this.effort += effort;
+    if (this.remainingAmount > 1e-9) {
+      return undefined;
+    }
+    return {
+      initial: this.amount,
+      built: this.built,
+      effort: this.effort,
+      ...this.complexity,
+    };
   }
 
   resolve(): Resolution {

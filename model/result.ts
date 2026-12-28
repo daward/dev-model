@@ -16,7 +16,7 @@ import type {
   ActualImplementation,
   TimingSummary,
 } from './types.js';
-import type {BuildQueue} from './build-queue.js';
+import type {InvestmentQueue} from './investment-queue.js';
 import {sum} from './common.js';
 import {Channel, detectionChannels} from './types.js';
 import {Streams, seedOf} from './random.js';
@@ -31,7 +31,7 @@ export function deliveryQuality(
   acceptedWork: number,
   understoodScope: number,
   hiddenNeeds: number[],
-  knownNeeds: AlignmentNeed[],
+  knownNeeds: readonly AlignmentNeed[],
   seed: number,
 ): DeliveryAudit {
   const audit = new Streams(seedOf(seed, 104729, 987654321));
@@ -47,7 +47,7 @@ export function deliveryQuality(
       }));
     }
   }
-  function evaluate(items: AlignmentNeed[]): ConsequenceSummary {
+  function evaluate(items: readonly AlignmentNeed[]): ConsequenceSummary {
     let validWork = acceptedWork;
     let scope = configuration.world_model === 'fixed_scope'
       ? configuration.T0
@@ -151,9 +151,9 @@ interface ResultState {
   existingConfidenceAtFirstImplementation: number | undefined;
   futureConfidenceAtFirstImplementation: number | undefined;
   pendingWork: () => number;
-  queue: BuildQueue;
+  queue: InvestmentQueue;
   pendingReviews: PendingReview[];
-  knownNeeds: AlignmentNeed[];
+  knownNeeds: readonly AlignmentNeed[];
   actualState: () => ActualState;
   initialActual: ActualState | undefined;
   checkpoints: ResearchCheckpoint[];
@@ -227,14 +227,14 @@ function summarizeImplementation(
     builtUnits: state.builtUnits,
     invalidatedWork: state.invalidatedWorkUnits,
     scopeCorrection: state.scopeCorrectionUnits,
-    storiesCompleted: state.queue.completed,
-    storiesCancelled: state.queue.cancelled,
-    storiesAdded: state.queue.added,
+    storiesCompleted: state.queue.implementationCompleted,
+    storiesCancelled: state.queue.implementationCancelled,
+    storiesAdded: state.queue.implementationAdded,
     ...(state.fixedScope ? {initialUnderstoodScope: state.startingScope} : {}),
     ...(state.trackActualScope ? {
       actual: summarizeActualImplementation(configuration, state, audit),
     } : {}),
-    ...(trace ? {resolvedStories: state.queue.resolved} : {}),
+    ...(trace ? {resolvedStories: state.queue.implementationResolutions} : {}),
   };
 }
 
@@ -272,11 +272,11 @@ function summarizeConfidence(
 function summarizeAlignmentNeeds(state: ResultState): AlignmentNeedsSummary {
   const discoveries = state.discoveryCounts;
   const implementationOpen =
-      state.queue.count + state.pendingReviews.length;
+      state.queue.implementationCount + state.pendingReviews.length;
   return {
-    identified: state.initialIdentified + state.queue.added + sum(discoveries),
+    identified: state.initialIdentified + state.queue.implementationAdded + sum(discoveries),
     open: implementationOpen + state.knownNeeds.length,
-    implementationIdentified: state.queue.added,
+    implementationIdentified: state.queue.implementationAdded,
     implementationOpen,
     openQuestions: state.knownNeeds.length,
     existingQuestions: discoveries[Channel.ExistingWhat] +
