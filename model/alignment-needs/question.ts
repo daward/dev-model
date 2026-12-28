@@ -1,3 +1,4 @@
+import {hasFixedScope} from '../config.js';
 import {Channel} from '../types.js';
 import {check, complexityAdjustedSize} from '../common.js';
 import type {Config} from '../config.js';
@@ -94,7 +95,7 @@ export function createQuestionFactory(
       if (channel === Channel.FutureWhat || channel === Channel.FutureHow) {
         size = understoodScope - exposedWork;
         if (actual) {
-          const correction = configuration.world_model === 'fixed_scope'
+          const correction = hasFixedScope(configuration)
               ? 0 : scopeCorrection;
           const scope = Math.max(0, actual.scope + correction);
           const validWork = actual.validWork - affectedWork(

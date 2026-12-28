@@ -71,7 +71,7 @@ test('build risk transfer conserves what/how confidence products and transfers t
 });
 
 test('risk transfer uses actual remaining work when tracking actual scope, without altering known questions',()=>{
- const p=config({...simple,reviewRequired:false,thetaI:1000,thetaF:1000,thetaR:1000,world_model:'actual_scope',risk_transfer_on_build:true});
+ const p=config({...simple,T0:20,reviewRequired:false,thetaI:1000,thetaF:1000,thetaR:1000,world_model:'actual_scope',risk_transfer_on_build:true});
  const snapshot={acceptedWork:0,understoodScope:10,hiddenNeeds:[.1,1,0,.2,2],expenditure:0,knownNeeds:[{channel:1,resolutionWork:100,scopeCorrection:10,severity:0}],totalBuiltUnits:0,nextBuildUnit:1};
  const r=simulate(p,1,{snapshot,trace:true,budget:1000}),e=r.events.find(e=>e.action==='build');
  assert.equal(e.action,'build');assert.equal(r.implementation.actual?.initialRemainingWork,20);

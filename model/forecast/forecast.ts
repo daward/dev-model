@@ -1,3 +1,4 @@
+import {hasFixedScope} from '../config.js';
 import {Channel} from '../types.js';
 import {check, sum} from '../common.js';
 import type {Config} from '../config.js';
@@ -12,7 +13,7 @@ function forecastConfig(
   {understoodScope, hiddenNeeds, knownNeeds}: Snapshot,
   expectedScopeCorrection: (channel: Channel) => number,
 ): Config {
-  if (configuration.world_model !== 'fixed_scope') {
+  if (!hasFixedScope(configuration)) {
     return configuration;
   }
   const discovered = sum(knownNeeds.map(need => need.scopeCorrection));

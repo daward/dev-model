@@ -81,7 +81,7 @@ export interface Config {
   examination_trigger?: ExaminationTrigger;
   /** Percent of current known scope (progress) or elapsed days (time). */
   examination_interval?: number;
-  /** Experimental scalar realized scope accounting; no pre-generated questions. */
+  /** Historical world-model names; actual_scope is an alias for fixed_scope. */
   world_model?: 'legacy' | 'actual_scope' | 'fixed_scope';
   /** Experimental: extra existing-what confidence decay during building and resolution. */
   action_dependent_decay?: boolean;
@@ -128,3 +128,9 @@ export const config = (overrides: Partial<Config> = {}): Config => {
   delete (result as Record<string, unknown>).story_size;
   return result;
 };
+
+/** The historical actual_scope name now uses the fixed project target. */
+export function hasFixedScope(configuration: Config): boolean {
+  return configuration.world_model === 'fixed_scope' ||
+      configuration.world_model === 'actual_scope';
+}

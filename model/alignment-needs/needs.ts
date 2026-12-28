@@ -1,3 +1,4 @@
+import {hasFixedScope} from '../config.js';
 import {check, sum} from '../common.js';
 import type {Config} from '../config.js';
 import {buildMultiplier, Random, seedOf} from '../random.js';
@@ -31,7 +32,6 @@ interface ProjectNeeds {
     ImplementationExecution, 'start' | 'duringImplementation' | 'recordProgress'
   >;
   remainingWork(): number;
-  setRemainingWork(amount: number): void;
   submitForReview(complexity: NeedComplexity): void;
   feedback(completed: boolean): void;
   log(action: string, details?: Record<string, number>): void;
@@ -78,7 +78,7 @@ export class AlignmentNeeds {
   }
 
   restore(snapshot: Snapshot): void {
-    const scopeGap = this.configuration.world_model === 'fixed_scope'
+    const scopeGap = hasFixedScope(this.configuration)
         ? this.configuration.T0 - snapshot.understoodScope : undefined;
     for (const question of this.factory.restoreQuestions(snapshot.knownNeeds ?? [], scopeGap)) {
       this.investments.add(question);
@@ -208,9 +208,9 @@ export class AlignmentNeeds {
     }
   }
 
-  resizeImplementation(target: number, newNeeds?: ImplementationNeed[]): void {
-    const increase = Math.max(0, target - this.remainingWork);
-    this.project.setRemainingWork(target);
+  resizeImplementation(previousRemaining: number, newNeeds?: ImplementationNeed[]): void {
+    const target = this.remainingWork;
+    const increase = Math.max(0, target - previousRemaining);
     const cancelledActive = this.trimImplementation(target);
     if (cancelledActive) {
       this.project.submitForReview(cancelledActive);
@@ -269,7 +269,6 @@ export class AlignmentNeeds {
     const {amount, effort, resolution} = progress;
     this.effort += effort;
     this.built += amount;
-    this.project.setRemainingWork(this.remainingWork - amount);
     this.totalBuiltUnits += amount;
     if (resolution) {
       this.investments.remove(need);

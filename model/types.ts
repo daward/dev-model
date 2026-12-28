@@ -25,6 +25,17 @@ export function isExisting(channel: Channel): boolean {
       channel === Channel.CodeReview;
 }
 
+/** The scope and completed implementation of a single project. */
+export interface Project {
+  readonly actualScope: number;
+  readonly understoodScope: number;
+  readonly completedWork: number;
+
+  correctUnderstoodScope(amount: number): number;
+  completeWork(amount: number): void;
+  invalidateWork(amount: number): void;
+}
+
 /** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
   economicValue(): number;

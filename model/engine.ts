@@ -1,3 +1,4 @@
+import {hasFixedScope} from './config.js';
 import type { Config } from './config.js';
 import type {
   SimulationOptions,
@@ -5,7 +6,8 @@ import type {
   Event,
   ResearchCheckpoint,
   Snapshot,
-  DiscoveryContext
+  DiscoveryContext,
+  Project,
 } from './types.js';
 import {check, complexityAdjustedSize, sum} from './common.js';
 import {Channel, isExisting} from './types.js';
@@ -24,8 +26,9 @@ import {
   AlignmentNeeds,
   questionStatistics,
 } from './alignment-needs/index.js';
-import type {AlignmentNeed, Investment, InvestmentContext, Resolution, ResolutionContext} from './types.js';
+import type {Investment, InvestmentContext, Resolution, ResolutionContext} from './types.js';
 import { assembleResult } from './result.js';
+import {createProject} from './project.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
 export function simulateProject(
@@ -44,14 +47,11 @@ class Simulation {
   private readonly releasePolicy: ReleasePolicy;
   private readonly codeReview: CodeReview;
   private readonly fixedScope: boolean;
-  private readonly trackActualScope: boolean;
   private readonly feedbackRandom: Random;
-  private acceptedWork: number;
-  private understoodScope: number;
+  private readonly project: Project;
   private readonly channels: DetectionChannels;
   private expenditure: number;
   private elapsed: number;
-  private actualScope: number;
   private readonly initialActual: ReturnType<Simulation['actualState']> | undefined;
   private readonly queue = new InvestmentQueue();
   private readonly alignmentNeeds: AlignmentNeeds;
@@ -59,7 +59,6 @@ class Simulation {
     readonly opportunities: readonly Investment[];
     readonly acquisition?: Investment;
   };
-  private remainingWork: number;
   private readonly investmentContext: InvestmentContext;
   private readonly startingExpenditure: number;
   private readonly startingExposedWork: number;
@@ -97,13 +96,11 @@ class Simulation {
     private readonly options: SimulationOptions
   ) {
     const snapshot = options.snapshot;
-    this.fixedScope = configuration.world_model === 'fixed_scope';
-    this.trackActualScope = this.fixedScope
-      || configuration.world_model === 'actual_scope';
+    this.fixedScope = hasFixedScope(configuration);
     check(
       configuration.world_model === undefined
       || configuration.world_model === 'legacy'
-      || this.trackActualScope,
+      || this.fixedScope,
       'invalid world model'
     );
     this.detectionPolicy = new DetectionPolicy(
@@ -118,18 +115,18 @@ class Simulation {
     this.feedbackRandom = discoveryStreams.b;
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
-    this.acceptedWork = snapshot?.acceptedWork ?? configuration.I0;
-    this.understoodScope = snapshot?.understoodScope ?? configuration.T0;
+    const initialAccepted = snapshot?.acceptedWork ?? configuration.I0;
+    const initialScope = snapshot?.understoodScope ?? configuration.T0;
     this.channels = new DetectionChannels(configuration, {
-      initialScope: this.understoodScope,
-      initialAccepted: this.acceptedWork,
+      initialScope,
+      initialAccepted,
       hiddenNeeds: snapshot?.hiddenNeeds,
       context: () => this.resolutionContext(),
       actualRemaining: () => this.actualRemaining(),
       recordEffort: (channel, effort) => this.recordDetectionEffort(channel, effort),
       createQuestion: (channel, random) =>
         this.alignmentNeeds.createQuestion(channel, random, this.discoveryContext()),
-      recordQuestion: need => this.recordQuestion(need),
+      recordQuestion: need => this.queue.add(need),
       reconcileScope: () => this.reconcileDiscoveredScope(),
       discoverImplementation: probability =>
         this.alignmentNeeds.discoverImplementation(probability),
@@ -137,7 +134,11 @@ class Simulation {
     this.codeReview = new CodeReview(configuration, snapshot, {
       channels: this.channels,
       restoreComplexity: amount => this.alignmentNeeds.restoreComplexity(amount),
-      accept: amount => { this.acceptedWork += amount; },
+    });
+    this.project = createProject({
+      actualScope: configuration.T0,
+      understoodScope: initialScope,
+      completedWork: initialAccepted + this.codeReview.pendingWork,
     });
     this.validateEconomicConfiguration();
     this.expenditure = snapshot?.expenditure ?? 0;
@@ -147,7 +148,7 @@ class Simulation {
       channels: this.channels.questionChannels,
       context: () => this.resolutionContext(),
       questionExecution: {
-        tracksActualScope: this.trackActualScope,
+        tracksActualScope: this.fixedScope,
         duringResolution: effort => this.channels.duringResolution(effort),
         recordEffort: effort => { this.resolutionEffort += effort; },
         apply: resolution => this.applyResolution(resolution),
@@ -156,10 +157,12 @@ class Simulation {
         start: () => this.recordFirstBuild(),
         duringImplementation: (effort, amount) =>
           this.channels.duringImplementation(effort, amount),
-        recordProgress: amount => { this.acceptedWork += this.codeReview.recordWork(amount); },
+        recordProgress: amount => {
+          this.project.completeWork(amount);
+          this.codeReview.recordWork(amount);
+        },
       },
       remainingWork: () => this.remainingWork,
-      setRemainingWork: amount => { this.remainingWork = amount; },
       submitForReview: complexity =>
         this.codeReview.submit(this.elapsed, complexity),
       feedback: completed =>
@@ -180,22 +183,15 @@ class Simulation {
       ?? this.expenditure / configuration.R;
     complexityAdjustedSize(1, configuration.requirements_complexity);
     complexityAdjustedSize(1, configuration.code_complexity);
-    // Only already-realized discoveries are counted. Undiscovered consequences are
-    // still drawn by the existing stochastic detection mechanism, not seeded.
-    this.actualScope = this.fixedScope
-      ? configuration.T0
-      : this.understoodScope + this.alignmentNeeds.knownScopeCorrection();
-    this.initialActual = this.trackActualScope ? this.actualState() : undefined;
+    this.initialActual = this.fixedScope ? this.actualState() : undefined;
     if (snapshot && !snapshot.implementation
       && this.codeReview.hasUnsubmittedWork) {
       throw Error('Snapshot must include active implementation need');
     }
-    this.remainingWork = snapshot?.remainingImplementation
-      ?? Math.max(0, this.understoodScope - this.exposedWork());
     this.investmentContext = this.createInvestmentContext();
     this.startingExpenditure = this.expenditure;
-    this.startingExposedWork = this.exposedWork();
-    this.startingScope = this.understoodScope;
+    this.startingExposedWork = this.project.completedWork;
+    this.startingScope = this.project.understoodScope;
     this.budget = options.budget
       ?? 10 * configuration.T0 / configuration.kB;
     this.startElapsed = this.elapsed;
@@ -236,19 +232,20 @@ class Simulation {
       // not a second random world or pre-generated list of uncertainties.
       const expectedCorrection = questionStatistics(this.configuration, Channel.FutureWhat)
         .expectedScopeCorrection;
-      this.understoodScope = this.configuration.initial_understood_scope ?? Math.max(
+      const initialScope = this.configuration.initial_understood_scope ?? Math.max(
         this.acceptedWork,
-        this.configuration.T0
+        this.project.actualScope
         - this.channels.futureWhatHiddenNeeds * expectedCorrection
       );
       check(
-        Number.isFinite(this.understoodScope)
-        && this.understoodScope >= this.acceptedWork,
+        Number.isFinite(initialScope)
+        && initialScope >= this.acceptedWork,
         'invalid initial understood scope'
       );
+      this.project.correctUnderstoodScope(initialScope - this.project.understoodScope);
       if (this.channels.scopeKnown(1e-12)) {
         check(
-          Math.abs(this.understoodScope - this.configuration.T0) < 1e-8,
+          Math.abs(this.project.understoodScope - this.project.actualScope) < 1e-8,
           'perfect understanding requires the true scope estimate'
         );
       }
@@ -263,32 +260,36 @@ class Simulation {
     );
   }
 
-  private exposedWork() {
-    return this.acceptedWork + this.codeReview.pendingWork;
+  private get acceptedWork(): number {
+    return this.project.completedWork - this.codeReview.pendingWork;
   }
 
-  private resolutionContext(exposedWork = this.exposedWork()): ResolutionContext {
+  private get remainingWork(): number {
+    return Math.max(0, this.project.understoodScope - this.project.completedWork);
+  }
+
+  private resolutionContext(exposedWork = this.project.completedWork): ResolutionContext {
     return {
       exposedWork,
-      understoodScope: this.understoodScope,
+      understoodScope: this.project.understoodScope,
       remainingImplementation: this.remainingWork,
     };
   }
 
   private actualRemaining(): number {
-    return Math.max(0, Math.max(0, this.actualScope) - this.alignmentNeeds.validImplementation());
+    return Math.max(0, this.project.actualScope - this.alignmentNeeds.validImplementation());
   }
 
   private actualState() {
     return ({
-      actualScope: Math.max(0, this.actualScope),
+      actualScope: this.project.actualScope,
       actualRemainingWork: this.actualRemaining(),
       ...(this.fixedScope ? {
-        actual_useful_work: Math.max(0, this.configuration.T0 - this.actualRemaining()),
+        actual_useful_work: Math.max(0, this.project.actualScope - this.actualRemaining()),
         actual_unnecessary_work: Math.max(
           0,
-          this.exposedWork()
-          - (this.configuration.T0 - this.actualRemaining())
+          this.project.completedWork
+          - (this.project.actualScope - this.actualRemaining())
         )
       } : {})
     });
@@ -300,12 +301,12 @@ class Simulation {
         action,
         expenditure: this.expenditure,
         acceptedWork: this.acceptedWork,
-        understoodScope: this.understoodScope,
+        understoodScope: this.project.understoodScope,
         ...(this.codeReview.required
           ? { pendingWork: this.codeReview.pendingWork, day: this.elapsed }
           : {}),
         ...this.channels.confidenceSummary,
-        ...(this.trackActualScope ? this.actualState() : {}),
+        ...(this.fixedScope ? this.actualState() : {}),
         open_alignment_needs: this.alignmentNeeds.questions.length + this.alignmentNeeds.implementations.length
           + this.codeReview.pendingCount,
         open_implementation_needs: this.alignmentNeeds.implementations.length + this.codeReview.pendingCount,
@@ -323,7 +324,7 @@ class Simulation {
 
   private schedulePosition(): number {
     return this.detectionPolicy.position(
-      this.elapsed, this.exposedWork(), this.understoodScope);
+      this.elapsed, this.project.completedWork, this.project.understoodScope);
   }
 
   private closeDetectionPeriod(): void {
@@ -365,22 +366,15 @@ class Simulation {
 
   private discoveryContext(): DiscoveryContext {
     return {
-      exposedWork: this.exposedWork(),
-      understoodScope: this.understoodScope,
-      actual: this.trackActualScope
-        ? {scope: this.actualScope, validWork: this.alignmentNeeds.validImplementation()}
+      exposedWork: this.project.completedWork,
+      understoodScope: this.project.understoodScope,
+      actual: this.fixedScope
+        ? {scope: this.project.actualScope, validWork: this.alignmentNeeds.validImplementation()}
         : undefined,
       scopeGap: this.fixedScope
-        ? this.configuration.T0 - this.understoodScope - this.alignmentNeeds.knownScopeCorrection()
+        ? this.project.actualScope - this.project.understoodScope - this.alignmentNeeds.knownScopeCorrection()
         : undefined,
     };
-  }
-
-  private recordQuestion(need: AlignmentNeed): void {
-    if (this.trackActualScope && !this.fixedScope) {
-      this.actualScope += need.resolve(this.resolutionContext()).scopeCorrection;
-    }
-    this.queue.add(need);
   }
 
   private createInvestmentContext(): InvestmentContext {
@@ -403,36 +397,30 @@ class Simulation {
 
   private reconcileDiscoveredScope(): void {
     if (this.fixedScope && this.channels.scopeKnown(1e-10)) {
-      const correction = this.configuration.T0 - this.understoodScope
+      const correction = this.project.actualScope - this.project.understoodScope
         - this.alignmentNeeds.knownScopeCorrection();
       if (Math.abs(correction) > 1e-9) {
-        this.understoodScope += correction;
+        const previousRemaining = this.remainingWork;
+        this.project.correctUnderstoodScope(correction);
         this.scopeCorrectionUnits += correction;
-        this.alignmentNeeds.resizeImplementation(
-          Math.max(0, this.understoodScope - this.exposedWork()));
+        this.alignmentNeeds.resizeImplementation(previousRemaining);
       }
     }
   }
 
   private applyResolution(resolution: Resolution): number {
-    const {scopeCorrection} = resolution;
+    const previousRemaining = this.remainingWork;
     const loss = resolution.implementationInvalidated;
-    const fraction = this.exposedWork() > 0 ? loss / this.exposedWork() : 0;
-    this.acceptedWork -= fraction * this.acceptedWork;
+    const fraction = this.project.completedWork > 0
+        ? loss / this.project.completedWork : 0;
+    this.project.invalidateWork(loss);
     this.codeReview.invalidate(fraction);
-    const appliedScopeCorrection = Math.max(-this.understoodScope, scopeCorrection);
-    this.understoodScope += appliedScopeCorrection;
-    // Normally resolution transfers an already-realized change into T.
-    // If clipping prevents removing nonexistent scope, reconcile the
-    // excess with the scalar so it cannot create phantom work.
-    if (this.trackActualScope && !this.fixedScope) {
-      this.actualScope += appliedScopeCorrection - scopeCorrection;
-    }
+    const appliedScopeCorrection = this.project.correctUnderstoodScope(
+        resolution.scopeCorrection);
     this.invalidatedWorkUnits += loss;
     this.scopeCorrectionUnits += appliedScopeCorrection;
     this.alignmentNeeds.resizeImplementation(
-      Math.max(0, this.understoodScope - this.exposedWork()),
-      resolution.createNeeds());
+        previousRemaining, resolution.createNeeds());
     if (appliedScopeCorrection > 0 && !this.fixedScope) {
       this.channels.addScope(appliedScopeCorrection);
     }
@@ -443,7 +431,7 @@ class Simulation {
   private snapshot(): Snapshot {
     return ({
       acceptedWork: this.acceptedWork,
-      understoodScope: this.understoodScope,
+      understoodScope: this.project.understoodScope,
       hiddenNeeds: this.channels.hiddenNeeds,
       expenditure: this.expenditure,
       ...this.alignmentNeeds.snapshot(),
@@ -464,7 +452,7 @@ class Simulation {
       complete,
       {
         acceptedWork: this.acceptedWork,
-        understoodScope: this.understoodScope,
+        understoodScope: this.project.understoodScope,
         budget: this.budget,
         detectionEffortByChannel: this.detectionEffortByChannel,
         discoveryCounts: this.channels.discoveryCounts,
@@ -503,7 +491,7 @@ class Simulation {
         examinationPeriods: this.detectionPolicy.periods,
         timingDecisions: this.timingDecisions,
         timingDeferrals: this.timingDeferrals,
-        trackActualScope: this.trackActualScope,
+        trackActualScope: this.fixedScope,
         actualState: () => this.actualState(),
         initialActual: this.initialActual,
         fixedScope: this.fixedScope,
@@ -606,9 +594,7 @@ class Simulation {
       this.futureConfidenceAtFirstImplementation = this.channels.futureConfidence;
     }
     check(
-      Math.abs(remainingWork
-        - Math.max(0, this.understoodScope - this.exposedWork())) < 1e-6
-      && this.alignmentNeeds.identifiedWork <= remainingWork + 1e-6,
+      this.alignmentNeeds.identifiedWork <= remainingWork + 1e-6,
       'queue balance'
     );
 
@@ -625,9 +611,9 @@ class Simulation {
         resolutionEffort: this.resolutionEffort,
         reviewEffort: this.codeReview.effort,
         acceptedWork: this.acceptedWork,
-        understoodScope: this.understoodScope,
+        understoodScope: this.project.understoodScope,
         pendingWork: this.codeReview.pendingWork,
-        ...(this.trackActualScope ? this.actualState() : {})
+        ...(this.fixedScope ? this.actualState() : {})
       };
       this.checkpoints.push(checkpoint);
       this.options.onCheckpoint?.({...checkpoint}, this.snapshot());
@@ -666,9 +652,9 @@ class Simulation {
         this.expenditure - this.startingExpenditure - this.alignmentNeeds.buildingEffort -
         this.existingDetectionEffort - this.futureDetectionEffort - this.resolutionEffort - this.codeReview.effort
       ) < 1e-6 &&
-      Math.abs(this.acceptedWork - this.startingExposedWork - this.alignmentNeeds.builtUnits
+      Math.abs(this.project.completedWork - this.startingExposedWork - this.alignmentNeeds.builtUnits
         + this.invalidatedWorkUnits) < 1e-6 &&
-      Math.abs(this.understoodScope - this.startingScope
+      Math.abs(this.project.understoodScope - this.startingScope
         - this.scopeCorrectionUnits) < 1e-6,
       'accounting'
     );

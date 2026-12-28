@@ -12,7 +12,6 @@ interface ReviewExecution {
     'discoverQuestions' | 'learnByDoing'
   >;
   restoreComplexity(amount: number): NeedComplexity;
-  accept(amount: number): void;
 }
 
 /** Detection triggered by reviewing completed implementation. */
@@ -93,13 +92,11 @@ export class CodeReview {
     return batch.readyDay;
   }
 
-  /** Return the amount accepted immediately; otherwise hold it for review. */
-  recordWork(amount: number): number {
-    if (!this.required) {
-      return amount;
+  /** Hold completed work for review when required. */
+  recordWork(amount: number): void {
+    if (this.required) {
+      this.unsubmittedWork += amount;
     }
-    this.unsubmittedWork += amount;
-    return 0;
   }
 
   submit(elapsed: number, complexity?: NeedComplexity): void {
@@ -169,7 +166,6 @@ export class CodeReview {
     const expected = this.dependencies.channels.discoverByReview(probability);
     const found = this.dependencies.channels.discoverQuestions(Channel.CodeReview, expected);
     this.pendingReviews.shift();
-    this.dependencies.accept(batch.workUnits);
     this.reviewedBatches++;
     project.log('code_review', {accepted: batch.workUnits, found, cost, ...complexity});
   }

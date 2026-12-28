@@ -1,3 +1,4 @@
+import {hasFixedScope} from './config.js';
 import type {Config} from './config.js';
 import type {
   SimulationOptions,
@@ -48,7 +49,7 @@ export function deliveryQuality(
   }
   function evaluate(items: readonly AlignmentNeed[]): ConsequenceSummary {
     let validWork = acceptedWork;
-    let scope = configuration.world_model === 'fixed_scope'
+    let scope = hasFixedScope(configuration)
       ? configuration.T0
       : understoodScope;
     let missing = 0;
@@ -59,15 +60,15 @@ export function deliveryQuality(
       const resolution = need.resolve({exposedWork: validWork, understoodScope: scope});
       const {scopeCorrection, implementationInvalidated: loss} = resolution;
       validWork -= loss;
-      if (configuration.world_model !== 'fixed_scope') {
+      if (!hasFixedScope(configuration)) {
         scope += Math.max(-scope, scopeCorrection);
         missing += Math.max(0, scopeCorrection);
         removed += Math.max(0, -scopeCorrection);
       }
-      bugs += Number((configuration.world_model !== 'fixed_scope'
+      bugs += Number((!hasFixedScope(configuration)
         && scopeCorrection > 0)
         || loss > 0);
-      changes += Number((configuration.world_model !== 'fixed_scope'
+      changes += Number((!hasFixedScope(configuration)
         && scopeCorrection !== 0)
         || loss > 0);
     }

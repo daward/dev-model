@@ -31,21 +31,19 @@ test('one scope magnitude scales expected absolute scope changes in every channe
 
 test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.release?.implementationEffort,first.expenditure);near(r.release?.panicEffort,r.expenditure.total-first.expenditure);near(r.release?.panicPercentage,100*(r.expenditure.total-first.expenditure)/(p.T0/p.kB));assert.ok(r.release?.panicDays>=0);});
 
-test('scalar actual scope adds only realized scope changes and survives resolution',()=>{
- const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
+test('actual scope remains fixed across discovery and resolution',()=>{
+ const p=config({...simple,T0:104,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
  const snapshot={acceptedWork:100,understoodScope:100,hiddenNeeds:[0,1.5,0,0,1.5],expenditure:0,knownNeeds:[],totalBuiltUnits:0,nextBuildUnit:1};
  const r=simulate(p,42,{snapshot,trace:true,budget:10000});
- assert.equal(r.implementation.actual?.initialScope,100);assert.equal(r.implementation.actual?.initialRemainingWork,0);
- const review=r.events.find(e=>e.action==='review'),resolved=r.events.find(e=>e.action==='resolve');
- assert.equal(review.understoodScope,100);assert.equal(review.actualScope,104);assert.equal(review.actualRemainingWork,4);
- assert.equal(resolved.understoodScope,102);assert.equal(resolved.actualScope,104);
- assert.ok(resolved.cost>p.fR);
- near(r.implementation.actual?.scope,r.implementation.understoodScope);near(r.implementation.actual?.remainingWork,0);
+ assert.equal(r.implementation.actual?.initialScope,104);
+ assert.ok(r.events.some(e=>e.action==='review'));
+ assert.ok(r.events.every(e=>e.actualScope===104));
+ near(r.implementation.actual?.scope,104);
  near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution);
 });
 
 test('future examination uses realized remaining work while selection uses the existing estimate',()=>{
- const p=config({...simple,T0:100,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:100,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
+ const p=config({...simple,T0:120,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:100,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
  const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1.5,0,0,1.5],expenditure:0,knownNeeds:[{channel:1,resolutionWork:100,scopeCorrection:20,severity:0}],totalBuiltUnits:0,nextBuildUnit:1};
  const r=simulate(p,42,{snapshot,trace:true,budget:10000});
  const a=r.events[1];assert.equal(a.action,'review');assert.ok(a.cost>a.estimated_cost);

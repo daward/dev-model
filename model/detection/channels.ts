@@ -1,3 +1,4 @@
+import {hasFixedScope} from '../config.js';
 import {Channel, detectionChannels, isExisting} from '../types.js';
 import type {DetectionChannel as ChannelContract, NeedFactory, QuestionDiscovery, ResolutionContext} from '../types.js';
 import type {Config} from '../config.js';
@@ -22,7 +23,6 @@ interface ProjectExposure extends QuestionDiscovery {
 /** The channels share exposure, confidence and the transfer of hidden needs. */
 export class DetectionChannels implements DetectionExecution {
   private readonly channels: DetectionChannel[];
-  private readonly fixedScope: boolean;
   readonly tracksActualScope: boolean;
   private readonly discoveries = [0, 0, 0, 0, 0];
   readonly confidenceIntegral = [0, 0];
@@ -33,8 +33,7 @@ export class DetectionChannels implements DetectionExecution {
     private readonly project: ProjectExposure,
     private readonly streams: DiscoveryStreams,
   ) {
-    this.fixedScope = configuration.world_model === 'fixed_scope';
-    this.tracksActualScope = this.fixedScope || configuration.world_model === 'actual_scope';
+    this.tracksActualScope = hasFixedScope(configuration);
     this.channels = createDetectionChannels(configuration, channel => ({
       scope: this.initialExposure(channel),
       expectedHiddenNeeds: project.hiddenNeeds?.[channel],
@@ -42,7 +41,7 @@ export class DetectionChannels implements DetectionExecution {
   }
 
   private initialExposure(channel: Channel): number {
-    if (!this.fixedScope) {
+    if (!this.tracksActualScope) {
       return this.project.initialScope;
     }
     return isExisting(channel) ? this.project.initialAccepted
@@ -147,7 +146,7 @@ export class DetectionChannels implements DetectionExecution {
   }
 
   private decayEnabled(channel: Channel, workBuilt = 0): boolean {
-    return !this.fixedScope || !isExisting(channel) ||
+    return !this.tracksActualScope || !isExisting(channel) ||
         this.configuration.CI0 !== null ||
         this.project.context().exposedWork > 1e-9 || workBuilt > 0;
   }
