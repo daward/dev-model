@@ -8,6 +8,7 @@ import type {
   Channel,
   DetectionChannel,
   DiscoveryContext,
+  DeliveryAudit,
   ImplementationExecution,
   ImplementationNeed,
   ImplementationProgress,
@@ -21,6 +22,7 @@ import type {
   StoryResolution,
 } from '../types.js';
 import {createNeedFactory} from './factory.js';
+import {auditDelivery} from './audit.js';
 import {snapshotQuestion} from './question.js';
 import type {QuestionExecution} from './question.js';
 
@@ -132,6 +134,15 @@ export class AlignmentNeeds {
       understoodScope,
       remainingImplementation: this.remainingWork,
     };
+  }
+
+  audit(acceptedWork: number, hiddenNeeds: readonly number[]): DeliveryAudit {
+    return auditDelivery(this.configuration, {
+      acceptedWork,
+      understoodScope: this.project.state.understoodScope,
+      knownNeeds: this.questions,
+      hiddenNeeds,
+    }, this.factory, this.seed);
   }
 
   get invalidatedWork(): number {

@@ -1,0 +1,98 @@
+import {hasFixedScope} from '../config.js';
+import type {Config} from '../config.js';
+import {Streams, seedOf} from '../random.js';
+import {detectionChannels} from '../types.js';
+import type {
+  AlignmentNeed,
+  ConsequenceSummary,
+  DeliveryAudit,
+  NeedFactory,
+} from '../types.js';
+import {questionStatistics} from './question-distribution.js';
+
+/** Audit delivery quality using the observed needs and sampled latent needs. */
+export function auditDelivery(
+  configuration: Config,
+  state: {
+    acceptedWork: number;
+    understoodScope: number;
+    hiddenNeeds: readonly number[];
+    knownNeeds: readonly AlignmentNeed[];
+  },
+  factory: Pick<NeedFactory, 'discoverQuestion'>,
+  seed: number,
+): DeliveryAudit {
+  const {acceptedWork, understoodScope, hiddenNeeds, knownNeeds} = state;
+  const audit = new Streams(seedOf(seed, 104729, 987654321));
+  const latentNeeds: AlignmentNeed[] = [];
+  for (const channel of detectionChannels) {
+    for (let k = audit.poisson(hiddenNeeds[channel]); k > 0; k--) {
+      latentNeeds.push(factory.discoverQuestion(channel, audit.q, {
+        exposedWork: acceptedWork, understoodScope,
+      }));
+    }
+  }
+  const fixedScope = hasFixedScope(configuration);
+  const initial = {
+    acceptedWork,
+    scope: fixedScope ? configuration.T0 : understoodScope,
+  };
+  const known = evaluate(knownNeeds, initial, fixedScope);
+  const latent = evaluate(latentNeeds, initial, fixedScope);
+  const combined = evaluate([...knownNeeds, ...latentNeeds], initial, fixedScope);
+
+  return {
+    known,
+    latent,
+    combined,
+    knownConsequenceProbability: 1
+      - knownNeeds.reduce(
+        (confidence, need) => {
+          const {consequenceProbability: probability} =
+              questionStatistics(configuration, need.channel);
+          return confidence * (1 - probability);
+        },
+        1
+      ),
+    latentQuestions: latentNeeds.length,
+    repairEffort: combined.repair / configuration.kB,
+  };
+}
+
+function evaluate(
+  items: readonly AlignmentNeed[],
+  initial: {acceptedWork: number; scope: number},
+  fixedScope: boolean,
+): ConsequenceSummary {
+  let validWork = initial.acceptedWork;
+  let scope = initial.scope;
+  let missing = 0;
+  let removed = 0;
+  let bugs = 0;
+  let changes = 0;
+  for (const need of items) {
+    const resolution = need.resolve({exposedWork: validWork, understoodScope: scope});
+    const {scopeCorrection, implementationInvalidated: loss} = resolution;
+    validWork -= loss;
+    if (!fixedScope) {
+      scope += Math.max(-scope, scopeCorrection);
+      missing += Math.max(0, scopeCorrection);
+      removed += Math.max(0, -scopeCorrection);
+    }
+    bugs += Number((!fixedScope
+      && scopeCorrection > 0)
+      || loss > 0);
+    changes += Number((!fixedScope
+      && scopeCorrection !== 0)
+      || loss > 0);
+  }
+  return {
+    bugs,
+    changes,
+    invalidatedWork: initial.acceptedWork - validWork,
+    scopeAdded: missing,
+    scopeRemoved: removed,
+    repair: Math.max(0, scope - validWork),
+    surplus: Math.max(0, validWork - scope),
+  };
+}

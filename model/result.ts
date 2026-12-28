@@ -1,4 +1,3 @@
-import {hasFixedScope} from './config.js';
 import type {Config} from './config.js';
 import type {
   SimulationOptions,
@@ -9,7 +8,6 @@ import type {
   ImplementationSummary,
   ConfidenceSummary,
   AlignmentNeedsSummary,
-  ConsequenceSummary,
   DeliveryAudit,
   ReleaseSummary,
   ReviewSummary,
@@ -18,91 +16,8 @@ import type {
   StoryResolution,
 } from './types.js';
 import {sum} from './common.js';
-import {Channel, detectionChannels} from './types.js';
-import {Streams, seedOf} from './random.js';
-import {createNeedFactory, questionStatistics} from './alignment-needs/index.js';
-import type {AlignmentNeed} from './types.js';
-import {ReleasePolicy} from './release/index.js';
-import {createDetectionChannels} from './detection/index.js';
+import {Channel} from './types.js';
 
-/** Audit delivery quality using the observed needs and sampled latent needs. */
-export function deliveryQuality(
-  configuration: Config,
-  acceptedWork: number,
-  understoodScope: number,
-  hiddenNeeds: number[],
-  knownNeeds: readonly AlignmentNeed[],
-  seed: number,
-): DeliveryAudit {
-  const audit = new Streams(seedOf(seed, 104729, 987654321));
-  const factory = createNeedFactory(configuration, seed, {
-    releasePolicy: new ReleasePolicy(configuration),
-    channels: createDetectionChannels(configuration),
-  });
-  const latentNeeds: AlignmentNeed[] = [];
-  for (const channel of detectionChannels) {
-    for (let k = audit.poisson(hiddenNeeds[channel]); k > 0; k--) {
-      latentNeeds.push(factory.discoverQuestion(channel, audit.q, {
-        exposedWork: acceptedWork, understoodScope,
-      }));
-    }
-  }
-  function evaluate(items: readonly AlignmentNeed[]): ConsequenceSummary {
-    let validWork = acceptedWork;
-    let scope = hasFixedScope(configuration)
-      ? configuration.T0
-      : understoodScope;
-    let missing = 0;
-    let removed = 0;
-    let bugs = 0;
-    let changes = 0;
-    for (const need of items) {
-      const resolution = need.resolve({exposedWork: validWork, understoodScope: scope});
-      const {scopeCorrection, implementationInvalidated: loss} = resolution;
-      validWork -= loss;
-      if (!hasFixedScope(configuration)) {
-        scope += Math.max(-scope, scopeCorrection);
-        missing += Math.max(0, scopeCorrection);
-        removed += Math.max(0, -scopeCorrection);
-      }
-      bugs += Number((!hasFixedScope(configuration)
-        && scopeCorrection > 0)
-        || loss > 0);
-      changes += Number((!hasFixedScope(configuration)
-        && scopeCorrection !== 0)
-        || loss > 0);
-    }
-    return {
-      bugs,
-      changes,
-      invalidatedWork: acceptedWork - validWork,
-      scopeAdded: missing,
-      scopeRemoved: removed,
-      repair: Math.max(0, scope - validWork),
-      surplus: Math.max(0, validWork - scope),
-    };
-  }
-  const known = evaluate(knownNeeds);
-  const latent = evaluate(latentNeeds);
-  const combined = evaluate([...knownNeeds, ...latentNeeds]);
-
-  return {
-    known,
-    latent,
-    combined,
-    knownConsequenceProbability: 1
-      - knownNeeds.reduce(
-        (confidence, need) => {
-          const {consequenceProbability: probability} =
-              questionStatistics(configuration, need.channel);
-          return confidence * (1 - probability);
-        },
-        1
-      ),
-    latentQuestions: latentNeeds.length,
-    repairEffort: combined.repair / configuration.kB,
-  };
-}
 interface ActualState {
   actualScope: number;
   actualRemainingWork: number;
@@ -136,8 +51,6 @@ interface ResultState {
   startingScope: number;
   reviewRequired: boolean;
   scheduled: boolean;
-  trackActualScope: boolean;
-  fixedScope: boolean;
   detectionEffortByChannel: number[];
   discoveryCounts: number[];
   hiddenNeeds: number[];
@@ -150,7 +63,7 @@ interface ResultState {
   firstImplementationDay: number | undefined;
   existingConfidenceAtFirstImplementation: number | undefined;
   futureConfidenceAtFirstImplementation: number | undefined;
-  pendingWork: () => number;
+  pendingWork: number;
   implementation: {
     count: number;
     added: number;
@@ -159,16 +72,17 @@ interface ResultState {
     resolved: StoryResolution[];
   };
   pendingReviewCount: number;
-  knownNeeds: readonly AlignmentNeed[];
-  actualState: () => ActualState;
-  initialActual: ActualState | undefined;
+  openQuestions: number;
+  audit?: DeliveryAudit;
+  actual?: {
+    initial: ActualState;
+    current: ActualState;
+  };
   checkpoints: ResearchCheckpoint[];
   events: Event[];
 }
-function summarizeExpenditure(
-  state: ResultState,
-  audit: DeliveryAudit | undefined,
-): ExpenditureSummary {
+function summarizeExpenditure(state: ResultState): ExpenditureSummary {
+  const {audit} = state;
   const detection = state.detectionEffortByChannel;
   return {
     total: state.expenditure,
@@ -182,7 +96,7 @@ function summarizeExpenditure(
     existingHowDetection: detection[Channel.ExistingHow],
     futureHowDetection: detection[Channel.FutureHow],
     beforeFirstBuild: state.firstBuild ?? 0,
-    ...(state.fixedScope && audit ? {
+    ...(state.actual && audit ? {
       includingRemainingBuild: state.expenditure + audit.repairEffort,
     } : {}),
   };
@@ -191,14 +105,17 @@ function summarizeExpenditure(
 function summarizeActualImplementation(
   configuration: Config,
   state: ResultState,
-  audit: DeliveryAudit | undefined,
-): ActualImplementation {
-  const actual = state.actualState();
+): ActualImplementation | undefined {
+  if (!state.actual) {
+    return undefined;
+  }
+  const {initial, current: actual} = state.actual;
+  const {audit} = state;
   const result: ActualImplementation = {
     scope: actual.actualScope,
     remainingWork: actual.actualRemainingWork,
-    initialScope: state.initialActual!.actualScope,
-    initialRemainingWork: state.initialActual!.actualRemainingWork,
+    initialScope: initial.actualScope,
+    initialRemainingWork: initial.actualRemainingWork,
     ...(actual.actual_useful_work === undefined ? {} : {
       usefulWork: actual.actual_useful_work,
     }),
@@ -207,7 +124,7 @@ function summarizeActualImplementation(
     }),
   };
   // Audit estimates latent incorrect work once; there is no latent scope to add.
-  if (state.fixedScope && audit) {
+  if (audit) {
     const usefulWork = configuration.T0 - audit.combined.repair;
     const unnecessaryWork = Math.max(0, state.acceptedWork - usefulWork);
     result.remainingWork = audit.combined.repair;
@@ -224,9 +141,9 @@ function summarizeActualImplementation(
 function summarizeImplementation(
   configuration: Config,
   state: ResultState,
-  audit: DeliveryAudit | undefined,
   trace: boolean,
 ): ImplementationSummary {
+  const actual = summarizeActualImplementation(configuration, state);
   return {
     acceptedWork: state.acceptedWork,
     understoodScope: state.understoodScope,
@@ -236,10 +153,7 @@ function summarizeImplementation(
     storiesCompleted: state.implementation.completed,
     storiesCancelled: state.implementation.cancelled,
     storiesAdded: state.implementation.added,
-    ...(state.fixedScope ? {initialUnderstoodScope: state.startingScope} : {}),
-    ...(state.trackActualScope ? {
-      actual: summarizeActualImplementation(configuration, state, audit),
-    } : {}),
+    ...(actual ? {initialUnderstoodScope: state.startingScope, actual} : {}),
     ...(trace ? {resolvedStories: state.implementation.resolved} : {}),
   };
 }
@@ -281,10 +195,10 @@ function summarizeAlignmentNeeds(state: ResultState): AlignmentNeedsSummary {
       state.implementation.count + state.pendingReviewCount;
   return {
     identified: state.initialIdentified + state.implementation.added + sum(discoveries),
-    open: implementationOpen + state.knownNeeds.length,
+    open: implementationOpen + state.openQuestions,
     implementationIdentified: state.implementation.added,
     implementationOpen,
-    openQuestions: state.knownNeeds.length,
+    openQuestions: state.openQuestions,
     existingQuestions: discoveries[Channel.ExistingWhat] +
         discoveries[Channel.CodeReview] + discoveries[Channel.ExistingHow],
     futureQuestions: discoveries[Channel.FutureWhat] +
@@ -326,26 +240,17 @@ function summarizeReviews(state: ResultState): ReviewSummary {
     peakPending: state.peakPending,
     meanPending: state.pendingArea /
         Math.max(1e-12, state.elapsed - state.startElapsed),
-    pendingWork: state.pendingWork(),
+    pendingWork: state.pendingWork,
   };
 }
 
 /** Build the simulation outcome from the final observed state. */
 export function assembleResult(
   configuration: Config,
-  seed: number,
   options: SimulationOptions,
-  complete: boolean,
   state: ResultState,
 ): SimulationResult {
-  const audit = complete ? deliveryQuality(
-    configuration,
-    state.acceptedWork,
-    state.understoodScope,
-    state.hiddenNeeds,
-    state.knownNeeds,
-    seed,
-  ) : undefined;
+  const {audit} = state;
   const release = summarizeRelease(configuration, state);
   const timing: TimingSummary | undefined =
       state.scheduled || options.timingLookahead ? {
@@ -359,9 +264,9 @@ export function assembleResult(
     days: state.reviewRequired
       ? state.elapsed
       : state.expenditure / configuration.R,
-    expenditure: summarizeExpenditure(state, audit),
+    expenditure: summarizeExpenditure(state),
     implementation: summarizeImplementation(
-      configuration, state, audit, options.trace ?? false),
+      configuration, state, options.trace ?? false),
     confidence: summarizeConfidence(configuration, state),
     alignmentNeeds: summarizeAlignmentNeeds(state),
     ...(audit ? {audit} : {}),

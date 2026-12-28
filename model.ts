@@ -1,14 +1,14 @@
 /** Stable public entry point for the Continuous Alignment model. */
 import type {Config} from './model/config.js';
 import {
-  createNeedFactory as assembleNeedFactory, questionStatistics,
+  createNeedFactory as assembleNeedFactory, questionStatistics, auditDelivery,
 } from './model/alignment-needs/index.js';
 import {ReleasePolicy} from './model/release/index.js';
 import {createDetectionChannels} from './model/detection/index.js';
 import {
   forecast as projectForecast, simulateWithForecasts,
 } from './model/forecast/index.js';
-import type {ForecastOptions, NeedFactoryContext, Options, Snapshot} from './model/types.js';
+import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, Snapshot} from './model/types.js';
 
 export { config, defaults } from './model/config.js';
 export type {
@@ -43,7 +43,6 @@ export type {
 } from './model/types.js';
 export {buildMultiplier} from './model/random.js';
 export {InvestmentQueue} from './model/investment-queue.js';
-export { deliveryQuality } from './model/result.js';
 export type {
   PendingReview,
   Snapshot,
@@ -67,6 +66,20 @@ export function createNeedFactory(
     releasePolicy: new ReleasePolicy(configuration),
     channels: createDetectionChannels(configuration),
   });
+}
+
+/** Audit a supplied state without running a simulation. */
+export function deliveryQuality(
+  configuration: Config,
+  acceptedWork: number,
+  understoodScope: number,
+  hiddenNeeds: number[],
+  knownNeeds: readonly AlignmentNeed[],
+  seed: number,
+) {
+  return auditDelivery(configuration, {
+    acceptedWork, understoodScope, hiddenNeeds, knownNeeds,
+  }, createNeedFactory(configuration, seed), seed);
 }
 
 export function forecast(

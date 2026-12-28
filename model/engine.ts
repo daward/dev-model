@@ -393,9 +393,7 @@ class Simulation {
   private result(complete: boolean) {
     return assembleResult(
       this.configuration,
-      this.seed,
       this.options,
-      complete,
       {
         acceptedWork: this.acceptedWork,
         understoodScope: this.project.understoodScope,
@@ -412,7 +410,7 @@ class Simulation {
         reviewedBatches: this.codeReview.batches,
         peakPending: this.peakPending,
         pendingArea: this.pendingArea,
-        pendingWork: () => this.codeReview.pendingWork,
+        pendingWork: this.codeReview.pendingWork,
         invalidatedWorkUnits: this.alignmentNeeds.invalidatedWork,
         scopeCorrectionUnits: this.alignmentNeeds.correctedScope,
         buildingEffort: this.alignmentNeeds.buildingEffort,
@@ -432,15 +430,17 @@ class Simulation {
         futureConfidenceAtFirstImplementation: this.futureConfidenceAtFirstImplementation,
         initialIdentified: this.initialIdentified,
         pendingReviewCount: this.codeReview.pendingCount,
-        knownNeeds: this.alignmentNeeds.questions,
+        openQuestions: this.alignmentNeeds.questions.length,
+        audit: complete
+            ? this.alignmentNeeds.audit(this.acceptedWork, this.channels.hiddenNeeds)
+            : undefined,
         scheduled: this.detectionPolicy.scheduled,
         examinationPeriods: this.detectionPolicy.periods,
         timingDecisions: this.timingDecisions,
         timingDeferrals: this.timingDeferrals,
-        trackActualScope: this.fixedScope,
-        actualState: () => this.actualState(),
-        initialActual: this.initialActual,
-        fixedScope: this.fixedScope,
+        actual: this.initialActual
+            ? {initial: this.initialActual, current: this.actualState()}
+            : undefined,
         startingScope: this.startingScope,
         checkpointTargets: this.checkpointTargets,
         checkpoints: this.checkpoints,
