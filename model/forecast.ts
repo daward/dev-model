@@ -2,7 +2,7 @@ import type { Config } from './config.js';
 import type { Snapshot } from './types.js';
 import { sum } from './common.js';
 import { Channel } from './economics.js';
-import {questionStatistics} from './alignment-need.js';
+import {questionStatistics} from './alignment-needs/index.js';
 /** A forecast starts with observed needs, not hidden actual scope or resampled
  * consequences that have already been discovered. */
 export function forecastConfig(

@@ -2,7 +2,7 @@ import type {Config} from './config.js';
 import {check, sum} from './common.js';
 import {implementationComplexity} from './complexity.js';
 import type {NeedComplexity} from './complexity.js';
-import type {AlignmentNeed, ResolutionContext} from './alignment-need.js';
+import type {AlignmentNeed, ResolutionContext} from './alignment-needs/index.js';
 
 export interface StoryResolution extends NeedComplexity {
   initial: number;

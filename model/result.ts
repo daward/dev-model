@@ -21,8 +21,8 @@ import type {BuildQueue} from './build-queue.js';
 import {sum} from './common.js';
 import {Channel, confidence, ids} from './economics.js';
 import {Streams, seedOf} from './random.js';
-import {createNeedFactory, questionStatistics} from './alignment-need.js';
-import type {AlignmentNeed} from './alignment-need.js';
+import {createNeedFactory, questionStatistics} from './alignment-needs/index.js';
+import type {AlignmentNeed} from './alignment-needs/index.js';
 
 /** Audit delivery quality using the observed needs and sampled latent needs. */
 export function deliveryQuality(

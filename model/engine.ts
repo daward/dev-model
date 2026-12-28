@@ -42,8 +42,8 @@ import {
   createNeedFactory,
   questionStatistics,
   snapshotQuestion,
-} from './alignment-need.js';
-import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-need.js';
+} from './alignment-needs/index.js';
+import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-needs/index.js';
 import {examinationSize, implementationComplexity, questionComplexity} from './complexity.js';
 import type {NeedComplexity} from './complexity.js';
 import { acceptancePlan, acceptanceIncrement } from './acceptance.js';

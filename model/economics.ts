@@ -5,7 +5,7 @@ import {
   examinationSize,
 } from './complexity.js';
 import type {NeedComplexity} from './complexity.js';
-import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-need.js';
+import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-needs/index.js';
 export {Channel, detectionChannels, ids, isExisting} from './channels.js';
 
 const channelConfiguration = (configuration: Config, channel: number) => configuration.channels?.[detectionChannels.indexOf(channel)];

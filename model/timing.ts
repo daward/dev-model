@@ -1,4 +1,4 @@
-import type {AlignmentNeed} from './alignment-need.js';
+import type {AlignmentNeed} from './alignment-needs/index.js';
 export type Candidate = {
   kind: 'review' | 'resolve';
   channel: number;
