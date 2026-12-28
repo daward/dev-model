@@ -6,6 +6,7 @@ import {
   effectiveConfidenceDecay,
 } from './configuration.js';
 import {DetectionInvestment} from './detection.js';
+import type {DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
 import type {Detection, DetectionChannel as ChannelContract, NeedFactory, ResolutionContext} from '../types.js';
@@ -135,10 +136,25 @@ export class DetectionChannel implements ChannelContract {
   }
 
   /** Offer the most valuable amount of detection effort in this channel. */
-  opportunity(
-    context: DetectionContext,
-    checkpoint: boolean,
-  ): Detection | undefined {
+  investment(context: () => DetectionContext, checkpoint = false): Detection {
+    return new DetectionInvestment(this, () => this.quote(context(), checkpoint));
+  }
+
+  implementationDiscovery(context: () => ResolutionContext): Detection | undefined {
+    if (this.id !== Channel.FutureWhat) {
+      return undefined;
+    }
+    return new DetectionInvestment(this, () => {
+      const {understoodScope, exposedWork} = context();
+      return {effort: this.efficientEffort(understoodScope - exposedWork), value: 0};
+    });
+  }
+
+  investmentForEffort(effort: number, physicalEffort = false): Detection {
+    return new DetectionInvestment(this, () => ({effort, value: 0}), physicalEffort);
+  }
+
+  private quote(context: DetectionContext, checkpoint: boolean): DetectionQuote | undefined {
     const {exposedWork, understoodScope} = context.project;
     const scope = isExisting(this.id) ? exposedWork : understoodScope - exposedWork;
     const projection = this.projection(scope);
@@ -147,15 +163,13 @@ export class DetectionChannel implements ChannelContract {
       return undefined;
     }
     const value = this.valuePerDiscovery(context);
+    const priority = checkpoint ? 1 : this.priority;
     const investments = projection.opportunities(this.expectedHiddenNeeds).map(
-        option => new DetectionInvestment({
-          channel: this.id,
+        option => ({
           effort: option.effort,
-          cost: option.cost,
-          benefit: option.expectedDiscoveries * value,
-          priority: checkpoint ? 1 : this.priority,
+          value: option.expectedDiscoveries * value - priority * option.cost,
         }));
-    return bestBy(investments, investment => investment.economicValue());
+    return bestBy(investments, investment => investment.value);
   }
 
   /** Expected savings from discovery now instead of later feedback. */

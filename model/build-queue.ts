@@ -69,6 +69,34 @@ export class BuildQueue {
     return this.#items[0]?.need;
   }
 
+  availableInvestments(): ImplementationNeed[] {
+    const active = this.#items[0];
+    if (active && active.built > 0) {
+      // Finish a partially implemented need before starting another, so its
+      // accumulated review effort and progress stay together.
+      return [active.need];
+    }
+    return this.#items.map(item => item.need);
+  }
+
+  select(need: ImplementationNeed): void {
+    const index = this.#items.findIndex(item => item.need === need);
+    check(index >= 0 && (index === 0 || this.#items[0].built === 0),
+      'implementation need is not available');
+    if (index > 0) {
+      const item = this.#items[index];
+      this.#items.splice(index, 1);
+      this.#items.unshift(item);
+    }
+  }
+
+  nextAmount(limit: number): number {
+    const item = this.#items[0];
+    check(!!item && item.remaining > 1e-9,
+      'building requires detected implementation work');
+    return Math.min(limit, item.remaining);
+  }
+
   nextBuild(limit: number, context: ResolutionContext) {
     const item = this.#items[0];
     check(!!item && item.remaining > 1e-9,

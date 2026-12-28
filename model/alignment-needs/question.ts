@@ -9,6 +9,7 @@ import type {
   DiscoveryContext,
   DetectionChannel,
   EstimatedQuestion,
+  InvestmentContext,
   NeedFactory,
   QuestionSnapshot,
   Resolution,
@@ -172,6 +173,20 @@ class Question implements EstimatedQuestion {
   economicValue(): number {
     const {now, later} = this.remainingExpenditure(this.readContext());
     return later - now + this.cost() - this.resolutionPriority * this.cost();
+  }
+
+  execute(project: InvestmentContext): void {
+    const cost = this.cost();
+    project.resolution.spend(cost);
+    project.resolution.remove(this);
+    const resolution = this.resolve(this.readContext());
+    const appliedCorrection = project.resolution.apply(resolution);
+    project.log('resolve', {
+      channel: this.channel,
+      n: appliedCorrection,
+      invalidatedWork: resolution.implementationInvalidated,
+      ...(project.tracksActualScope ? {cost} : {}),
+    });
   }
 
   /** Compare resolving now with carrying this question to release. */

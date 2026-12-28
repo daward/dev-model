@@ -1,7 +1,7 @@
 import {Channel} from '../types.js';
 import type {Config} from '../config.js';
 import {Random, seedOf} from '../random.js';
-import type {ImplementationNeed, NeedComplexity, NeedFactory, Resolution, ResolutionContext} from '../types.js';
+import type {ImplementationNeed, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext} from '../types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -133,6 +133,14 @@ class Implementation implements ImplementationNeed {
   economicValue(): number {
     // Required implementation is the baseline against which savings are measured.
     return 0;
+  }
+
+  execute(project: InvestmentContext): void {
+    const amount = project.implementation.amount(this);
+    const cost = this.cost() * (amount / this.amount)
+        * project.implementation.multiplier();
+    project.implementation.spend(cost, amount);
+    project.implementation.complete(amount, cost);
   }
 
   resolve(): Resolution {

@@ -29,6 +29,34 @@ export function isExisting(channel: Channel): boolean {
 /** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
   economicValue(): number;
+  execute(project: InvestmentContext): void;
+}
+
+/** Project state changes available to investments during execution. */
+export interface InvestmentContext {
+  spend(effort: number): void;
+  readonly tracksActualScope: boolean;
+  detection: {
+    scope(channel: Channel): number;
+    actualScope(channel: Channel): number;
+    spend(channel: Channel, effort: number): number;
+    recordEffort(channel: Channel, effort: number): void;
+    discoverQuestions(channel: Channel, expected: number): number;
+    reconcileScope(channel: Channel): void;
+    discoverImplementation(probability: number): void;
+  };
+  resolution: {
+    spend(effort: number): void;
+    remove(need: AlignmentNeed): void;
+    apply(resolution: Resolution): number;
+  };
+  implementation: {
+    amount(need: ImplementationNeed): number;
+    multiplier(): number;
+    spend(effort: number, amount: number): void;
+    complete(amount: number, effort: number): void;
+  };
+  log(action: string, details?: Record<string, number>): void;
 }
 
 /** Channel information required by discovered questions. */
@@ -41,7 +69,6 @@ export interface DetectionChannel {
 export interface Detection extends Investment {
   readonly kind: 'detection';
   readonly channel: Channel;
-  readonly effort: number;
 }
 
 /** Detection effort selected for meeting release confidence. */
