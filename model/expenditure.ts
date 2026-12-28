@@ -1,0 +1,68 @@
+import {check} from './common.js';
+import type {Config} from './config.js';
+import type {SimulationOptions} from './types.js';
+
+/** Tracks paid effort and elapsed time, including unpaid waiting. */
+export class Expenditure {
+  readonly limit: number;
+  private readonly capacity: number;
+  private readonly initialEffort: number;
+  private readonly initialDay: number;
+  private spent: number;
+  private day: number;
+
+  constructor(
+    configuration: Config,
+    options: Pick<SimulationOptions, 'snapshot' | 'budget'>,
+  ) {
+    this.capacity = configuration.R;
+    this.limit = options.budget ?? 10 * configuration.T0 / configuration.kB;
+    this.spent = options.snapshot?.expenditure ?? 0;
+    this.day = options.snapshot?.elapsedDays ?? this.spent / this.capacity;
+    this.initialEffort = this.spent;
+    this.initialDay = this.day;
+  }
+
+  get effort(): number {
+    return this.spent;
+  }
+
+  get elapsedDays(): number {
+    return this.day;
+  }
+
+  get effortSinceStart(): number {
+    return this.spent - this.initialEffort;
+  }
+
+  get elapsedSinceStart(): number {
+    return this.day - this.initialDay;
+  }
+
+  get workingDays(): number {
+    return this.spent / this.capacity;
+  }
+
+  get workingDaysSinceStart(): number {
+    return this.effortSinceStart / this.capacity;
+  }
+
+  spend<T>(effort: number, work: (days: number) => T): T {
+    if (this.spent + effort > this.limit + 1e-8) {
+      throw Error('resource limit');
+    }
+    const days = effort / this.capacity;
+    const result = work(days);
+    this.spent += effort;
+    this.day += days;
+    return result;
+  }
+
+  idleUntil(day: number, observe: (days: number) => void): number {
+    const duration = Math.max(0, day - this.day);
+    check(duration > 0, 'nonpositive idle');
+    observe(duration);
+    this.day += duration;
+    return duration;
+  }
+}
