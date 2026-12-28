@@ -2,6 +2,7 @@ import type {Config} from '../config.js';
 import {Channel} from '../channels.js';
 import {Random, seedOf} from '../random.js';
 import type {AlignmentNeed} from './alignment-need.js';
+import type {Resolution} from './types.js';
 
 /** Creation and sizing of identified implementation work. */
 export function createImplementationFactory(
@@ -21,18 +22,7 @@ export function createImplementationFactory(
   }
 
   function implementation(amount: number): AlignmentNeed {
-    const cost = amount / configuration.kB;
-    return Object.freeze({
-      kind: 'implementation' as const,
-      channel: Channel.FutureWhat,
-      cost: () => cost,
-      resolve: () => ({
-        implementationAdded: amount,
-        implementationInvalidated: 0,
-        scopeCorrection: 0,
-        newNeeds: [],
-      }),
-    });
+    return Object.freeze(new Implementation(amount, configuration.kB));
   }
 
   function split(work: number, index: number): AlignmentNeed[] {
@@ -75,3 +65,28 @@ export function createImplementationFactory(
   };
 }
 
+/** Identified implementation work. Execution progress is owned by the queue. */
+class Implementation implements AlignmentNeed {
+  readonly kind = 'implementation';
+  readonly channel = Channel.FutureWhat;
+  readonly #amount: number;
+  readonly #cost: number;
+
+  constructor(amount: number, buildingRate: number) {
+    this.#amount = amount;
+    this.#cost = amount / buildingRate;
+  }
+
+  cost(): number {
+    return this.#cost;
+  }
+
+  resolve(): Resolution {
+    return {
+      implementationAdded: this.#amount,
+      implementationInvalidated: 0,
+      scopeCorrection: 0,
+      newNeeds: [],
+    };
+  }
+}

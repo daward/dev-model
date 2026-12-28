@@ -1,5 +1,5 @@
 import type {Config} from '../config.js';
-import {createImplementationFactory} from './implementation-need.js';
+import {createImplementationFactory} from './implementation.js';
 import {createQuestionFactory} from './question.js';
 import type {NeedFactory} from './types.js';
 
