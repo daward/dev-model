@@ -163,9 +163,90 @@ export interface Result {
   storiesAdded: number;
   /** Implementation built during this simulation (work units). */
   builtUnits: number;
-  [metricName: string]:
-      number | Forecast[] | ResearchCheckpoint[] | Event[] |
-      StoryResolution[] | undefined;
+  /** Maximum expenditure allowed by the simulation (person-days). */
+  expenditure_limit: number;
+  /** Detection expenditure by channel (person-days). */
+  examination_existing_what: number;
+  examination_future_what: number;
+  examination_existing_how: number;
+  examination_future_how: number;
+  /** Discovered alignment needs by channel. */
+  discoveries_existing_what: number;
+  discoveries_future_what: number;
+  discoveries_existing_how: number;
+  discoveries_future_how: number;
+  codeReviewQuestions: number;
+  /** Final confidence by detection channel. */
+  existingWhatConfidence: number;
+  existingHowConfidence: number;
+  futureWhatConfidence: number;
+  futureHowConfidence: number;
+
+  // Review accounting is present only when mandatory review is enabled.
+  reviewEffort?: number;
+  idle_days?: number;
+  reviewed_batches?: number;
+  peak_pending?: number;
+  mean_pending?: number;
+  pending_investment?: number;
+
+  /** Number of discovered needs still unresolved. */
+  open_questions: number;
+  // Delivery audit metrics are absent if the simulation does not complete.
+  /** Probability that at least one known need has a consequence. */
+  known_U?: number;
+  latent_questions?: number;
+  known_bugs?: number;
+  known_changes?: number;
+  known_invalidated?: number;
+  known_scope_added?: number;
+  known_scope_removed?: number;
+  known_repair?: number;
+  known_surplus?: number;
+  latent_bugs?: number;
+  latent_changes?: number;
+  latent_invalidated?: number;
+  latent_scope_added?: number;
+  latent_scope_removed?: number;
+  latent_repair?: number;
+  latent_surplus?: number;
+  qa_bugs?: number;
+  qa_changes?: number;
+  qa_invalidated?: number;
+  qa_scope_added?: number;
+  qa_scope_removed?: number;
+  qa_repair?: number;
+  qa_surplus?: number;
+  qa_build_effort?: number;
+
+  // Release panic is measured only once implementation first finishes.
+  first_implementation_effort?: number;
+  first_implementation_day?: number;
+  first_implementation_CI?: number;
+  first_implementation_CF?: number;
+  release_panic_effort?: number;
+  release_panic_pct?: number;
+  release_panic_days?: number;
+
+  alignment_needs_identified: number;
+  alignment_needs_open: number;
+  implementation_needs_identified: number;
+  implementation_needs_open: number;
+  examination_periods?: number;
+  timing_decisions?: number;
+  timing_deferrals?: number;
+
+  // Scope and delivery accounting depend on the selected world model.
+  actualScope?: number;
+  actualRemainingWork?: number;
+  initial_actual_scope?: number;
+  initial_actual_remaining_work?: number;
+  initial_understood_scope?: number;
+  actual_useful_work?: number;
+  actual_unnecessary_work?: number;
+  total_building_waste_units?: number;
+  actual_completion_fraction?: number;
+  delivery_plus_remaining_build_effort?: number;
 }
 
 /** Optional execution controls and observation callbacks for a simulation. */

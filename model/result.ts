@@ -61,7 +61,11 @@ export function deliveryQuality(
       surplus: Math.max(0, validWork - scope)
     };
   }
-  const quality: Record<string, number> = {
+  const known = evaluate(knownNeeds);
+  const latent = evaluate(latentNeeds);
+  const combined = evaluate([...knownNeeds, ...latentNeeds]);
+
+  return {
     open_questions: knownNeeds.length,
     known_U: 1
       - knownNeeds.reduce(
@@ -71,19 +75,30 @@ export function deliveryQuality(
         },
         1
       ),
-    latent_questions: latentNeeds.length
+    latent_questions: latentNeeds.length,
+    known_bugs: known.bugs,
+    known_changes: known.changes,
+    known_invalidated: known.invalidated,
+    known_scope_added: known.scope_added,
+    known_scope_removed: known.scope_removed,
+    known_repair: known.repair,
+    known_surplus: known.surplus,
+    latent_bugs: latent.bugs,
+    latent_changes: latent.changes,
+    latent_invalidated: latent.invalidated,
+    latent_scope_added: latent.scope_added,
+    latent_scope_removed: latent.scope_removed,
+    latent_repair: latent.repair,
+    latent_surplus: latent.surplus,
+    qa_bugs: combined.bugs,
+    qa_changes: combined.changes,
+    qa_invalidated: combined.invalidated,
+    qa_scope_added: combined.scope_added,
+    qa_scope_removed: combined.scope_removed,
+    qa_repair: combined.repair,
+    qa_surplus: combined.surplus,
+    qa_build_effort: combined.repair / configuration.kB,
   };
-  for (const {name, items} of [
-    {name: 'known', items: knownNeeds},
-    {name: 'latent', items: latentNeeds},
-    {name: 'qa', items: [...knownNeeds, ...latentNeeds]},
-  ]) {
-    for (const [k, v] of Object.entries(evaluate(items))) {
-      quality[name + '_' + k] = v;
-    }
-  }
-  quality.qa_build_effort = quality.qa_repair / configuration.kB;
-  return quality;
 }
 interface ActualState {
   actualScope: number;
@@ -200,6 +215,14 @@ export function assembleResult(
     checkpoints,
     events
   } = state;
+  const quality = complete ? deliveryQuality(
+    configuration,
+    acceptedWork,
+    understoodScope,
+    hiddenNeeds,
+    knownNeeds,
+    seed,
+  ) : undefined;
   const result: Result = {
     acceptedWork: acceptedWork,
     understoodScope: understoodScope,
@@ -258,16 +281,7 @@ export function assembleResult(
     existingConfidenceGap: confidenceGapIntegral[0],
     futureConfidenceGap: confidenceGapIntegral[1],
     forecasts,
-    ...(complete
-      ? deliveryQuality(
-        configuration,
-        acceptedWork,
-        understoodScope,
-        hiddenNeeds,
-        knownNeeds,
-        seed
-      )
-      : { open_questions: knownNeeds.length }),
+    ...(quality ?? {open_questions: knownNeeds.length}),
     storiesCompleted: queue.completed,
     storiesCancelled: queue.cancelled,
     storiesAdded: queue.added,
@@ -281,17 +295,14 @@ export function assembleResult(
       release_panic_pct: 100 * (expenditure - firstImplementationEffort)
         / (configuration.T0 / configuration.kB),
       release_panic_days: elapsed - firstImplementationDay!
-    })
+    }),
+    alignment_needs_identified: initialIdentified + queue.added +
+        sum(discoveryCounts),
+    alignment_needs_open: queue.items.length + pendingReviews.length +
+        knownNeeds.length,
+    implementation_needs_identified: queue.added,
+    implementation_needs_open: queue.items.length + pendingReviews.length,
   };
-  Object.assign(
-    result,
-    {
-      alignment_needs_identified: initialIdentified + queue.added + sum(discoveryCounts),
-      alignment_needs_open: queue.items.length + pendingReviews.length + knownNeeds.length,
-      implementation_needs_identified: queue.added,
-      implementation_needs_open: queue.items.length + pendingReviews.length
-    }
-  );
   if (scheduled) {
     result.examination_periods = examinationPeriods;
   }
@@ -300,31 +311,34 @@ export function assembleResult(
     result.timing_deferrals = timingDeferrals;
   }
   if (trackActualScope) {
-    Object.assign(
-      result,
-      actualState(),
-      {
-        initial_actual_scope: initialActual!.actualScope,
-        initial_actual_remaining_work: initialActual!.actualRemainingWork
-      }
-    );
+    const actual = actualState();
+    result.actualScope = actual.actualScope;
+    result.actualRemainingWork = actual.actualRemainingWork;
+    if (actual.actual_useful_work !== undefined) {
+      result.actual_useful_work = actual.actual_useful_work;
+    }
+    if (actual.actual_unnecessary_work !== undefined) {
+      result.actual_unnecessary_work = actual.actual_unnecessary_work;
+    }
+    result.initial_actual_scope = initialActual!.actualScope;
+    result.initial_actual_remaining_work = initialActual!.actualRemainingWork;
   }
   if (fixedScope) {
     result.initial_understood_scope = startingScope;
     // Audit estimates latent incorrect work once; there is no latent scope to add.
-    if (complete) {
-      const remaining = Number(result.qa_repair);
+    if (quality) {
+      const remaining = quality.qa_repair;
       result.actualRemainingWork = remaining;
       result.actual_useful_work = configuration.T0 - remaining;
       result.actual_unnecessary_work = Math.max(
         0,
-        acceptedWork - Number(result.actual_useful_work)
+        acceptedWork - result.actual_useful_work
       );
-      result.total_building_waste_units = invalidatedWorkUnits + Number(result.actual_unnecessary_work);
+      result.total_building_waste_units = invalidatedWorkUnits + result.actual_unnecessary_work;
       result.actual_completion_fraction = configuration.T0 > 0
-        ? Number(result.actual_useful_work) / configuration.T0
+        ? result.actual_useful_work / configuration.T0
         : 1;
-      result.delivery_plus_remaining_build_effort = expenditure + Number(result.qa_build_effort);
+      result.delivery_plus_remaining_build_effort = expenditure + quality.qa_build_effort;
     }
   }
   if (checkpointTargets.length) {
