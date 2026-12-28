@@ -1,4 +1,15 @@
 /** Stable public entry point for the Continuous Alignment model. */
+import type {Config} from './model/config.js';
+import {
+  createNeedFactory as assembleNeedFactory, questionStatistics,
+} from './model/alignment-needs/index.js';
+import {ReleasePolicy} from './model/release/index.js';
+import {
+  forecast as projectForecast, simulateWithForecasts,
+} from './model/forecast/index.js';
+import type {ForecastOptions, Options} from './model/forecast/index.js';
+import type {NeedFactoryContext, Snapshot} from './model/types.js';
+
 export { config, defaults } from './model/config.js';
 export type {
   Config,
@@ -9,17 +20,18 @@ export type {
 export {
   legacyDetectionEffectiveness,
   effectiveConfidenceDecay,
-} from './model/detection/configuration.js';
-export {CodeReview} from './model/detection/index.js';
-export {createNeedFactory} from './model/alignment-needs/index.js';
+  CodeReview,
+} from './model/detection/index.js';
+
 export type {
   AlignmentNeed,
   Resolution,
   ResolutionContext,
   QuestionSnapshot,
-} from './model/alignment-needs/index.js';
-export type {NeedComplexity} from './model/complexity.js';
-export type {StoryResolution} from './model/build-queue.js';
+  NeedComplexity,
+  StoryResolution,
+  Investment,
+} from './model/types.js';
 export {buildMultiplier} from './model/random.js';
 export {BuildQueue} from './model/build-queue.js';
 export { deliveryQuality } from './model/result.js';
@@ -31,7 +43,38 @@ export type {
   SimulationOptions,
   SimulationResult,
 } from './model/types.js';
-export {forecast, simulateWithForecasts as simulate} from './model/forecast/index.js';
+
 export type {Forecast, ForecastOptions, Options, Result} from './model/forecast/index.js';
 export {simulateProject} from './model/engine.js';
-export type {Investment} from './model/investment/index.js';
+export {Channel} from './model/types.js';
+
+/** Compose a need factory with the project's release rule. */
+export function createNeedFactory(
+  configuration: Config,
+  seed: number,
+  project: NeedFactoryContext = {},
+) {
+  return assembleNeedFactory(configuration, seed, {
+    ...project, releasePolicy: new ReleasePolicy(configuration),
+  });
+}
+
+export function forecast(
+  configuration: Config,
+  snapshot: Snapshot,
+  options: ForecastOptions,
+) {
+  return projectForecast(configuration, snapshot, {
+    ...options,
+    expectedScopeCorrection: channel =>
+        questionStatistics(configuration, channel).expectedScopeCorrection,
+  });
+}
+
+export function simulate(configuration: Config, seed: number, options: Options = {}) {
+  return simulateWithForecasts(configuration, seed, {
+    ...options,
+    expectedScopeCorrection: channel =>
+        questionStatistics(configuration, channel).expectedScopeCorrection,
+  });
+}

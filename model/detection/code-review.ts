@@ -1,5 +1,5 @@
 import {complexityAdjustedSize} from '../complexity.js';
-import type {NeedComplexity} from '../complexity.js';
+import type {NeedComplexity} from '../types.js';
 import type {Config} from '../config.js';
 import type {DetectionChannel} from './channel.js';
 

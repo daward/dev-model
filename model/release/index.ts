@@ -1,8 +1,8 @@
-import type {AlignmentNeed, ResolutionContext} from '../alignment-needs/index.js';
+import type {AlignmentNeed, ReleaseRule, ResolutionContext} from '../types.js';
 import type {Config} from '../config.js';
 
 /** Determines which known needs must be resolved before release. */
-export class ReleasePolicy {
+export class ReleasePolicy implements ReleaseRule {
   private readonly strict: boolean;
   private readonly buildingRate: number;
   private readonly resolutionPriority: number;

@@ -1,7 +1,4 @@
-/** An available use of effort, valued in expected person-days saved. */
-export interface Investment {
-  economicValue(): number;
-}
+import type {Investment} from './types.js';
 
 /** Select the greatest economic value without inspecting the investment. */
 export function bestInvestment<T extends Investment>(

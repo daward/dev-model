@@ -8,14 +8,15 @@ import type {
   PendingReview
 } from './types.js';
 import { check, sum, best } from './common.js';
-import {Channel, detectionChannels, isExisting} from './channels.js';
+import {detectionChannels, isExisting} from './channels.js';
+import {Channel} from './types.js';
 import {
   CodeReview,
   Detection,
   DetectionChannel,
   DetectionPolicy,
 } from './detection/index.js';
-import {bestInvestment} from './investment/index.js';
+import {bestInvestment} from './investment.js';
 import {ReleasePolicy} from './release/index.js';
 import {
   DiscoveryStreams,
@@ -29,9 +30,8 @@ import {
   questionStatistics,
   snapshotQuestion,
 } from './alignment-needs/index.js';
-import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-needs/index.js';
+import type {AlignmentNeed, NeedFactory, ResolutionContext, NeedComplexity} from './types.js';
 import {complexityAdjustedSize, implementationComplexity} from './complexity.js';
-import type {NeedComplexity} from './complexity.js';
 import { acceptancePlan, acceptanceIncrement } from './acceptance.js';
 import { assembleResult } from './result.js';
 
@@ -137,8 +137,7 @@ class Simulation {
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
     this.acceptedWork = snapshot?.acceptedWork ?? configuration.I0;
     this.understoodScope = snapshot?.understoodScope ?? configuration.T0;
-    this.channels = Array.from({length: Object.keys(Channel).length},
-      (_, channel) => new DetectionChannel(configuration, channel, {
+    this.channels = Object.values(Channel).map(channel => new DetectionChannel(configuration, channel, {
         scope: this.initialExposure(channel),
         expectedHiddenNeeds: snapshot?.hiddenNeeds[channel],
       }));
@@ -146,6 +145,7 @@ class Simulation {
     this.expenditure = snapshot?.expenditure ?? 0;
     this.needFactory = createNeedFactory(
       configuration, seed, {
+        releasePolicy: this.releasePolicy,
         nextImplementationIndex: () => this.queue?.added ?? 0,
         resolutionContext: () => this.resolutionContext(),
       });
@@ -216,7 +216,7 @@ class Simulation {
     );
   }
 
-  private initialExposure(channel: number): number {
+  private initialExposure(channel: Channel): number {
     if (!this.fixedScope) {
       return this.understoodScope;
     }
@@ -310,13 +310,13 @@ class Simulation {
     });
   }
 
-  private detectionScope(channel: number): number {
+  private detectionScope(channel: Channel): number {
     return isExisting(channel)
       ? this.exposedWork()
       : this.understoodScope - this.exposedWork();
   }
 
-  private actualDetectionScope(channel: number): number {
+  private actualDetectionScope(channel: Channel): number {
     return this.trackActualScope && !isExisting(channel)
       ? this.actualRemaining()
       : this.detectionScope(channel);
@@ -412,7 +412,7 @@ class Simulation {
     return this.channels.map(channel => channel.expectedHiddenNeeds);
   }
 
-  private combinedHiddenNeeds(whatChannel: number): number {
+  private combinedHiddenNeeds(whatChannel: Channel): number {
     const howChannel = whatChannel === Channel.ExistingWhat
       ? Channel.ExistingHow
       : Channel.FutureHow;
@@ -420,7 +420,7 @@ class Simulation {
       + this.channels[howChannel].expectedHiddenNeeds;
   }
 
-  private confidence(whatChannel: number): number {
+  private confidence(whatChannel: Channel): number {
     const howChannel = whatChannel === Channel.ExistingWhat
       ? Channel.ExistingHow : Channel.FutureHow;
     return this.channels[whatChannel].confidenceWith(this.channels[howChannel]);
@@ -440,7 +440,7 @@ class Simulation {
 
   private spend(
     effort: number,
-    detectionChannel = -1,
+    detectionChannel: Channel | -1 = -1,
     workBuilt = 0,
     resolvingNeed = false
   ) {
@@ -488,7 +488,7 @@ class Simulation {
 
   private advanceHiddenNeeds(
     effort: number,
-    detectionChannel: number,
+    detectionChannel: Channel | -1,
     workBuilt: number
   ): number {
     let expectedDiscoveries = 0;
@@ -583,7 +583,7 @@ class Simulation {
     );
   }
 
-  private discoverQuestions(channel: number, expectedDiscoveries: number) {
+  private discoverQuestions(channel: Channel, expectedDiscoveries: number) {
     const discoveredCount = this.discoveryStreams.poisson(
       channel,
       Math.max(0, expectedDiscoveries)
@@ -611,7 +611,7 @@ class Simulation {
     return discoveredCount;
   }
 
-  private learnByDoing(channel: number, activeEffort: number): void {
+  private learnByDoing(channel: Channel, activeEffort: number): void {
     if (!this.understoodScope) {
       return;
     }
@@ -627,7 +627,7 @@ class Simulation {
   }
 
   private detect(
-    channel: number,
+    channel: Channel,
     activeEffort: number,
     physicalEffort = false
   ) {
@@ -677,7 +677,7 @@ class Simulation {
     }
   }
 
-  private reconcileDiscoveredScope(channel: number): void {
+  private reconcileDiscoveredScope(channel: Channel): void {
     if (this.fixedScope
       && (channel === Channel.ExistingWhat
         || channel === Channel.FutureWhat)

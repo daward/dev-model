@@ -1,4 +1,4 @@
-import {Channel} from '../channels.js';
+import {Channel} from '../types.js';
 import {check, sum} from '../common.js';
 import type {Config} from '../config.js';
 import {simulateProject} from '../engine.js';
@@ -16,14 +16,14 @@ interface ForecastSamples {
 export function forecast(
   configuration: Config,
   snapshot: Snapshot,
-  options: ForecastOptions,
+  options: ForecastOptions & {expectedScopeCorrection: (channel: Channel) => number},
 ): Forecast {
   check(Number.isSafeInteger(options.branches) && options.branches > 0,
       'forecast requires a positive number of branches');
   const checkpoint = options.checkpoint ?? snapshot.expenditure;
   const budget = options.budget ?? 10 * configuration.T0 / configuration.kB;
   const samples = sampleForecast(
-      forecastConfig(configuration, snapshot), snapshot, {
+      forecastConfig(configuration, snapshot, options.expectedScopeCorrection), snapshot, {
         ...options, budget, checkpoint,
       });
   options.onForecastSamples?.(

@@ -1,4 +1,5 @@
-import {Channel} from '../channels.js';
+import {Channel} from '../types.js';
+import type {QuestionStatistics} from '../types.js';
 import {sum} from '../common.js';
 import type {Config} from '../config.js';
 import type {Random} from '../random.js';
@@ -6,12 +7,6 @@ import type {Random} from '../random.js';
 interface ScopeChange {
   readonly probability: number;
   readonly scopeCorrection: number;
-}
-
-interface QuestionStatistics {
-  readonly consequenceProbability: number;
-  readonly expectedScopeCorrection: number;
-  readonly expectedAbsoluteScopeCorrection: number;
 }
 
 interface QuestionConsequences {
@@ -27,11 +22,11 @@ export class QuestionDistribution {
     this.scopeChangeMagnitude = scopeChangeMagnitude;
   }
 
-  meanSeverity(channel: number): number {
+  meanSeverity(channel: Channel): number {
     return this.invalidationProbability(channel) / 2;
   }
 
-  statistics(channel: number): QuestionStatistics {
+  statistics(channel: Channel): QuestionStatistics {
     const scopeChanges = this.scopeChanges(channel);
     const probabilityOfInvalidation = this.invalidationProbability(channel);
     const scopeChangeProbability = sum(scopeChanges
@@ -48,7 +43,7 @@ export class QuestionDistribution {
   }
 
   /** Draw consequences independently of the work required to resolve them. */
-  draw(channel: number, rng: Random): QuestionConsequences {
+  draw(channel: Channel, rng: Random): QuestionConsequences {
     const scopeChanges = this.scopeChanges(channel);
     let drawPosition = rng.random() *
         sum(scopeChanges.map(change => change.probability));
@@ -72,7 +67,7 @@ export class QuestionDistribution {
    * Illustrative, uncalibrated probabilities. Existing and future questions
    * share the old 45% average; code-review discoveries retain their 25% prior.
    */
-  private invalidationProbability(channel: number): number {
+  private invalidationProbability(channel: Channel): number {
     return channel === Channel.CodeReview ? 0.25 : 0.45;
   }
 
@@ -80,7 +75,7 @@ export class QuestionDistribution {
    * Existing/future share a distribution because building transfers the
    * same hidden problem. Code-review discoveries remain distinct.
    */
-  private scopeChanges(channel: number): ScopeChange[] {
+  private scopeChanges(channel: Channel): ScopeChange[] {
     const baseline = channel === Channel.CodeReview
       ? [
         {probability: 0.98, scopeCorrection: 0},
@@ -103,7 +98,7 @@ export class QuestionDistribution {
 /** Population statistics for unresolved questions, not a need's internals. */
 export function questionStatistics(
   configuration: Config,
-  channel: number,
+  channel: Channel,
 ): QuestionStatistics {
   const distribution = new QuestionDistribution(
       configuration.scope_change_magnitude);

@@ -1,5 +1,6 @@
 import type {Config} from './config.js';
-import {Channel} from './channels.js';
+import {Channel} from './types.js';
+import type {NeedComplexity} from './types.js';
 import {check} from './common.js';
 
 /** Sublinear complexity scaling, without an arbitrary reference project size. */
@@ -13,15 +14,11 @@ export function complexityAdjustedSize(size: number, complexity = 1): number {
 /** Code-review and incidental questions are how questions. */
 export function questionComplexity(
   configuration: Config,
-  channel: number
+  channel: Channel
 ): number {
   return channel === Channel.ExistingWhat || channel === Channel.FutureWhat
     ? configuration.requirements_complexity
     : configuration.code_complexity;
-}
-export interface NeedComplexity {
-  requirements_complexity: number;
-  code_complexity: number;
 }
 export function implementationComplexity(
   configuration: Config,

@@ -1,8 +1,8 @@
-import {Channel} from '../channels.js';
+import {Channel} from '../types.js';
 import type {Config} from '../config.js';
 import {Random, seedOf} from '../random.js';
-import type {AlignmentNeed} from './alignment-need.js';
-import type {ImplementationPlanner, NeedFactory, Resolution} from './types.js';
+import type {AlignmentNeed, NeedFactory, Resolution} from '../types.js';
+import type {ImplementationPlanner} from './types.js';
 
 interface ImplementationFactory extends Pick<
   NeedFactory, 'discoverImplementation' | 'implementationNeeds'

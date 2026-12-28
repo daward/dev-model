@@ -1,14 +1,8 @@
 import type {Config} from './config.js';
 import {check, sum} from './common.js';
 import {implementationComplexity} from './complexity.js';
-import type {NeedComplexity} from './complexity.js';
-import type {AlignmentNeed, ResolutionContext} from './alignment-needs/index.js';
+import type {AlignmentNeed, NeedComplexity, ResolutionContext, StoryResolution} from './types.js';
 
-export interface StoryResolution extends NeedComplexity {
-  initial: number;
-  built: number;
-  effort: number;
-}
 /** Execution progress is separate from the immutable alignment need. */
 interface ImplementationProgress {
   need: AlignmentNeed;

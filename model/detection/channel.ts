@@ -1,4 +1,5 @@
-import {Channel, detectionChannels, isExisting} from '../channels.js';
+import {detectionChannels, isExisting} from '../channels.js';
+import {Channel} from '../types.js';
 import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
 import type {Config} from '../config.js';
 import {
@@ -8,12 +9,12 @@ import {
 import {Detection} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
-import type {NeedFactory, ResolutionContext} from '../alignment-needs/index.js';
-import {bestInvestment} from '../investment/index.js';
+import type {NeedFactory, ResolutionContext} from '../types.js';
+import {bestInvestment} from '../investment.js';
 
 interface DetectionContext {
   readonly project: ResolutionContext;
-  readonly needs: NeedFactory;
+  readonly needs: Pick<NeedFactory, 'estimateQuestion'>;
   readonly codeReview: CodeReview;
 }
 
@@ -24,7 +25,7 @@ interface InitialExposure {
 
 /** A source of hidden alignment needs and the capability to discover them. */
 export class DetectionChannel {
-  readonly id: number;
+  readonly id: Channel;
   readonly setupCost: number;
   private readonly effectiveness: number;
   private readonly priority: number;
@@ -42,7 +43,7 @@ export class DetectionChannel {
   private readonly share = 0.5;
   private hiddenNeedExpectation: number;
 
-  constructor(configuration: Config, id: number, initial: InitialExposure) {
+  constructor(configuration: Config, id: Channel, initial: InitialExposure) {
     this.id = id;
     this.riskTransfersOnBuild = configuration.risk_transfer_on_build ?? false;
     this.reviewRequired = configuration.reviewRequired ?? false;
@@ -56,7 +57,8 @@ export class DetectionChannel {
       [Channel.FutureHow]: configuration.thetaFH ?? configuration.thetaF,
     };
     this.priority = priorities[id] ?? 1;
-    const settings = configuration.channels?.[detectionChannels.indexOf(id)];
+    const settings = id === Channel.CodeReview
+        ? undefined : configuration.channels?.[detectionChannels.indexOf(id)];
     this.setupCost = settings?.cost
         ?? (existing ? configuration.fDI : configuration.fDF)
         ?? configuration.fD;

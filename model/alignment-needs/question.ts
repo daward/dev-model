@@ -1,20 +1,20 @@
-import {Channel} from '../channels.js';
+import {Channel} from '../types.js';
 import {check} from '../common.js';
 import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
 import type {Config} from '../config.js';
-import {ReleasePolicy} from '../release/index.js';
 import type {Random} from '../random.js';
-import type {AlignmentNeed} from './alignment-need.js';
+import type {ImplementationPlanner} from './types.js';
 import {QuestionDistribution} from './question-distribution.js';
 import type {
+  AlignmentNeed,
   DiscoveryContext,
   EstimatedQuestion,
-  ImplementationPlanner,
   NeedFactory,
   QuestionSnapshot,
   Resolution,
   ResolutionContext,
-} from './types.js';
+  ReleaseRule,
+} from '../types.js';
 
 type QuestionFactory = Pick<
   NeedFactory, 'discoverQuestion' | 'estimateQuestion' | 'restoreQuestions'
@@ -34,14 +34,14 @@ function affectedWork(size: number, complexity: number, severity = 1): number {
 export function createQuestionFactory(
   configuration: Config,
   planImplementation: ImplementationPlanner,
-  readContext: () => ResolutionContext,
+  project: {readContext: () => ResolutionContext; releasePolicy: ReleaseRule},
 ): QuestionFactory {
   const distribution = new QuestionDistribution(
       configuration.scope_change_magnitude);
 
   /** Fixed scope can be revealed, never created or destroyed. */
   function boundedScopeCorrection(
-    channel: number,
+    channel: Channel,
     magnitude: number,
     gap: number,
   ): number {
@@ -50,19 +50,17 @@ export function createQuestionFactory(
         : 0;
   }
 
-  const releasePolicy = new ReleasePolicy(configuration);
-
   function question(snapshot: QuestionSnapshot): EstimatedQuestion {
     return Object.freeze(
         new Question(configuration, snapshot, {
-          planImplementation, readContext, releasePolicy,
+          planImplementation, ...project,
         }));
   }
 
   return {
     /** Determine resolution difficulty once, at discovery. */
     discoverQuestion(
-      channel: number,
+      channel: Channel,
       rng: Random,
       context: DiscoveryContext,
     ): AlignmentNeed {
@@ -96,7 +94,7 @@ export function createQuestionFactory(
       });
     },
 
-    estimateQuestion(channel: number, size: number): EstimatedQuestion {
+    estimateQuestion(channel: Channel, size: number): EstimatedQuestion {
       return question({
         channel,
         severity: distribution.meanSeverity(channel),
@@ -128,13 +126,13 @@ export function createQuestionFactory(
 /** A question owns its cost, consequences and serialized state. */
 class Question implements EstimatedQuestion {
   readonly kind = 'question';
-  readonly channel: number;
+  readonly channel: Channel;
   private readonly data: QuestionSnapshot;
   private readonly resolutionCost: number;
   private readonly complexity: number;
   private readonly planImplementation: ImplementationPlanner;
   private readonly readContext: () => ResolutionContext;
-  private readonly releasePolicy: ReleasePolicy;
+  private readonly releasePolicy: ReleaseRule;
   private readonly buildingRate: number;
   private readonly resolutionPriority: number;
 
@@ -144,7 +142,7 @@ class Question implements EstimatedQuestion {
     project: {
       planImplementation: ImplementationPlanner;
       readContext: () => ResolutionContext;
-      releasePolicy: ReleasePolicy;
+      releasePolicy: ReleaseRule;
     },
   ) {
     this.data = {...data};

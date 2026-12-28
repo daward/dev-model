@@ -21,7 +21,8 @@ import {sum} from './common.js';
 import {Channel, ids} from './channels.js';
 import {Streams, seedOf} from './random.js';
 import {createNeedFactory, questionStatistics} from './alignment-needs/index.js';
-import type {AlignmentNeed} from './alignment-needs/index.js';
+import type {AlignmentNeed} from './types.js';
+import {ReleasePolicy} from './release/index.js';
 
 /** Audit delivery quality using the observed needs and sampled latent needs. */
 export function deliveryQuality(
@@ -33,7 +34,9 @@ export function deliveryQuality(
   seed: number,
 ): DeliveryAudit {
   const audit = new Streams(seedOf(seed, 104729, 987654321));
-  const factory = createNeedFactory(configuration, seed);
+  const factory = createNeedFactory(configuration, seed, {
+    releasePolicy: new ReleasePolicy(configuration),
+  });
   const latentNeeds: AlignmentNeed[] = [];
   for (const channel of ids) {
     for (let k = audit.poisson(hiddenNeeds[channel]); k > 0; k--) {

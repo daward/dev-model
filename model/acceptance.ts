@@ -1,16 +1,17 @@
 import {sum} from './common.js';
-import {Channel, ids} from './channels.js';
+import {ids} from './channels.js';
+import {Channel} from './types.js';
 import type {DetectionProjection} from './detection/index.js';
 
 const confidenceChannelPairs = [
   {whatChannel: Channel.ExistingWhat, howChannel: Channel.ExistingHow},
   {whatChannel: Channel.FutureWhat, howChannel: Channel.FutureHow},
 ];
-const permutations = (channels: number[]): number[][] => channels.length
+const permutations = (channels: Channel[]): Channel[][] => channels.length
   ? channels.flatMap(channel => permutations(channels.filter(k => k !== channel)).map(t => [channel, ...t]))
   : [[]];
 const orders = permutations(ids);
-const pairs: Record<number, number> = {
+const pairs: Record<Exclude<Channel, typeof Channel.CodeReview>, Channel> = {
   [Channel.ExistingWhat]: Channel.ExistingHow,
   [Channel.ExistingHow]: Channel.ExistingWhat,
   [Channel.FutureWhat]: Channel.FutureHow,
@@ -39,16 +40,16 @@ interface HiddenNeedTargets {
 function pairTargets(
   conditions: ReleaseConditions,
   timing: DetectionTiming,
-  whatChannel: number,
-  howChannel: number,
+  whatChannel: Channel,
+  howChannel: Channel,
 ): HiddenNeedTargets | null {
   const {
     detections, hiddenNeeds, confidenceHazardLimit,
   } = conditions;
   const {before, after} = timing;
-  const upper = (channel: number) => detections[channel].hiddenNeedsAfterWaiting(
+  const upper = (channel: Channel) => detections[channel].hiddenNeedsAfterWaiting(
     hiddenNeeds[channel], before[channel] + after[channel]);
-  const floor = (channel: number) => detections[channel].hiddenNeedsAfterWaiting(
+  const floor = (channel: Channel) => detections[channel].hiddenNeedsAfterWaiting(
     detections[channel].minimumHiddenNeeds(), after[channel]);
   const whatUpper = upper(whatChannel);
   const howUpper = upper(howChannel);
@@ -56,7 +57,7 @@ function pairTargets(
     return {what: whatUpper, how: howUpper};
   }
 
-  const effort = (channel: number, target: number) =>
+  const effort = (channel: Channel, target: number) =>
     detections[channel].effortToReach(
       detections[channel].hiddenNeedsAfterWaiting(hiddenNeeds[channel], before[channel]),
       target - detections[channel].hiddenNeedsAfterWaiting(0, after[channel]),
@@ -95,7 +96,7 @@ function pairTargets(
   return bestTargets;
 }
 interface ReleaseDetection {
-  channel: number;
+  channel: Channel;
   totalCost: number;
 }
 
@@ -130,7 +131,7 @@ export function acceptancePlan(
 
 function planOrder(
   conditions: ReleaseConditions,
-  order: number[]
+  order: Channel[]
 ): number[] | null {
   const {detections, hiddenNeeds} = conditions;
   const times = order.map(() => 0);
@@ -176,7 +177,7 @@ function planOrder(
 }
 
 function meetsReleaseConfidence(
-  conditions: ReleaseConditions, order: number[], times: number[]
+  conditions: ReleaseConditions, order: Channel[], times: number[]
 ): boolean {
   const {
     detections,
@@ -214,7 +215,7 @@ export function acceptanceIncrement(
   detections: readonly DetectionProjection[],
   hiddenNeeds: number[],
   confidence: number,
-): {channel: number; activeEffort: number} {
+): {channel: Channel; activeEffort: number} {
   const confidenceHazardLimit = -Math.log(confidence);
   const deficit = (h: number[]) => Math.max(
     0, h[Channel.ExistingWhat] + h[Channel.ExistingHow] - confidenceHazardLimit,

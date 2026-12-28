@@ -1,7 +1,116 @@
 import type {BuildQueue} from './build-queue.js';
-import type {StoryResolution} from './build-queue.js';
 import type {ExaminationPolicyState} from './config.js';
-import type {QuestionSnapshot} from './alignment-needs/index.js';
+import type {Random} from './random.js';
+
+/** Stable channel indices used by saved configurations, snapshots and results. */
+export const Channel = {
+  ExistingWhat: 0,
+  FutureWhat: 1,
+  CodeReview: 2,
+  ExistingHow: 3,
+  FutureHow: 4,
+} as const;
+export type Channel = typeof Channel[keyof typeof Channel];
+
+/** An available use of effort, valued in expected person-days saved. */
+export interface Investment {
+  economicValue(): number;
+}
+
+/** A discovered piece of work, whether implementation or a question. */
+export interface AlignmentNeed extends Investment {
+  readonly kind: 'implementation' | 'question';
+  readonly channel: Channel;
+  cost(): number;
+  resolve(context: ResolutionContext): Resolution;
+}
+
+/** Work and scope changes produced by resolving a need. */
+export interface Resolution {
+  readonly implementationAdded: number;
+  readonly implementationInvalidated: number;
+  readonly scopeCorrection: number;
+  /** Create implementation needs when applying this resolution. */
+  createNeeds(): AlignmentNeed[];
+}
+
+/** Facts required to determine the new work identified by a resolution. */
+export interface ResolutionContext {
+  readonly exposedWork: number;
+  readonly understoodScope: number;
+  readonly remainingImplementation?: number;
+}
+
+/** Current facts at the moment a question is discovered. */
+export interface DiscoveryContext {
+  readonly exposedWork: number;
+  readonly understoodScope: number;
+  readonly actual?: {readonly scope: number; readonly validWork: number};
+  readonly scopeGap?: number;
+}
+
+/** An estimated question used to compare the cost of discovering it at different times. */
+export interface EstimatedQuestion extends AlignmentNeed {
+  remainingExpenditure(context: ResolutionContext): {now: number; later: number};
+}
+
+/** Discover or reconstruct the alignment needs available to a project. */
+export interface NeedFactory {
+  discoverQuestion(
+    channel: Channel,
+    rng: Random,
+    context: DiscoveryContext,
+  ): AlignmentNeed;
+  estimateQuestion(channel: Channel, size: number): EstimatedQuestion;
+  restoreQuestions(
+    snapshots: readonly QuestionSnapshot[],
+    scopeGap?: number,
+  ): AlignmentNeed[];
+  discoverImplementation(
+    availableWork: number,
+    probability: number,
+    rng: Random,
+  ): AlignmentNeed[];
+  implementationNeeds(work: number): AlignmentNeed[];
+}
+
+/** Serialized question data. Only the snapshot boundary needs these fields. */
+export interface QuestionSnapshot {
+  channel: Channel;
+  resolutionWork: number;
+  scopeCorrection: number;
+  severity: number;
+}
+
+/** Whether a discovered need must be resolved before release. */
+export interface ReleaseRule {
+  requiresResolution(need: AlignmentNeed, context: ResolutionContext): boolean;
+}
+
+/** Population statistics shared by forecasts and the simulation. */
+export interface QuestionStatistics {
+  readonly consequenceProbability: number;
+  readonly expectedScopeCorrection: number;
+  readonly expectedAbsoluteScopeCorrection: number;
+}
+
+/** Live context needed by a factory to value and size needs. */
+export interface NeedFactoryContext {
+  nextImplementationIndex?(): number;
+  resolutionContext?(): ResolutionContext;
+}
+
+/** Complexity attributable to an individual implementation need. */
+export interface NeedComplexity {
+  requirements_complexity: number;
+  code_complexity: number;
+}
+
+export interface StoryResolution extends NeedComplexity {
+  initial: number;
+  built: number;
+  effort: number;
+}
 
 /** Implementation awaiting mandatory review before it can be accepted. */
 export interface PendingReview {
@@ -250,7 +359,7 @@ export interface SimulationOptions {
   timingFirstAction?: {
     review?: {
       /** Detection channel. */
-      channel: number;
+      channel: Channel;
       /** Active detection effort (person-days). */
       activeEffort: number;
     };

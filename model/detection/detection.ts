@@ -1,16 +1,16 @@
-import type {Investment} from '../investment/index.js';
+import type {Channel, Investment} from '../types.js';
 
 /** An opportunity to invest a specific amount of effort in one channel. */
 export class Detection implements Investment {
   readonly kind = 'detection';
-  readonly channel: number;
+  readonly channel: Channel;
   readonly effort: number;
   private readonly investmentCost: number;
   private readonly expectedBenefit: number;
   private readonly priority: number;
 
   constructor(opportunity: {
-    channel: number;
+    channel: Channel;
     effort: number;
     cost: number;
     benefit: number;
