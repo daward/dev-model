@@ -1,4 +1,5 @@
 import {check} from '../common.js';
+import type {DetectionOpportunity} from './detection.js';
 import type {
   Config,
   ExaminationPolicyState,
@@ -95,6 +96,35 @@ export class DetectionPolicy {
   allowsDetection(checkpoint: boolean): boolean {
     return !this.scheduled ||
         (checkpoint && this.active && !this.detectionPerformed);
+  }
+
+  opportunity(
+    requiresDiscovery: () => boolean,
+  ): DetectionOpportunity & {checkpoint: boolean} {
+    return {
+      checkpoint: this.scheduled,
+      availability: () => {
+        if (!this.scheduled) {
+          return 'optional';
+        }
+        return this.allowsDetection(true) && !requiresDiscovery()
+            ? 'required' : 'unavailable';
+      },
+      afterExecution: () => this.recordDetection(),
+    };
+  }
+
+  implementationDiscoveryOpportunity(
+    requiresDiscovery: () => boolean,
+  ): DetectionOpportunity {
+    return {
+      availability: () => requiresDiscovery() ? 'required' : 'unavailable',
+      afterExecution: () => {
+        if (this.inPeriod) {
+          this.recordDetection();
+        }
+      },
+    };
   }
 
   recordDetection(): void {

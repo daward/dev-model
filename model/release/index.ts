@@ -23,14 +23,12 @@ export class ReleasePolicy implements ReleaseRule {
     state: {
       questions(): readonly AlignmentNeed[];
       context: ResolutionContext;
-      channels: {
-        meetsConfidence(target: number): boolean;
-        releaseInvestments(target: number): Investment[];
-      };
+      confidence: {meetsConfidence(target: number): boolean};
+      detection: {releaseInvestments(target: number): Investment[]};
     },
     project: InvestmentContext,
   ): boolean {
-    const {questions, context, channels} = state;
+    const {questions, context, confidence, detection} = state;
     const eligible = questions().filter(need => this.requiresResolution(need, context));
     if (eligible.length) {
       const investment = bestBy(eligible, need => this.legacyDecision
@@ -40,11 +38,11 @@ export class ReleasePolicy implements ReleaseRule {
       investment.execute(project);
       return false;
     }
-    if (channels.meetsConfidence(this.confidenceTarget)) {
+    if (confidence.meetsConfidence(this.confidenceTarget)) {
       return true;
     }
     const count = questions().length;
-    for (const investment of channels.releaseInvestments(this.confidenceTarget)) {
+    for (const investment of detection.releaseInvestments(this.confidenceTarget)) {
       investment.execute(project);
       if (questions().length !== count) {
         break;

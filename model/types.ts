@@ -57,11 +57,6 @@ export interface InvestmentContext {
   log(action: string, details?: Record<string, number>): void;
 }
 
-/** Create each discovered question against the current project state. */
-export interface QuestionDiscovery {
-  discoverQuestion(channel: Channel, random: Random): void;
-}
-
 /** Channel information required by discovered questions. */
 export interface DetectionChannel {
   readonly id: Channel;

@@ -1,16 +1,14 @@
-import {complexityAdjustedSize, sum} from '../common.js';
+import {check, complexityAdjustedSize, sum} from '../common.js';
 import {Channel} from '../types.js';
-import type {Investment, InvestmentAvailability, InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, WorkAcceptance} from '../types.js';
+import type {Investment, InvestmentAvailability, InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
 import type {Random} from '../random.js';
 import type {Config} from '../config.js';
 import type {DetectionChannel} from './channel.js';
-import type {DetectionChannels} from './channels.js';
+import type {ProjectConfidence} from './confidence.js';
 
 interface ReviewExecution {
-  readonly channels: Pick<
-    DetectionChannels, 'elapse' | 'scope' | 'discoverByReview' |
-    'discoverQuestions' | 'learnByDoing'
-  >;
+  readonly confidence: ProjectConfidence;
+  discoverQuestions(channel: Channel, expected: number): number;
   restoreComplexity(amount: number): NeedComplexity;
   elapsed(): number;
   remainingWork(): number;
@@ -69,6 +67,21 @@ export class CodeReview implements Investment, WorkAcceptance {
         Number.isFinite(this.rate) && this.rate >= 0 &&
         (!this.required || (this.capacity >= 2 &&
           Number.isFinite(this.latency) && this.latency >= 0));
+  }
+
+  validateSnapshot(snapshot?: Snapshot): void {
+    check(!this.required || this.valid, 'invalid review configuration');
+    if (snapshot && !snapshot.implementation && this.hasUnsubmittedWork) {
+      throw new Error('Snapshot must include active implementation need');
+    }
+  }
+
+  acceptanceState(day: number): Record<string, number> {
+    return this.required ? {pendingWork: this.pendingWork, day} : {};
+  }
+
+  summarizeReviews(elapsed: number): ReviewSummary | undefined {
+    return this.required ? this.summarize(elapsed) : undefined;
   }
 
   get pendingWork(): number {
@@ -190,12 +203,14 @@ export class CodeReview implements Investment, WorkAcceptance {
     }
     const complexity = this.complexity(batch);
     const cost = this.cost(batch.workUnits, complexity);
-    project.spend(cost, () => this.dependencies.channels.elapse(cost));
+    project.spend(cost, () => this.dependencies.confidence.elapse(cost));
     this.spentEffort += cost;
-    const probability = this.discoveryProbability(
-        this.dependencies.channels.scope(Channel.ExistingHow), batch.feedbackOpportunities);
-    const expected = this.dependencies.channels.discoverByReview(probability);
-    const found = this.dependencies.channels.discoverQuestions(Channel.CodeReview, expected);
+    const {confidence} = this.dependencies;
+    const expected = this.applyDetection(
+        confidence.channel(Channel.ExistingHow),
+        confidence.scope(Channel.ExistingHow),
+        batch.feedbackOpportunities);
+    const found = this.dependencies.discoverQuestions(Channel.CodeReview, expected);
     this.pendingReviews.shift();
     this.reviewedBatches++;
     project.log('code_review', {accepted: batch.workUnits, found, cost, ...complexity});
@@ -231,11 +246,13 @@ export class CodeReview implements Investment, WorkAcceptance {
       }
       return;
     }
-    const expected = this.dependencies.channels.learnByDoing(opportunities / this.buildingRate);
-    if (expected !== undefined) {
+    const {confidence} = this.dependencies;
+    if (confidence.understoodScope) {
+      const expected = confidence.channel(Channel.ExistingHow).learnByDoing(
+          opportunities / this.buildingRate, confidence.scope(Channel.ExistingHow));
       project.log('incidental', {
         channel: Channel.ExistingHow,
-        found: this.dependencies.channels.discoverQuestions(Channel.CodeReview, expected),
+        found: this.dependencies.discoverQuestions(Channel.CodeReview, expected),
       });
     }
   }
@@ -254,4 +271,13 @@ export class CodeReview implements Investment, WorkAcceptance {
     return existingHow.applyDetection(
         this.discoveryProbability(exposedWork, opportunities));
   }
+}
+
+/** Work acceptance supplies an investment when review is required. */
+export function createWorkAcceptance(
+  configuration: Config,
+  snapshot: Snapshot | undefined,
+  execution: ReviewExecution,
+): CodeReview {
+  return new CodeReview(configuration, snapshot, execution);
 }

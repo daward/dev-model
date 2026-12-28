@@ -1,0 +1,184 @@
+import {hasFixedScope} from '../config.js';
+import type {Config} from '../config.js';
+import {Channel, detectionChannels, isExisting} from '../types.js';
+import type {DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../types.js';
+import {createDetectionChannels} from './channel.js';
+import type {DetectionChannel} from './channel.js';
+
+interface ProjectExposure {
+  readonly initialScope: number;
+  readonly initialAccepted: number;
+  readonly snapshot?: Snapshot;
+  context(): ResolutionContext;
+  actualRemaining(): number;
+}
+
+/** Shared confidence mechanics: elapsed time and transfer between channels. */
+export class ProjectConfidence {
+  private readonly channels: DetectionChannel[];
+  readonly tracksActualScope: boolean;
+
+  constructor(
+    private readonly configuration: Config,
+    private readonly project: ProjectExposure,
+  ) {
+    this.tracksActualScope = hasFixedScope(configuration);
+    this.channels = createDetectionChannels(configuration, channel => ({
+      scope: this.initialExposure(channel),
+      expectedHiddenNeeds: project.snapshot?.hiddenNeeds[channel],
+    }));
+  }
+
+  channel(id: Channel): DetectionChannel {
+    return this.channels[id];
+  }
+
+  private initialExposure(channel: Channel): number {
+    if (!this.tracksActualScope) {
+      return this.project.initialScope;
+    }
+    return isExisting(channel) ? this.project.initialAccepted
+        : Math.max(0, this.configuration.T0 - this.project.initialAccepted);
+  }
+
+  get questionChannels(): readonly ChannelContract[] {
+    return this.channels;
+  }
+
+  get valid(): boolean {
+    return detectionChannels.every(channel => this.channels[channel].valid);
+  }
+
+  get hiddenNeeds(): number[] {
+    return this.channels.map(channel => channel.expectedHiddenNeeds);
+  }
+
+  get futureWhatHiddenNeeds(): number {
+    return this.channels[Channel.FutureWhat].expectedHiddenNeeds;
+  }
+
+  scopeKnown(tolerance: number): boolean {
+    return this.channels[Channel.ExistingWhat].expectedHiddenNeeds
+        + this.futureWhatHiddenNeeds <= tolerance;
+  }
+
+  get existingConfidence(): number {
+    return this.channels[Channel.ExistingWhat].confidenceWith(
+        this.channels[Channel.ExistingHow]);
+  }
+
+  get futureConfidence(): number {
+    return this.channels[Channel.FutureWhat].confidenceWith(
+        this.channels[Channel.FutureHow]);
+  }
+
+  get confidenceState() {
+    return {
+      existingConfidence: this.existingConfidence,
+      futureConfidence: this.futureConfidence,
+      existingWhatConfidence: this.channels[Channel.ExistingWhat].confidence,
+      existingHowConfidence: this.channels[Channel.ExistingHow].confidence,
+      futureWhatConfidence: this.channels[Channel.FutureWhat].confidence,
+      futureHowConfidence: this.channels[Channel.FutureHow].confidence,
+    };
+  }
+
+  meetsConfidence(target: number): boolean {
+    const existing = this.channels[Channel.ExistingWhat].expectedHiddenNeeds
+        + this.channels[Channel.ExistingHow].expectedHiddenNeeds;
+    const future = this.futureWhatHiddenNeeds
+        + this.channels[Channel.FutureHow].expectedHiddenNeeds;
+    return Math.max(existing, future) <= -Math.log(target) + 1e-10;
+  }
+
+  get understoodScope(): number {
+    return this.project.context().understoodScope;
+  }
+
+  scope(channel: Channel): number {
+    const {exposedWork, understoodScope} = this.project.context();
+    return isExisting(channel) ? exposedWork : understoodScope - exposedWork;
+  }
+
+  actualScope(channel: Channel): number {
+    return this.tracksActualScope && !isExisting(channel)
+        ? this.project.actualRemaining() : this.scope(channel);
+  }
+
+  private decayEnabled(channel: Channel, workBuilt = 0): boolean {
+    return !this.tracksActualScope || !isExisting(channel) ||
+        this.configuration.CI0 !== null ||
+        this.project.context().exposedWork > 1e-9 || workBuilt > 0;
+  }
+
+  elapse(effort: number, workBuilt = 0): void {
+    for (const channel of detectionChannels) {
+      this.channels[channel].elapse(effort, this.decayEnabled(channel, workBuilt));
+    }
+  }
+
+  idle(days: number): void {
+    for (const channel of detectionChannels) {
+      if (this.decayEnabled(channel)) {
+        this.channels[channel].idle(days);
+      }
+    }
+  }
+
+  detectDuringEffort(channel: Channel, effort: number): number {
+    let discovered = 0;
+    for (const id of detectionChannels) {
+      const source = this.channels[id];
+      const decayEnabled = this.decayEnabled(id);
+      if (id === channel) {
+        discovered = source.applyDetectionDuringEffort(
+            this.actualScope(id), effort, decayEnabled);
+      } else {
+        source.elapse(effort, decayEnabled);
+      }
+    }
+    return discovered;
+  }
+
+  duringResolution(effort: number): void {
+    const futureConfidence = this.channels[Channel.FutureWhat].confidence;
+    this.elapse(effort);
+    this.addDependentDecay(effort, futureConfidence);
+  }
+
+  duringImplementation(effort: number, amount: number): void {
+    const futureConfidence = this.channels[Channel.FutureWhat].confidence;
+    this.elapse(effort, amount);
+    this.addDependentDecay(effort, futureConfidence, amount);
+    this.transferRisk(amount);
+  }
+
+  private addDependentDecay(
+    effort: number, futureConfidence: number, amount = 0,
+  ): void {
+    if (this.configuration.action_dependent_decay &&
+        this.decayEnabled(Channel.ExistingWhat, amount)) {
+      this.channels[Channel.ExistingWhat].addDependentDecay(effort, futureConfidence);
+    }
+  }
+
+  private transferRisk(amount: number): void {
+    if (!this.configuration.risk_transfer_on_build || amount <= 0) {
+      return;
+    }
+    const remaining = this.tracksActualScope
+        ? this.project.actualRemaining()
+        : Math.max(0, this.scope(Channel.FutureWhat));
+    const fraction = remaining > 0 ? Math.min(1, amount / remaining) : 1;
+    this.channels[Channel.FutureWhat].transferTo(
+        this.channels[Channel.ExistingWhat], fraction);
+    this.channels[Channel.FutureHow].transferTo(
+        this.channels[Channel.ExistingHow], fraction);
+  }
+
+  addScope(amount: number): void {
+    for (const channel of detectionChannels) {
+      this.channels[channel].addScope(amount);
+    }
+  }
+}

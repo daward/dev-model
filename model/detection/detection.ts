@@ -1,13 +1,10 @@
 import {Channel, isExisting} from '../types.js';
 import type {Detection, InvestmentAvailability, InvestmentContext} from '../types.js';
 import type {DetectionChannel} from './channel.js';
+import type {ProjectConfidence} from './confidence.js';
 
 export interface DetectionExecution {
-  readonly tracksActualScope: boolean;
-  scope(channel: Channel): number;
-  actualScope(channel: Channel): number;
-  elapse(effort: number): void;
-  detect(channel: Channel, effort: number): number;
+  readonly confidence: ProjectConfidence;
   discoverQuestions(channel: Channel, expected: number): number;
   recordEffort(channel: Channel, effort: number): void;
   reconcileScope(): void;
@@ -55,27 +52,29 @@ export class DetectionInvestment implements Detection {
       throw new Error('detection is unavailable');
     }
     const detection = this.detection;
+    const {confidence} = detection;
     const overhead = this.source.setupCost;
-    project.spend(overhead, () => detection.elapse(overhead));
+    project.spend(overhead, () => confidence.elapse(overhead));
     detection.recordEffort(this.channel, overhead);
 
-    const actualScope = detection.actualScope(this.channel);
-    const scale = detection.tracksActualScope && !isExisting(this.channel)
-        ? this.source.effortScale(detection.scope(this.channel), actualScope) : 1;
+    const actualScope = confidence.actualScope(this.channel);
+    const scale = confidence.tracksActualScope && !isExisting(this.channel)
+        ? this.source.effortScale(confidence.scope(this.channel), actualScope) : 1;
     const effort = this.opportunity.physicalEffort ? quote.effort : quote.effort * scale;
     const estimated = this.opportunity.physicalEffort ? quote.effort / scale : quote.effort;
     const expected = project.spend(effort, () =>
-      detection.detect(this.channel, effort));
+      confidence.detectDuringEffort(this.channel, effort));
     detection.recordEffort(this.channel, effort);
     const found = detection.discoverQuestions(this.channel, expected);
-    if (this.channel === Channel.ExistingWhat || this.channel === Channel.FutureWhat) {
+    if ((this.channel === Channel.ExistingWhat || this.channel === Channel.FutureWhat) &&
+        confidence.tracksActualScope && confidence.scopeKnown(1e-10)) {
       detection.reconcileScope();
     }
     project.log('review', {
       channel: this.channel,
       found,
       cost: effort + overhead,
-      ...(detection.tracksActualScope ? {estimated_cost: estimated + overhead} : {}),
+      ...(confidence.tracksActualScope ? {estimated_cost: estimated + overhead} : {}),
     });
 
     if (this.channel === Channel.FutureWhat) {

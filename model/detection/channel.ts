@@ -15,7 +15,7 @@ import {bestBy} from '../common.js';
 interface DetectionContext {
   readonly project: ResolutionContext;
   readonly needs: Pick<NeedFactory, 'estimateQuestion'>;
-  readonly codeReview: CodeReview;
+  readonly codeReview: Pick<CodeReview, 'discoveryProbability'>;
 }
 
 interface InitialExposure {
