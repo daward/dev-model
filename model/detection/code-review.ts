@@ -31,18 +31,18 @@ export class CodeReview {
     return this.minimumCost * Math.min(this.maxCostMultiplier, multiplier);
   }
 
-  /** Fraction of existing-how risk expected to be discovered by review. */
-  discoveryFraction(exposedWork: number, opportunities: number): number {
+  /** Probability of discovering an existing-how hidden need during review. */
+  discoveryProbability(exposedWork: number, opportunities: number): number {
     const size = complexityAdjustedSize(exposedWork, this.codeComplexity);
     return -Math.expm1(-this.rate * (opportunities / this.buildingRate) / size);
   }
 
-  detect(
+  applyDetection(
     existingHow: DetectionChannel,
     exposedWork: number,
     opportunities: number,
   ): number {
-    return existingHow.discoverFraction(
-        this.discoveryFraction(exposedWork, opportunities));
+    return existingHow.applyDetection(
+        this.discoveryProbability(exposedWork, opportunities));
   }
 }

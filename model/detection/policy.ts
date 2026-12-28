@@ -24,12 +24,12 @@ interface DetectionPeriodEvent {
 export class DetectionPolicy {
   readonly reviewRequired: boolean;
   private readonly reviewLatency: number;
-  private readonly priorities: Readonly<Record<number, number>>;
+  private readonly costWeights: Readonly<Record<number, number>>;
   private readonly trigger: ExaminationTrigger;
   private readonly interval: number;
   private next: number;
   private active: boolean;
-  private reviewed: boolean;
+  private detectionPerformed: boolean;
   private periodCount = 0;
 
   constructor(
@@ -39,7 +39,7 @@ export class DetectionPolicy {
   ) {
     this.reviewRequired = configuration.reviewRequired ?? false;
     this.reviewLatency = configuration.tDB ?? 0;
-    this.priorities = {
+    this.costWeights = {
       [Channel.ExistingWhat]: configuration.thetaIW ?? configuration.thetaI,
       [Channel.FutureWhat]: configuration.thetaFW ?? configuration.thetaF,
       [Channel.ExistingHow]: configuration.thetaIH ?? configuration.thetaI,
@@ -51,12 +51,12 @@ export class DetectionPolicy {
     this.interval = interval ?? 0;
     this.next = restored?.next ?? 0;
     this.active = restored?.active ?? false;
-    this.reviewed = restored?.reviewed ?? false;
+    this.detectionPerformed = restored?.reviewed ?? false;
   }
 
   get valid(): boolean {
-    return Object.values(this.priorities).every(
-        priority => Number.isFinite(priority) && priority > 0);
+    return Object.values(this.costWeights).every(
+        weight => Number.isFinite(weight) && weight > 0);
   }
 
   /** Score detection opportunities according to the current policy. */
@@ -67,14 +67,14 @@ export class DetectionPolicy {
     checkpoint: boolean,
   ): DetectionCandidate[] {
     if (!this.allowsDetection(checkpoint) || !detection.possible ||
-        (!checkpoint && channel.hiddenNeeds <= 0)) {
+        (!checkpoint && channel.expectedHiddenNeeds <= 0)) {
       return [];
     }
-    const sensitivity = checkpoint ? 1 : this.priorities[channel.id];
+    const costWeight = checkpoint ? 1 : this.costWeights[channel.id];
     const candidates: DetectionCandidate[] = [];
-    for (const option of detection.opportunities(channel.hiddenNeeds)) {
-      const benefit = option.discoveries * valuePerDiscovery;
-      const net = benefit - sensitivity * option.cost;
+    for (const option of detection.opportunities(channel.expectedHiddenNeeds)) {
+      const benefit = option.expectedDiscoveries * valuePerDiscovery;
+      const net = benefit - costWeight * option.cost;
       if (checkpoint || net > 0) {
         candidates.push({
           effort: option.effort, cost: option.cost, benefit, net,
@@ -159,12 +159,13 @@ export class DetectionPolicy {
 
   /** Whether to consider detection as part of this decision. */
   allowsDetection(checkpoint: boolean): boolean {
-    return !this.scheduled || (checkpoint && this.active && !this.reviewed);
+    return !this.scheduled ||
+        (checkpoint && this.active && !this.detectionPerformed);
   }
 
   recordDetection(): void {
     if (this.scheduled) {
-      this.reviewed = true;
+      this.detectionPerformed = true;
     }
   }
 
@@ -184,7 +185,7 @@ export class DetectionPolicy {
       this.consumeDue(position);
       this.active = true;
       this.periodCount++;
-      this.reviewed = false;
+      this.detectionPerformed = false;
       return {
         action: 'examination_period_start',
         details: {milestone, position},
@@ -207,7 +208,11 @@ export class DetectionPolicy {
 
   snapshot(): ExaminationPolicyState | undefined {
     return this.scheduled
-        ? {next: this.next, active: this.active, reviewed: this.reviewed}
+        ? {
+          next: this.next,
+          active: this.active,
+          reviewed: this.detectionPerformed,
+        }
         : undefined;
   }
 }

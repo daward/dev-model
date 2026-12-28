@@ -10,7 +10,7 @@ function detections(p,sizes,h){
  // The original fixtures supply detection sizes directly, not scope.
  const configuration={...p,requirements_complexity:1,code_complexity:1};
  return sizes.map((scope,id)=>new DetectionChannel(
-  configuration,id,{scope,hiddenNeeds:h[id]}).detection(scope));
+  configuration,id,{scope,expectedHiddenNeeds:h[id]}).detection(scope));
 }
 function checkPlan(exams,h,plan){
  assert.ok(plan,'expected feasible plan');
@@ -21,8 +21,8 @@ function checkPlan(exams,h,plan){
   for(const id of ids){
    const exam=exams[id];
    state[id]=id===channel
-    ? exam.project(exam.afterWaiting(state[id],setup),totalCost-setup).remaining
-    : exam.afterWaiting(state[id],totalCost);
+    ? exam.project(exam.hiddenNeedsAfterWaiting(state[id],setup),totalCost-setup).remainingHiddenNeeds
+    : exam.hiddenNeedsAfterWaiting(state[id],totalCost);
   }
  }
  assert.ok(state[Channel.ExistingWhat]+state[Channel.ExistingHow]<=goal+1e-10);

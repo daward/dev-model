@@ -100,13 +100,13 @@ export function detectionValue(
   if (configuration.reviewRequired && reviewCanDiscover
     && understoodScope > exposedWork) {
     // Approximate feedback at the midpoint of its available exposure.
-    // Future risk transfers during building, so on average it sees half
-    // of the remaining review opportunities. Existing risk sees all.
+    // Future hidden needs transfer during building, so on average it sees half
+    // of the remaining review opportunities. Existing hidden needs see all.
     const availableWork = (understoodScope - exposedWork)
       * (channel === Channel.FutureHow ? .5 : 1);
     const expectedReviewExposure = understoodScope - availableWork / 2;
     const reviewOpportunities = configuration.betaB * availableWork;
-    const reviewDiscoveryProbability = codeReview.discoveryFraction(
+    const reviewDiscoveryProbability = codeReview.discoveryProbability(
       expectedReviewExposure, reviewOpportunities);
 
     const reviewNeed = factory.estimateQuestion(Channel.CodeReview, expectedReviewExposure);

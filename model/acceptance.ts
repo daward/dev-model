@@ -46,10 +46,10 @@ function pairTargets(
     detections, hiddenNeeds, confidenceHazardLimit,
   } = conditions;
   const {before, after} = timing;
-  const upper = (channel: number) => detections[channel].afterWaiting(
+  const upper = (channel: number) => detections[channel].hiddenNeedsAfterWaiting(
     hiddenNeeds[channel], before[channel] + after[channel]);
-  const floor = (channel: number) => detections[channel].afterWaiting(
-    detections[channel].minimumRemaining(), after[channel]);
+  const floor = (channel: number) => detections[channel].hiddenNeedsAfterWaiting(
+    detections[channel].minimumHiddenNeeds(), after[channel]);
   const whatUpper = upper(whatChannel);
   const howUpper = upper(howChannel);
   if (whatUpper + howUpper <= confidenceHazardLimit) {
@@ -58,8 +58,8 @@ function pairTargets(
 
   const effort = (channel: number, target: number) =>
     detections[channel].effortToReach(
-      detections[channel].afterWaiting(hiddenNeeds[channel], before[channel]),
-      target - detections[channel].afterWaiting(0, after[channel]),
+      detections[channel].hiddenNeedsAfterWaiting(hiddenNeeds[channel], before[channel]),
+      target - detections[channel].hiddenNeedsAfterWaiting(0, after[channel]),
     );
   const whatFloor = floor(whatChannel);
   const spare = confidenceHazardLimit - whatFloor - floor(howChannel);
@@ -160,8 +160,8 @@ function planOrder(
       const channel = order[i];
       const detection = detections[channel];
       times[i] = detection.effortToReach(
-        detection.afterWaiting(hiddenNeeds[channel], elapsed),
-        targets[channel] - detection.afterWaiting(0, after[channel]),
+        detection.hiddenNeedsAfterWaiting(hiddenNeeds[channel], elapsed),
+        targets[channel] - detection.hiddenNeedsAfterWaiting(0, after[channel]),
       );
       if (!Number.isFinite(times[i])) {
         return null;
@@ -196,9 +196,9 @@ function meetsReleaseConfidence(
       const detection = detections[projectedChannel];
       projectedHiddenNeeds[projectedChannel] = projectedChannel === channel
         ? detection.project(
-          detection.afterWaiting(hidden, setupCost), effort - setupCost,
-        ).remaining
-        : detection.afterWaiting(hidden, effort);
+          detection.hiddenNeedsAfterWaiting(hidden, setupCost), effort - setupCost,
+        ).remainingHiddenNeeds
+        : detection.hiddenNeedsAfterWaiting(hidden, effort);
     }
   }
   return Math.max(
@@ -236,10 +236,10 @@ export function acceptanceIncrement(
     const next = hiddenNeeds.map((hidden, projectedChannel) => {
       const projected = detections[projectedChannel];
       if (projectedChannel !== channel) {
-        return projected.afterWaiting(hidden, setupCost + activeEffort);
+        return projected.hiddenNeedsAfterWaiting(hidden, setupCost + activeEffort);
       }
       return projected.project(
-        projected.afterWaiting(hidden, setupCost), activeEffort).remaining;
+        projected.hiddenNeedsAfterWaiting(hidden, setupCost), activeEffort).remainingHiddenNeeds;
     });
     const value = (initial - deficit(next)) / (setupCost + activeEffort);
     if (value > score) {

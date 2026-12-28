@@ -141,7 +141,7 @@ class Simulation {
     this.channels = Array.from({length: Object.keys(Channel).length},
       (_, channel) => new DetectionChannel(configuration, channel, {
         scope: this.initialExposure(channel),
-        hiddenNeeds: snapshot?.hiddenNeeds[channel],
+        expectedHiddenNeeds: snapshot?.hiddenNeeds[channel],
       }));
     this.validateEconomicConfiguration();
     this.expenditure = snapshot?.expenditure ?? 0;
@@ -234,15 +234,15 @@ class Simulation {
       this.understoodScope = this.configuration.initial_understood_scope ?? Math.max(
         this.acceptedWork,
         this.configuration.T0
-        - this.channels[Channel.FutureWhat].hiddenNeeds * expectedCorrection
+        - this.channels[Channel.FutureWhat].expectedHiddenNeeds * expectedCorrection
       );
       check(
         Number.isFinite(this.understoodScope)
         && this.understoodScope >= this.acceptedWork,
         'invalid initial understood scope'
       );
-      if (this.channels[Channel.ExistingWhat].hiddenNeeds
-        + this.channels[Channel.FutureWhat].hiddenNeeds <= 1e-12) {
+      if (this.channels[Channel.ExistingWhat].expectedHiddenNeeds
+        + this.channels[Channel.FutureWhat].expectedHiddenNeeds <= 1e-12) {
         check(
           Math.abs(this.understoodScope - this.configuration.T0) < 1e-8,
           'perfect understanding requires the true scope estimate'
@@ -409,15 +409,15 @@ class Simulation {
   }
 
   private hiddenNeedCounts(): number[] {
-    return this.channels.map(channel => channel.hiddenNeeds);
+    return this.channels.map(channel => channel.expectedHiddenNeeds);
   }
 
   private combinedHiddenNeeds(whatChannel: number): number {
     const howChannel = whatChannel === Channel.ExistingWhat
       ? Channel.ExistingHow
       : Channel.FutureHow;
-    return this.channels[whatChannel].hiddenNeeds
-      + this.channels[howChannel].hiddenNeeds;
+    return this.channels[whatChannel].expectedHiddenNeeds
+      + this.channels[howChannel].expectedHiddenNeeds;
   }
 
   private confidence(whatChannel: number): number {
@@ -452,8 +452,8 @@ class Simulation {
       [Channel.FutureWhat]: this.confidence(Channel.FutureWhat),
     };
     const futureWhatConfidence = this.channels[Channel.FutureWhat].confidence;
-    const removed = this.advanceHiddenNeeds(effort, detectionChannel, workBuilt);
-    // During building or resolution only, add existing-what hazard at the
+    const expectedDiscoveries = this.advanceHiddenNeeds(effort, detectionChannel, workBuilt);
+    // During building or resolution only, add existing-what hidden needs at the
     // ordinary channel decay rate times (1 - future-what confidence).
     // Integrate over the action since future-what confidence itself decays.
     if (this.configuration.action_dependent_decay
@@ -483,7 +483,7 @@ class Simulation {
     }
     this.expenditure += effort;
     this.elapsed += effort / this.configuration.R;
-    return removed;
+    return expectedDiscoveries;
   }
 
   private advanceHiddenNeeds(
@@ -491,25 +491,25 @@ class Simulation {
     detectionChannel: number,
     workBuilt: number
   ): number {
-    let removed = 0;
+    let expectedDiscoveries = 0;
     for (const channel of detectionChannels) {
-      // Existing work does not acquire risk before any work exists.
+      // Existing work does not accumulate hidden needs before any work exists.
       const noExistingWork = this.fixedScope && isExisting(channel) &&
         this.configuration.CI0 === null && this.exposedWork() <= 1e-9 && workBuilt === 0;
       const source = this.channels[channel];
       if (channel === detectionChannel) {
-        removed = source.detect(
+        expectedDiscoveries = source.applyDetectionDuringEffort(
           source.detection(this.actualDetectionScope(channel)),
           effort, !noExistingWork);
       } else {
         source.elapse(effort, !noExistingWork);
       }
     }
-    return removed;
+    return expectedDiscoveries;
   }
 
   private transferRiskToExistingWork(workBuilt: number): void {
-    // Building moves exposure, not known questions. Conserve total hazard for
+    // Building moves exposure, not known questions. Conserve expected hidden needs for
     // each what/how pair; use actual remaining work in the actual-scope world.
     if (this.configuration.risk_transfer_on_build && workBuilt > 0) {
       const remaining = this.trackActualScope
@@ -566,12 +566,12 @@ class Simulation {
     this.spend(cost);
     this.reviewEffort += cost;
     // Apply review discoveries only after spending the reviewer effort.
-    const removed = this.codeReview.detect(
+    const expectedDiscoveries = this.codeReview.applyDetection(
       this.channels[Channel.ExistingHow],
       this.exposedWork(),
       batch.feedbackOpportunities,
     );
-    const found = this.discover(Channel.CodeReview, removed);
+    const found = this.discoverQuestions(Channel.CodeReview, expectedDiscoveries);
     this.pendingReviews.shift();
     this.acceptedWork += batch.workUnits;
     this.reviewedBatches++;
@@ -583,7 +583,7 @@ class Simulation {
     );
   }
 
-  private discover(channel: number, expectedDiscoveries: number) {
+  private discoverQuestions(channel: number, expectedDiscoveries: number) {
     const discoveredCount = this.discoveryStreams.poisson(
       channel,
       Math.max(0, expectedDiscoveries)
@@ -615,13 +615,13 @@ class Simulation {
     if (!this.understoodScope) {
       return;
     }
-    const removed = this.channels[channel].learnByDoing(
+    const expectedDiscoveries = this.channels[channel].learnByDoing(
       activeEffort, this.detectionScope(channel));
     this.log(
       'incidental',
       {
         channel: channel,
-        found: this.discover(Channel.CodeReview, removed)
+        found: this.discoverQuestions(Channel.CodeReview, expectedDiscoveries)
       }
     );
   }
@@ -649,7 +649,7 @@ class Simulation {
     if (!physicalEffort) {
       activeEffort *= scale;
     }
-    const removed = this.spend(activeEffort, channel);
+    const expectedDiscoveries = this.spend(activeEffort, channel);
     this.detectionEffortByChannel[channel] += activeEffort;
     if (isExisting(channel)) {
       this.existingDetectionEffort += activeEffort;
@@ -657,7 +657,7 @@ class Simulation {
     else {
       this.futureDetectionEffort += activeEffort;
     }
-    const discoveredCount = this.discover(channel, removed);
+    const discoveredCount = this.discoverQuestions(channel, expectedDiscoveries);
     this.reconcileDiscoveredScope(channel);
     this.log(
       'review',
@@ -673,7 +673,7 @@ class Simulation {
     // Future-what detection identifies work as well as uncovering discrepancies.
     if (channel === Channel.FutureWhat && this.queue.unidentified > 1e-9) {
       this.discoverImplementation(
-        actual.fraction(activeEffort));
+        actual.discoveryProbability(activeEffort));
     }
   }
 
@@ -681,8 +681,8 @@ class Simulation {
     if (this.fixedScope
       && (channel === Channel.ExistingWhat
         || channel === Channel.FutureWhat)
-      && this.channels[Channel.ExistingWhat].hiddenNeeds
-      + this.channels[Channel.FutureWhat].hiddenNeeds <= 1e-10) {
+      && this.channels[Channel.ExistingWhat].expectedHiddenNeeds
+      + this.channels[Channel.FutureWhat].expectedHiddenNeeds <= 1e-10) {
       const correction = this.configuration.T0 - this.understoodScope
         - this.knownScopeCorrection();
       if (Math.abs(correction) > 1e-9) {
@@ -706,7 +706,7 @@ class Simulation {
       const detectionChannel = this.channels[channel];
       const detection = detectionChannel.detection(relevantScope);
       if (relevantScope <= 1e-9 || !detection.possible
-        || (!checkpoint && detectionChannel.hiddenNeeds <= 0)) {
+        || (!checkpoint && detectionChannel.expectedHiddenNeeds <= 0)) {
         continue;
       }
       const savingsPerDiscovery = detectionValue(
@@ -756,7 +756,7 @@ class Simulation {
           case 'exposure': return [
             candidate.kind === 'review'
               ? this.understoodScope
-              * (-Math.expm1(-this.channels[candidate.channel].hiddenNeeds))
+              * (-Math.expm1(-this.channels[candidate.channel].expectedHiddenNeeds))
               : 0,
             candidate.net
           ];

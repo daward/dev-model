@@ -9,7 +9,7 @@ import {Detection} from './detection.js';
 
 interface InitialExposure {
   readonly scope: number;
-  readonly hiddenNeeds?: number;
+  readonly expectedHiddenNeeds?: number;
 }
 
 /** A source of hidden alignment needs and the capability to discover them. */
@@ -23,9 +23,9 @@ export class DetectionChannel {
   private readonly complexity: number;
   private readonly density: number;
   private readonly incidentalRate: number;
-  // What and how share the initial and newly accumulated risk equally.
+  // What and how share the initial and newly accumulated hidden needs.
   private readonly share = 0.5;
-  private hidden: number;
+  private hiddenNeedExpectation: number;
 
   constructor(configuration: Config, id: number, initial: InitialExposure) {
     this.id = id;
@@ -47,7 +47,7 @@ export class DetectionChannel {
     this.density = configuration.density;
     this.incidentalRate = configuration.kDB
         ?? (this.rate * (configuration.incidentalScale ?? 1));
-    this.hidden = initial.hiddenNeeds
+    this.hiddenNeedExpectation = initial.expectedHiddenNeeds
         ?? this.initialNeeds(configuration, initial.scope);
   }
 
@@ -68,16 +68,17 @@ export class DetectionChannel {
         this.setupCost >= 0;
   }
 
-  get hiddenNeeds(): number {
-    return this.hidden;
+  get expectedHiddenNeeds(): number {
+    return this.hiddenNeedExpectation;
   }
 
   get confidence(): number {
-    return Math.exp(-this.hidden);
+    return Math.exp(-this.hiddenNeedExpectation);
   }
 
   confidenceWith(other: DetectionChannel): number {
-    return Math.exp(-(this.hidden + other.hidden));
+    return Math.exp(-(
+        this.hiddenNeedExpectation + other.hiddenNeedExpectation));
   }
 
   detection(scope: number): Detection {
@@ -91,53 +92,59 @@ export class DetectionChannel {
   }
 
   addScope(scope: number): void {
-    this.hidden += this.share * this.density * scope;
+    this.hiddenNeedExpectation += this.share * this.density * scope;
   }
 
-  /** Future uncertainty can create existing risk during an action. */
+  /** Future hidden needs can contribute to existing hidden needs. */
   addDependentDecay(effort: number, futureConfidence: number): void {
-    const hazard = this.dailyDecay * effort / this.capacity;
-    this.hidden += Math.max(
-        0, hazard + futureConfidence * Math.expm1(-hazard));
+    const additionalHiddenNeeds = this.dailyDecay * effort / this.capacity;
+    this.hiddenNeedExpectation += Math.max(
+        0, additionalHiddenNeeds
+        + futureConfidence * Math.expm1(-additionalHiddenNeeds));
   }
 
-  discoverFraction(fraction: number): number {
-    const discovered = this.hidden * fraction;
-    this.hidden -= discovered;
-    return discovered;
+  /** Apply detection to the expected hidden needs, not realized discoveries. */
+  applyDetection(probabilityOfDiscovery: number): number {
+    const expectedDiscoveries = this.hiddenNeedExpectation
+        * probabilityOfDiscovery;
+    this.hiddenNeedExpectation -= expectedDiscoveries;
+    return expectedDiscoveries;
   }
 
   learnByDoing(effort: number, scope: number): number {
     const size = complexityAdjustedSize(scope, this.complexity);
-    return this.discoverFraction(
+    return this.applyDetection(
         -Math.expm1(-this.incidentalRate * effort / size));
   }
 
-  transferTo(target: DetectionChannel, fraction: number): void {
-    const transferred = this.hidden * fraction;
-    this.hidden -= transferred;
-    target.hidden += transferred;
+  transferTo(
+    target: DetectionChannel,
+    fractionOfHiddenNeeds: number,
+  ): void {
+    const transferred = this.hiddenNeedExpectation * fractionOfHiddenNeeds;
+    this.hiddenNeedExpectation -= transferred;
+    target.hiddenNeedExpectation += transferred;
   }
 
   idle(days: number): void {
-    this.hidden += this.dailyDecay * days;
+    this.hiddenNeedExpectation += this.dailyDecay * days;
   }
 
-  /** Advance risk while working, without detection on this channel. */
+  /** Accumulate hidden needs while working without detection. */
   elapse(effort: number, decayEnabled: boolean): void {
     const decay = decayEnabled ? this.dailyDecay / this.capacity : 0;
-    this.hidden += decay * effort;
+    this.hiddenNeedExpectation += decay * effort;
   }
 
-  /** Advance this channel while actively examining it. */
-  detect(
+  /** Apply detection while hidden needs accumulate during the effort. */
+  applyDetectionDuringEffort(
     detection: Detection,
     effort: number,
     decayEnabled: boolean,
   ): number {
-    const {remaining, discovered} = detection.project(
-        this.hidden, effort, decayEnabled);
-    this.hidden = remaining;
-    return discovered;
+    const {remainingHiddenNeeds, expectedDiscoveries} = detection.project(
+        this.hiddenNeedExpectation, effort, decayEnabled);
+    this.hiddenNeedExpectation = remainingHiddenNeeds;
+    return expectedDiscoveries;
   }
 }

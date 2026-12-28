@@ -7,14 +7,14 @@ interface DetectionParameters {
 }
 
 interface DiscoveryProjection {
-  readonly remaining: number;
-  readonly discovered: number;
+  readonly remainingHiddenNeeds: number;
+  readonly expectedDiscoveries: number;
 }
 
 interface DetectionOpportunity {
   readonly effort: number;
   readonly cost: number;
-  readonly discoveries: number;
+  readonly expectedDiscoveries: number;
 }
 
 /** A detection investment against a particular extent of work. */
@@ -46,53 +46,62 @@ export class Detection {
     return actual.size / this.size;
   }
 
-  fraction(effort: number): number {
+  discoveryProbability(effort: number): number {
     return -Math.expm1(-this.rate * effort / this.size);
   }
 
-  /** Predict the effect of active detection, excluding its setup cost. */
+  /** Project expected hidden needs and discoveries, excluding setup cost. */
   project(
-    hidden: number,
+    expectedHiddenNeeds: number,
     effort: number,
     includeDecay = true,
   ): DiscoveryProjection {
     const decay = includeDecay ? this.decayPerEffort : 0;
     if (this.ratePerEffort === 0) {
-      return {remaining: hidden + decay * effort, discovered: 0};
+      return {
+        remainingHiddenNeeds: expectedHiddenNeeds + decay * effort,
+        expectedDiscoveries: 0,
+      };
     }
-    const fraction = -Math.expm1(-this.ratePerEffort * effort);
-    const remaining = hidden * (1 - fraction)
-        + decay / this.ratePerEffort * fraction;
+    const probabilityOfDiscovery = -Math.expm1(-this.ratePerEffort * effort);
+    const remainingHiddenNeeds = expectedHiddenNeeds
+        * (1 - probabilityOfDiscovery)
+        + decay / this.ratePerEffort * probabilityOfDiscovery;
     return {
-      remaining,
-      discovered: Math.max(0, hidden + decay * effort - remaining),
+      remainingHiddenNeeds,
+      expectedDiscoveries: Math.max(
+          0, expectedHiddenNeeds + decay * effort - remainingHiddenNeeds),
     };
   }
 
-  afterWaiting(hidden: number, effort: number): number {
-    return hidden + this.decayPerEffort * effort;
+  hiddenNeedsAfterWaiting(
+    expectedHiddenNeeds: number,
+    effort: number,
+  ): number {
+    return expectedHiddenNeeds + this.decayPerEffort * effort;
   }
 
-  /** Remaining hidden needs under indefinitely sustained detection. */
-  minimumRemaining(): number {
+  /** Remaining expected hidden needs under indefinitely sustained detection. */
+  minimumHiddenNeeds(): number {
     return this.possible ? this.decayPerEffort / this.ratePerEffort : Infinity;
   }
 
   /** Effort to reach a target, including setup and decay during setup. */
-  effortToReach(hidden: number, target: number): number {
-    if (hidden <= target + 1e-12) {
+  effortToReach(expectedHiddenNeeds: number, target: number): number {
+    if (expectedHiddenNeeds <= target + 1e-12) {
       return 0;
     }
     if (this.size <= 0 || !this.possible) {
       return Infinity;
     }
-    const floor = this.minimumRemaining();
+    const floor = this.minimumHiddenNeeds();
     if (floor >= target) {
       return Infinity;
     }
     return this.setupCost
-        + Math.log((hidden + this.dailyDecay * this.setupCost / this.capacity
-          - floor) / (target - floor)) / this.ratePerEffort
+        + Math.log((expectedHiddenNeeds
+          + this.dailyDecay * this.setupCost / this.capacity - floor)
+          / (target - floor)) / this.ratePerEffort
         + 1e-8;
   }
 
@@ -103,8 +112,8 @@ export class Detection {
   }
 
   /** An incremental detection when the exact target cannot yet be met. */
-  incrementalEffort(hidden: number, target: number): number {
-    const total = this.effortToReach(hidden, target);
+  incrementalEffort(expectedHiddenNeeds: number, target: number): number {
+    const total = this.effortToReach(expectedHiddenNeeds, target);
     return Number.isFinite(total) && total > this.setupCost
         ? total - this.setupCost
         : 1 / this.ratePerEffort;
@@ -115,16 +124,17 @@ export class Detection {
         factor => factor / this.ratePerEffort);
   }
 
-  /** Compare investments without valuing risk created by the action. */
-  opportunities(hidden: number): DetectionOpportunity[] {
+  /** Compare investments using only the currently expected hidden needs. */
+  opportunities(expectedHiddenNeeds: number): DetectionOpportunity[] {
     return this.durations().map(effort => ({
       effort,
       cost: this.setupCost + effort,
-      discoveries: this.project(hidden, effort, false).discovered,
+      expectedDiscoveries:
+          this.project(expectedHiddenNeeds, effort, false).expectedDiscoveries,
     }));
   }
 
-  /** Lowest effort per expected fraction discovered. */
+  /** Lowest total cost per unit of discovery probability. */
   efficientEffort(): number {
     if (!this.possible) {
       throw new Error('resource limit');
