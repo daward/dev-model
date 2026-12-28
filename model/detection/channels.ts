@@ -105,7 +105,7 @@ export class DetectionChannels implements DetectionState {
         ? this.project.actualRemaining() : this.scope(channel);
   }
 
-  investments(needs: NeedFactory, codeReview: CodeReview, scheduled: boolean) {
+  investments(needs: Pick<NeedFactory, 'estimateQuestion'>, codeReview: CodeReview, scheduled: boolean) {
     const context = () => ({project: this.project.context(), needs, codeReview});
     return {
       opportunities: detectionChannels.map(channel =>
