@@ -11,8 +11,6 @@ interface DetectionPeriodEvent {
 
 /** Governs detection timing independently of channel mechanics. */
 export class DetectionPolicy {
-  readonly reviewRequired: boolean;
-  private readonly reviewLatency: number;
   private readonly trigger: ExaminationTrigger;
   private readonly interval: number;
   private next: number;
@@ -25,8 +23,6 @@ export class DetectionPolicy {
     hasSnapshot: boolean,
     restored?: ExaminationPolicyState,
   ) {
-    this.reviewRequired = configuration.reviewRequired ?? false;
-    this.reviewLatency = configuration.tDB ?? 0;
     this.trigger = configuration.examination_trigger ?? 'economic';
     const interval = configuration.examination_interval;
     this.validate(interval, hasSnapshot, restored);
@@ -46,20 +42,6 @@ export class DetectionPolicy {
 
   get inPeriod(): boolean {
     return this.active;
-  }
-
-  /** When an implementation-triggered review can be performed. */
-  reviewReadyDay(elapsed: number): number {
-    return elapsed + this.reviewLatency;
-  }
-
-  reviewIsReady(readyDay: number, elapsed: number): boolean {
-    return this.reviewRequired && readyDay <= elapsed + 1e-9;
-  }
-
-  get validReviewTiming(): boolean {
-    return !this.reviewRequired ||
-        (Number.isFinite(this.reviewLatency) && this.reviewLatency >= 0);
   }
 
   get nextTime(): number {

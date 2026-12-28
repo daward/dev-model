@@ -36,9 +36,8 @@ export interface InvestmentContext {
   spend<T>(effort: number, work: () => T): T;
   readonly channels: DetectionState;
   readonly tracksActualScope: boolean;
-  detection: {
+  detection: QuestionDiscovery & {
     recordEffort(channel: Channel, effort: number): void;
-    discoverQuestions(channel: Channel, expected: number): number;
     reconcileScope(): void;
     discoverImplementation(probability: number): void;
   };
@@ -52,15 +51,17 @@ export interface InvestmentContext {
     multiplier(): number;
     start(): void;
     recordProgress(amount: number): void;
+    accept(amount: number): void;
+    restoreComplexity(amount: number): NeedComplexity;
     complete(need: ImplementationNeed, progress: ImplementationProgress): void;
   };
-  review: {
-    restoreComplexity(amount: number): NeedComplexity;
-    recordEffort(effort: number): void;
-    accept(): void;
-    recordFeedback(completed: boolean, opportunities: number): void;
-  };
   log(action: string, details?: Record<string, number>): void;
+}
+
+/** Create each discovered question against the current project state. */
+export interface QuestionDiscovery {
+  createQuestion(channel: Channel, random: Random): AlignmentNeed;
+  recordQuestion(need: AlignmentNeed): void;
 }
 
 /** Effects of work and detection on the project's hidden needs. */
@@ -69,6 +70,7 @@ export interface DetectionState {
   actualScope(channel: Channel): number;
   elapse(effort: number): void;
   detect(channel: Channel, effort: number): number;
+  discoverQuestions(channel: Channel, expected: number, discovery: QuestionDiscovery): number;
   duringResolution(effort: number): void;
   duringImplementation(effort: number, amount: number): void;
   discoverByReview(probability: number): number;
@@ -231,16 +233,20 @@ export interface PendingReview {
   codeComplexity?: number;
 }
 
-/**
- * State from which a simulation can resume, independent of the format
- * used by external APIs or saved data.
- */
-export interface Snapshot {
+/** Review state carried across simulation checkpoints. */
+export interface ReviewSnapshot {
   pendingReviews?: PendingReview[];
   /** Implementation completed but not yet submitted for review. */
   unsubmittedWork?: number;
   /** Feedback opportunities not yet submitted for review. */
   unsubmittedReviewOpportunities?: number;
+}
+
+/**
+ * State from which a simulation can resume, independent of the format
+ * used by external APIs or saved data.
+ */
+export interface Snapshot extends ReviewSnapshot {
   /** Elapsed calendar days, including time waiting for reviews. */
   elapsedDays?: number;
   /** Accepted implementation (work units). */

@@ -2,7 +2,6 @@ import type {Config} from './config.js';
 import type {
   SimulationOptions,
   SimulationResult,
-  PendingReview,
   ResearchCheckpoint,
   Event,
   ExpenditureSummary,
@@ -158,7 +157,7 @@ interface ResultState {
     cancelled: number;
     resolved: StoryResolution[];
   };
-  pendingReviews: PendingReview[];
+  pendingReviewCount: number;
   knownNeeds: readonly AlignmentNeed[];
   actualState: () => ActualState;
   initialActual: ActualState | undefined;
@@ -278,7 +277,7 @@ function summarizeConfidence(
 function summarizeAlignmentNeeds(state: ResultState): AlignmentNeedsSummary {
   const discoveries = state.discoveryCounts;
   const implementationOpen =
-      state.implementation.count + state.pendingReviews.length;
+      state.implementation.count + state.pendingReviewCount;
   return {
     identified: state.initialIdentified + state.implementation.added + sum(discoveries),
     open: implementationOpen + state.knownNeeds.length,

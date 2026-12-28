@@ -5,7 +5,7 @@ import type {
   Event,
   ResearchCheckpoint,
   Snapshot,
-  PendingReview
+  DiscoveryContext
 } from './types.js';
 import {check, complexityAdjustedSize, sum} from './common.js';
 import {Channel, isExisting} from './types.js';
@@ -28,7 +28,7 @@ import {
   questionStatistics,
   snapshotQuestion,
 } from './alignment-needs/index.js';
-import type {AlignmentNeed, Investment, InvestmentContext, ImplementationProgress, StoryResolution, NeedFactory, Resolution, ResolutionContext, NeedComplexity, ImplementationNeed} from './types.js';
+import type {AlignmentNeed, Investment, InvestmentContext, ImplementationProgress, StoryResolution, NeedFactory, Resolution, ResolutionContext, ImplementationNeed} from './types.js';
 import { assembleResult } from './result.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
@@ -49,7 +49,7 @@ class Simulation {
   private readonly codeReview: CodeReview;
   private readonly fixedScope: boolean;
   private readonly trackActualScope: boolean;
-  private readonly discoveryStreams: DiscoveryStreams;
+  private readonly feedbackRandom: Random;
   private acceptedWork: number;
   private understoodScope: number;
   private readonly channels: DetectionChannels;
@@ -58,9 +58,6 @@ class Simulation {
   private totalBuiltUnits: number;
   private nextBuildUnit: number;
   private elapsed: number;
-  private unsubmittedWork: number;
-  private unsubmittedReviewOpportunities: number;
-  private readonly pendingReviews: PendingReview[];
   private actualScope: number;
   private readonly initialActual: ReturnType<Simulation['actualState']> | undefined;
   private readonly queue = new InvestmentQueue();
@@ -82,9 +79,7 @@ class Simulation {
   private readonly implementationDiscovery: Random;
   private carriedRate: number | null;
   private readonly startElapsed: number;
-  private reviewEffort: number = 0;
   private idleDays: number = 0;
-  private reviewedBatches: number = 0;
   private peakPending: number;
   private pendingArea: number = 0;
   private readonly initialIdentified: number;
@@ -108,7 +103,6 @@ class Simulation {
   private existingConfidenceAtFirstImplementation: number | undefined = undefined;
   private futureConfidenceAtFirstImplementation: number | undefined = undefined;
   private readonly events: Event[] = [];
-  private readonly discoveryCounts: number[] = [0, 0, 0, 0, 0];
   private readonly checkpointTargets: number[];
   private readonly checkpoints: ResearchCheckpoint[] = [];
   private nextCheckpointIndex: number = 0;
@@ -135,8 +129,9 @@ class Simulation {
       'unsupported decision policy'
     );
     this.releasePolicy = new ReleasePolicy(configuration);
-    this.codeReview = new CodeReview(configuration);
-    this.discoveryStreams = new DiscoveryStreams(seed);
+    this.codeReview = new CodeReview(configuration, snapshot);
+    const discoveryStreams = new DiscoveryStreams(seed);
+    this.feedbackRandom = discoveryStreams.b;
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
     this.acceptedWork = snapshot?.acceptedWork ?? configuration.I0;
@@ -147,7 +142,7 @@ class Simulation {
       hiddenNeeds: snapshot?.hiddenNeeds,
       context: () => this.resolutionContext(),
       actualRemaining: () => this.actualRemaining(),
-    });
+    }, discoveryStreams);
     this.validateEconomicConfiguration();
     this.expenditure = snapshot?.expenditure ?? 0;
     this.needFactory = createNeedFactory(
@@ -183,9 +178,6 @@ class Simulation {
     this.validateReviewConfiguration();
     this.elapsed = snapshot?.elapsedDays
       ?? this.expenditure / configuration.R;
-    this.unsubmittedWork = snapshot?.unsubmittedWork ?? 0;
-    this.unsubmittedReviewOpportunities = snapshot?.unsubmittedReviewOpportunities ?? 0;
-    this.pendingReviews = snapshot?.pendingReviews?.map(x => ({ ...x })) ?? [];
     complexityAdjustedSize(1, configuration.requirements_complexity);
     complexityAdjustedSize(1, configuration.code_complexity);
     // Only already-realized discoveries are counted. Undiscovered consequences are
@@ -195,7 +187,7 @@ class Simulation {
       : this.understoodScope + this.knownScopeCorrection();
     this.initialActual = this.trackActualScope ? this.actualState() : undefined;
     if (snapshot && !snapshot.implementation
-      && this.unsubmittedWork > 1e-9) {
+      && this.codeReview.hasUnsubmittedWork) {
       throw Error('Snapshot must include active implementation need');
     }
     this.remainingWork = snapshot?.remainingImplementation
@@ -210,11 +202,11 @@ class Simulation {
     this.implementationDiscovery = new Random(seedOf(seed, 1000037, 712));
     this.carriedRate = snapshot?.carriedBuildRate ?? null;
     this.startElapsed = this.elapsed;
-    this.peakPending = this.pendingWork();
+    this.peakPending = this.codeReview.pendingWork;
     this.initialIdentified = this.alignmentNeeds.questions.length
       + (snapshot?.implementation
         ? 0
-        : this.pendingReviews.length);
+        : this.codeReview.pendingCount);
     this.deferUntilBuiltUnits = options.timingFirstAction?.deferBuild ?? 0;
     this.forcedDetectionAction = options.timingFirstAction?.review;
     this.forcedResolutionIndex = options.timingFirstAction?.resolve;
@@ -269,19 +261,13 @@ class Simulation {
 
   private validateReviewConfiguration(): void {
     check(
-      !this.detectionPolicy.reviewRequired
-      || (this.configuration.R >= 2 && this.detectionPolicy.validReviewTiming
-        && this.codeReview.valid),
+      !this.codeReview.required || this.codeReview.valid,
       'invalid review configuration'
     );
   }
 
-  private pendingWork() {
-    return this.unsubmittedWork + sum(this.pendingReviews.map(review => review.workUnits));
-  }
-
   private exposedWork() {
-    return this.acceptedWork + this.pendingWork();
+    return this.acceptedWork + this.codeReview.pendingWork;
   }
 
   private resolutionContext(exposedWork = this.exposedWork()): ResolutionContext {
@@ -325,22 +311,6 @@ class Simulation {
     });
   }
 
-  private submitForReview(needComplexity?: NeedComplexity) {
-    if (this.unsubmittedWork > 1e-9) {
-      const complexity = needComplexity ?? this.needFactory.restoreImplementation(
-        this.unsubmittedWork).complexity;
-      this.pendingReviews.push({
-        workUnits: this.unsubmittedWork,
-        readyDay: this.detectionPolicy.reviewReadyDay(this.elapsed),
-        feedbackOpportunities: this.unsubmittedReviewOpportunities,
-        requirementsComplexity: complexity.requirements_complexity,
-        codeComplexity: complexity.code_complexity
-      });
-      this.unsubmittedWork = 0;
-      this.unsubmittedReviewOpportunities = 0;
-    }
-  }
-
   private unidentifiedWork(): number {
     return Math.max(0, this.remainingWork - this.alignmentNeeds.identifiedWork);
   }
@@ -369,8 +339,8 @@ class Simulation {
     this.remainingWork = target;
     const {cancelled, cancelledActive} = this.alignmentNeeds.resizeImplementation(target);
     this.implementationCancelled += cancelled;
-    if (this.detectionPolicy.reviewRequired && this.unsubmittedWork > 1e-9 && cancelledActive) {
-      this.submitForReview(cancelledActive);
+    if (cancelledActive) {
+      this.codeReview.submit(this.elapsed, this.investmentContext, cancelledActive);
     }
     const needs = newNeeds ?? this.needFactory.implementationNeeds(increase);
     for (const need of needs) {
@@ -395,17 +365,17 @@ class Simulation {
         expenditure: this.expenditure,
         acceptedWork: this.acceptedWork,
         understoodScope: this.understoodScope,
-        ...(this.detectionPolicy.reviewRequired
-          ? { pendingWork: this.pendingWork(), day: this.elapsed }
+        ...(this.codeReview.required
+          ? { pendingWork: this.codeReview.pendingWork, day: this.elapsed }
           : {}),
         ...this.channels.confidenceSummary,
         ...(this.trackActualScope ? this.actualState() : {}),
         open_alignment_needs: this.alignmentNeeds.questions.length + this.alignmentNeeds.implementations.length
-          + this.pendingReviews.length,
-        open_implementation_needs: this.alignmentNeeds.implementations.length + this.pendingReviews.length,
+          + this.codeReview.pendingCount,
+        open_implementation_needs: this.alignmentNeeds.implementations.length + this.codeReview.pendingCount,
         open_question_needs: this.alignmentNeeds.questions.length,
         identified_alignment_needs: this.initialIdentified + this.implementationAdded
-          + sum(this.discoveryCounts),
+          + sum(this.channels.discoveryCounts),
         ...details
       };
       if (this.options.trace) {
@@ -432,9 +402,9 @@ class Simulation {
       throw Error('resource limit');
     }
     const days = effort / this.configuration.R;
-    this.pendingArea += this.pendingWork() * effort / this.configuration.R;
+    this.pendingArea += this.codeReview.pendingWork * effort / this.configuration.R;
     const result = this.channels.observe(days, work);
-    this.peakPending = Math.max(this.peakPending, this.pendingWork());
+    this.peakPending = Math.max(this.peakPending, this.codeReview.pendingWork);
     this.expenditure += effort;
     this.elapsed += days;
     return result;
@@ -443,7 +413,7 @@ class Simulation {
   private idleUntil(day: number): void {
     const idleDuration = Math.max(0, day - this.elapsed);
     check(idleDuration > 0, 'nonpositive idle');
-    this.pendingArea += this.pendingWork() * idleDuration;
+    this.pendingArea += this.codeReview.pendingWork * idleDuration;
     this.channels.observe(idleDuration, () => this.channels.idle(idleDuration));
     this.elapsed += idleDuration;
     this.idleDays += idleDuration;
@@ -457,57 +427,24 @@ class Simulation {
     }
   }
 
-  private recordWorkProgress(amount: number): void {
-    if (this.detectionPolicy.reviewRequired) {
-      this.unsubmittedWork += amount;
-    } else {
-      this.acceptedWork += amount;
-    }
-  }
-
-  private acceptReview(): void {
-    const batch = this.pendingReviews.shift();
-    if (!batch) {
-      throw new Error('missing pending review');
-    }
-    this.acceptedWork += batch.workUnits;
-    this.reviewedBatches++;
-  }
-
-  private recordReviewFeedback(completed: boolean, opportunities: number): void {
-    if (completed && this.pendingReviews.length) {
-      this.pendingReviews[this.pendingReviews.length - 1].feedbackOpportunities += opportunities;
-    } else {
-      this.unsubmittedReviewOpportunities += opportunities;
-    }
-  }
-
-  private discoverQuestions(channel: Channel, expectedDiscoveries: number) {
-    const discoveredCount = this.discoveryStreams.poisson(
-      channel,
-      Math.max(0, expectedDiscoveries)
-    );
-    this.discoveryCounts[channel] += discoveredCount;
-    for (let i = 0; i < discoveredCount; i++) {
-      const scopeGap = this.fixedScope
-        ? this.configuration.T0 - this.understoodScope - this.knownScopeCorrection()
-        : undefined;
-      const actual = this.trackActualScope
+  private discoveryContext(): DiscoveryContext {
+    return {
+      exposedWork: this.exposedWork(),
+      understoodScope: this.understoodScope,
+      actual: this.trackActualScope
         ? {scope: this.actualScope, validWork: this.validImplementation()}
-        : undefined;
-      const item = this.needFactory.discoverQuestion(
-        channel, this.discoveryStreams.mark(channel), {
-          exposedWork: this.exposedWork(),
-          understoodScope: this.understoodScope,
-          actual,
-          scopeGap,
-        });
-      if (this.trackActualScope && !this.fixedScope) {
-        this.actualScope += item.resolve(this.resolutionContext()).scopeCorrection;
-      }
-      this.queue.add(item);
+        : undefined,
+      scopeGap: this.fixedScope
+        ? this.configuration.T0 - this.understoodScope - this.knownScopeCorrection()
+        : undefined,
+    };
+  }
+
+  private recordQuestion(need: AlignmentNeed): void {
+    if (this.trackActualScope && !this.fixedScope) {
+      this.actualScope += need.resolve(this.resolutionContext()).scopeCorrection;
     }
-    return discoveredCount;
+    this.queue.add(need);
   }
 
   private createInvestmentContext(): InvestmentContext {
@@ -517,7 +454,9 @@ class Simulation {
       tracksActualScope: this.trackActualScope,
       detection: {
         recordEffort: (channel, effort) => this.recordDetectionEffort(channel, effort),
-        discoverQuestions: (channel, expected) => this.discoverQuestions(channel, expected),
+        createQuestion: (channel, random) =>
+          this.needFactory.discoverQuestion(channel, random, this.discoveryContext()),
+        recordQuestion: need => this.recordQuestion(need),
         reconcileScope: () => this.reconcileDiscoveredScope(),
         discoverImplementation: probability => this.discoverImplementation(probability),
       },
@@ -531,15 +470,10 @@ class Simulation {
           need, Math.min(this.remainingWork, this.nextBuildUnit - this.totalBuiltUnits)),
         multiplier: () => this.currentMultiplier(),
         start: () => this.recordFirstBuild(),
-        recordProgress: amount => this.recordWorkProgress(amount),
-        complete: (need, progress) => this.recordImplementation(need, progress),
-      },
-      review: {
+        recordProgress: amount => { this.acceptedWork += this.codeReview.recordWork(amount); },
+        accept: amount => { this.acceptedWork += amount; },
         restoreComplexity: amount => this.needFactory.restoreImplementation(amount).complexity,
-        recordEffort: effort => { this.reviewEffort += effort; },
-        accept: () => this.acceptReview(),
-        recordFeedback: (completed, opportunities) =>
-          this.recordReviewFeedback(completed, opportunities),
+        complete: (need, progress) => this.recordImplementation(need, progress),
       },
       log: (action, details) => this.log(action, details),
     };
@@ -571,12 +505,7 @@ class Simulation {
     const loss = resolution.implementationInvalidated;
     const fraction = this.exposedWork() > 0 ? loss / this.exposedWork() : 0;
     this.acceptedWork -= fraction * this.acceptedWork;
-    if (this.detectionPolicy.reviewRequired) {
-      this.unsubmittedWork *= 1 - fraction;
-      for (const batch of this.pendingReviews) {
-        batch.workUnits *= 1 - fraction;
-      }
-    }
+    this.codeReview.invalidate(fraction);
     const appliedScopeCorrection = Math.max(-this.understoodScope, scopeCorrection);
     this.understoodScope += appliedScopeCorrection;
     // Normally resolution transfers an already-realized change into T.
@@ -614,9 +543,7 @@ class Simulation {
         cancelled: this.implementationCancelled,
         resolved: this.resolvedImplementations.map(story => ({...story})),
       },
-      pendingReviews: this.pendingReviews.map(review => ({...review})),
-      unsubmittedWork: this.unsubmittedWork,
-      unsubmittedReviewOpportunities: this.unsubmittedReviewOpportunities,
+      ...this.codeReview.snapshot(),
       elapsedDays: this.elapsed,
       carriedBuildRate: this.totalBuiltUnits > this.nextBuildUnit - 1 + 1e-9
         ? this.currentMultiplier()
@@ -638,18 +565,18 @@ class Simulation {
         understoodScope: this.understoodScope,
         budget: this.budget,
         detectionEffortByChannel: this.detectionEffortByChannel,
-        discoveryCounts: this.discoveryCounts,
+        discoveryCounts: this.channels.discoveryCounts,
         expenditure: this.expenditure,
         elapsed: this.elapsed,
         startElapsed: this.startElapsed,
         startingExpenditure: this.startingExpenditure,
-        reviewRequired: this.detectionPolicy.reviewRequired,
-        reviewEffort: this.reviewEffort,
+        reviewRequired: this.codeReview.required,
+        reviewEffort: this.codeReview.effort,
         idleDays: this.idleDays,
-        reviewedBatches: this.reviewedBatches,
+        reviewedBatches: this.codeReview.batches,
         peakPending: this.peakPending,
         pendingArea: this.pendingArea,
-        pendingWork: () => this.pendingWork(),
+        pendingWork: () => this.codeReview.pendingWork,
         invalidatedWorkUnits: this.invalidatedWorkUnits,
         scopeCorrectionUnits: this.scopeCorrectionUnits,
         buildingEffort: this.buildingEffort,
@@ -674,7 +601,7 @@ class Simulation {
         existingConfidenceAtFirstImplementation: this.existingConfidenceAtFirstImplementation,
         futureConfidenceAtFirstImplementation: this.futureConfidenceAtFirstImplementation,
         initialIdentified: this.initialIdentified,
-        pendingReviews: this.pendingReviews,
+        pendingReviewCount: this.codeReview.pendingCount,
         knownNeeds: this.alignmentNeeds.questions,
         scheduled: this.detectionPolicy.scheduled,
         examinationPeriods: this.detectionPolicy.periods,
@@ -715,11 +642,11 @@ class Simulation {
     const remainingWork = this.remainingWork;
     this.recordProgress(remainingWork);
     this.recordCheckpoints();
-    if (this.processReadyReview(remainingWork)) {
+    if (this.codeReview.processReady(this.elapsed, remainingWork, this.investmentContext)) {
       return undefined;
     }
 
-    const atRelease = remainingWork <= 1e-9 && this.pendingWork() <= 1e-9;
+    const atRelease = remainingWork <= 1e-9 && this.codeReview.pendingWork <= 1e-9;
     this.updateSchedule(atRelease);
     if (atRelease) {
       if (this.releasePolicy.prepareRelease(
@@ -796,10 +723,10 @@ class Simulation {
         existingDetectionEffort: this.existingDetectionEffort,
         futureDetectionEffort: this.futureDetectionEffort,
         resolutionEffort: this.resolutionEffort,
-        reviewEffort: this.reviewEffort,
+        reviewEffort: this.codeReview.effort,
         acceptedWork: this.acceptedWork,
         understoodScope: this.understoodScope,
-        pendingWork: this.pendingWork(),
+        pendingWork: this.codeReview.pendingWork,
         ...(this.trackActualScope ? this.actualState() : {})
       };
       this.checkpoints.push(checkpoint);
@@ -807,17 +734,6 @@ class Simulation {
       this.nextCheckpointIndex++;
     }
 
-  }
-  private processReadyReview(remainingWork: number): boolean {
-    if (this.detectionPolicy.reviewRequired && remainingWork <= 1e-9) {
-      this.submitForReview();
-    }
-    if (this.pendingReviews.length && this.detectionPolicy.reviewIsReady(
-      this.pendingReviews[0].readyDay, this.elapsed)) {
-      this.codeReview.execute(this.pendingReviews[0], this.investmentContext);
-      return true;
-    }
-    return false;
   }
   private updateSchedule(atRelease: boolean): void {
     const event = this.detectionPolicy.update(this.schedulePosition(), atRelease);
@@ -848,7 +764,7 @@ class Simulation {
     check(
       Math.abs(
         this.expenditure - this.startingExpenditure - this.buildingEffort -
-        this.existingDetectionEffort - this.futureDetectionEffort - this.resolutionEffort - this.reviewEffort
+        this.existingDetectionEffort - this.futureDetectionEffort - this.resolutionEffort - this.codeReview.effort
       ) < 1e-6 &&
       Math.abs(this.acceptedWork - this.startingExposedWork - this.builtUnits
         + this.invalidatedWorkUnits) < 1e-6 &&
@@ -874,10 +790,8 @@ class Simulation {
       return;
     }
     this.closeDetectionPeriod();
-    if (this.detectionPolicy.reviewRequired && remainingWork <= 1e-9) {
-      check(this.pendingReviews.length > 0, 'missing pending review');
-      const until = Math.min(
-        this.pendingReviews[0].readyDay, this.detectionPolicy.nextTime);
+    if (this.codeReview.required && remainingWork <= 1e-9) {
+      const until = Math.min(this.codeReview.nextReadyDay, this.detectionPolicy.nextTime);
       this.idleUntil(until);
       return;
     }
@@ -898,15 +812,13 @@ class Simulation {
       this.queue.remove(need);
       this.implementationCompleted++;
       this.resolvedImplementations.push(resolution);
-      if (this.detectionPolicy.reviewRequired) {
-        this.submitForReview(resolution);
-      }
+      this.codeReview.submit(this.elapsed, this.investmentContext, resolution);
     }
     this.log('build');
     if (this.totalBuiltUnits >= this.nextBuildUnit - 1e-9) {
       this.nextBuildUnit++;
       this.carriedRate = null;
-      this.codeReview.feedback(this.investmentContext, !!resolution, this.discoveryStreams.b);
+      this.codeReview.feedback(this.investmentContext, !!resolution, this.feedbackRandom);
     }
   }
 }

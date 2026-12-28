@@ -44,7 +44,7 @@ export class DetectionInvestment implements Detection {
     const expected = project.spend(effort, () =>
       project.channels.detect(this.channel, effort));
     detection.recordEffort(this.channel, effort);
-    const found = detection.discoverQuestions(this.channel, expected);
+    const found = project.channels.discoverQuestions(this.channel, expected, detection);
     if (this.channel === Channel.ExistingWhat || this.channel === Channel.FutureWhat) {
       detection.reconcileScope();
     }

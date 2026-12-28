@@ -1,6 +1,7 @@
 import {Channel, detectionChannels, isExisting} from '../types.js';
-import type {DetectionChannel as ChannelContract, DetectionState, NeedFactory, ResolutionContext} from '../types.js';
+import type {DetectionChannel as ChannelContract, DetectionState, NeedFactory, QuestionDiscovery, ResolutionContext} from '../types.js';
 import type {Config} from '../config.js';
+import type {DiscoveryStreams} from '../random.js';
 import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';
 import type {CodeReview} from './code-review.js';
@@ -19,12 +20,14 @@ export class DetectionChannels implements DetectionState {
   private readonly channels: DetectionChannel[];
   private readonly fixedScope: boolean;
   private readonly tracksActualScope: boolean;
+  private readonly discoveries = [0, 0, 0, 0, 0];
   readonly confidenceIntegral = [0, 0];
   readonly confidenceGapIntegral = [0, 0];
 
   constructor(
     private readonly configuration: Config,
     private readonly project: ProjectExposure,
+    private readonly streams: DiscoveryStreams,
   ) {
     this.fixedScope = configuration.world_model === 'fixed_scope';
     this.tracksActualScope = this.fixedScope || configuration.world_model === 'actual_scope';
@@ -172,6 +175,21 @@ export class DetectionChannels implements DetectionState {
       }
     }
     return discovered;
+  }
+
+  get discoveryCounts(): number[] {
+    return this.discoveries.slice();
+  }
+
+  discoverQuestions(channel: Channel, expected: number, discovery: QuestionDiscovery): number {
+    const count = this.streams.poisson(channel, Math.max(0, expected));
+    this.discoveries[channel] += count;
+    // Each question may change the facts used to create the next one.
+    for (let i = 0; i < count; i++) {
+      const question = discovery.createQuestion(channel, this.streams.mark(channel));
+      discovery.recordQuestion(question);
+    }
+    return count;
   }
 
   duringResolution(effort: number): void {
