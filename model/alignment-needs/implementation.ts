@@ -139,7 +139,11 @@ class Implementation implements ImplementationNeed {
     const amount = project.implementation.amount(this);
     const cost = this.cost() * (amount / this.amount)
         * project.implementation.multiplier();
-    project.implementation.spend(cost, amount);
+    project.implementation.start();
+    project.spend(cost, () => {
+      project.channels.duringImplementation(cost, amount);
+      project.implementation.recordProgress(amount);
+    });
     project.implementation.complete(amount, cost);
   }
 

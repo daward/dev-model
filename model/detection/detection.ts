@@ -33,18 +33,21 @@ export class DetectionInvestment implements Detection {
     }
     const detection = project.detection;
     const overhead = this.source.setupCost;
-    project.spend(overhead);
+    project.spend(overhead, () => project.channels.elapse(overhead));
     detection.recordEffort(this.channel, overhead);
 
-    const actualScope = detection.actualScope(this.channel);
+    const actualScope = project.channels.actualScope(this.channel);
     const scale = project.tracksActualScope && !isExisting(this.channel)
-        ? this.source.effortScale(detection.scope(this.channel), actualScope) : 1;
+        ? this.source.effortScale(project.channels.scope(this.channel), actualScope) : 1;
     const effort = this.physicalEffort ? quote.effort : quote.effort * scale;
     const estimated = this.physicalEffort ? quote.effort / scale : quote.effort;
-    const expected = detection.spend(this.channel, effort);
+    const expected = project.spend(effort, () =>
+      project.channels.detect(this.channel, effort));
     detection.recordEffort(this.channel, effort);
     const found = detection.discoverQuestions(this.channel, expected);
-    detection.reconcileScope(this.channel);
+    if (this.channel === Channel.ExistingWhat || this.channel === Channel.FutureWhat) {
+      detection.reconcileScope();
+    }
     project.log('review', {
       channel: this.channel,
       found,

@@ -177,7 +177,8 @@ class Question implements EstimatedQuestion {
 
   execute(project: InvestmentContext): void {
     const cost = this.cost();
-    project.resolution.spend(cost);
+    project.spend(cost, () => project.channels.duringResolution(cost));
+    project.resolution.recordEffort(cost);
     project.resolution.remove(this);
     const resolution = this.resolve(this.readContext());
     const appliedCorrection = project.resolution.apply(resolution);

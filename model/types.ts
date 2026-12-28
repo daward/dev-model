@@ -34,29 +34,48 @@ export interface Investment {
 
 /** Project state changes available to investments during execution. */
 export interface InvestmentContext {
-  spend(effort: number): void;
+  spend<T>(effort: number, work: () => T): T;
+  readonly channels: DetectionState;
   readonly tracksActualScope: boolean;
   detection: {
-    scope(channel: Channel): number;
-    actualScope(channel: Channel): number;
-    spend(channel: Channel, effort: number): number;
     recordEffort(channel: Channel, effort: number): void;
     discoverQuestions(channel: Channel, expected: number): number;
-    reconcileScope(channel: Channel): void;
+    reconcileScope(): void;
     discoverImplementation(probability: number): void;
   };
   resolution: {
-    spend(effort: number): void;
+    recordEffort(effort: number): void;
     remove(need: AlignmentNeed): void;
     apply(resolution: Resolution): number;
   };
   implementation: {
     amount(need: ImplementationNeed): number;
     multiplier(): number;
-    spend(effort: number, amount: number): void;
+    start(): void;
+    recordProgress(amount: number): void;
     complete(amount: number, effort: number): void;
   };
+  review: {
+    restoreComplexity(amount: number): NeedComplexity;
+    recordEffort(effort: number): void;
+    accept(): void;
+    recordFeedback(completed: boolean, opportunities: number): void;
+  };
   log(action: string, details?: Record<string, number>): void;
+}
+
+/** Effects of work and detection on the project's hidden needs. */
+export interface DetectionState {
+  scope(channel: Channel): number;
+  actualScope(channel: Channel): number;
+  elapse(effort: number): void;
+  detect(channel: Channel, effort: number): number;
+  duringResolution(effort: number): void;
+  duringImplementation(effort: number, amount: number): void;
+  discoverByReview(probability: number): number;
+  learnByDoing(effort: number): number | undefined;
+  meetsConfidence(target: number): boolean;
+  releaseInvestments(target: number): Investment[];
 }
 
 /** Channel information required by discovered questions. */

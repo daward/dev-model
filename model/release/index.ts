@@ -1,4 +1,5 @@
-import type {AlignmentNeed, ReleaseRule, ResolutionContext} from '../types.js';
+import {bestBy} from '../common.js';
+import type {AlignmentNeed, InvestmentContext, ReleaseRule, ResolutionContext} from '../types.js';
 import type {Config} from '../config.js';
 
 /** Determines which known needs must be resolved before release. */
@@ -6,11 +7,43 @@ export class ReleasePolicy implements ReleaseRule {
   private readonly strict: boolean;
   private readonly buildingRate: number;
   private readonly resolutionPriority: number;
+  private readonly confidenceTarget: number;
+  private readonly legacyDecision: boolean;
 
   constructor(configuration: Config) {
     this.strict = configuration.release_rule === 'strict';
     this.buildingRate = configuration.kB;
     this.resolutionPriority = configuration.thetaR;
+    this.confidenceTarget = configuration.CG;
+    this.legacyDecision = configuration.decision_policy === 'legacy';
+  }
+
+  /** Perform work required for release, or confirm the project can be released. */
+  prepareRelease(
+    questions: readonly AlignmentNeed[],
+    context: ResolutionContext,
+    project: InvestmentContext,
+  ): boolean {
+    const eligible = questions.filter(need => this.requiresResolution(need, context));
+    if (eligible.length) {
+      const investment = bestBy(eligible, need => this.legacyDecision
+          ? -need.cost()
+          : this.consequenceValue(need, context) - this.resolutionPriority * need.cost())
+          ?? eligible[0];
+      investment.execute(project);
+      return false;
+    }
+    if (project.channels.meetsConfidence(this.confidenceTarget)) {
+      return true;
+    }
+    const count = questions.length;
+    for (const investment of project.channels.releaseInvestments(this.confidenceTarget)) {
+      investment.execute(project);
+      if (questions.length !== count) {
+        break;
+      }
+    }
+    return false;
   }
 
   consequenceValue(need: AlignmentNeed, context: ResolutionContext): number {
