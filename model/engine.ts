@@ -20,14 +20,17 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
     check(!scheduled||!o.snapshot||!!restored,'scheduled examination snapshot requires policy state');
     check(!restored||(scheduled&&Number.isSafeInteger(restored.next)&&restored.next>=0&&typeof restored.active==='boolean'&&(!restored.active||restored.next>0)),'invalid examination policy state');
     let nextExamination=restored?.next??0, examinationActive=restored?.active??false, examinationPeriods=0, periodReviewed=restored?.reviewed??false;
-    const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), q = m.map(x => x[0]), d = decay(p);
-    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => Number.isFinite(detectionEffectiveness(p,j)) && detectionEffectiveness(p,j)>=0 && detectionEffectiveness(p,j)<=1 && detectionCost(p,j) >= 0 && Number.isFinite(detectionSensitivity(p,j)) && detectionSensitivity(p,j)>0) && p.kR > 0 && Math.min(...q, m[2][0]) > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
-    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?q[j]*p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
+    const s = new DiscoveryStreams(seed), m = Array.from({length:5},(_,j)=>prior(p,j)), d = decay(p);
+    check(Number.isFinite(p.scope_change_magnitude) && p.scope_change_magnitude >= 0 && Number.isFinite(p.confidence_decay) && p.confidence_decay >= 0 && p.R > 0 && p.kB > 0 && ids.every(j => Number.isFinite(detectionEffectiveness(p,j)) && detectionEffectiveness(p,j)>=0 && detectionEffectiveness(p,j)<=1 && detectionCost(p,j) >= 0 && Number.isFinite(detectionSensitivity(p,j)) && detectionSensitivity(p,j)>0) && p.kR > 0 && p.thetaI > 0 && p.thetaF > 0 && p.CG > 0 && p.CG < 1 && p.build_variability >= 0 && p.build_variability < 1, 'invalid configuration');
+    // H is the expected number of hidden alignment needs. Confidence is
+    // P(no hidden needs) = exp(-H); neither H nor discovery counts depend on
+    // the probability that a need has a particular consequence.
+    let I = o.snapshot?.I ?? p.I0, T = o.snapshot?.T ?? p.T0, H = o.snapshot?.H.slice() ?? Array.from({length:5},(_,j)=>{if(j===2)return 0;const c=isExisting(j)?p.CI0:p.CF0;return uncertaintyShare*(c===null?p.density*(fixedScope?(isExisting(j)?I:Math.max(0,p.T0-I)):T):-Math.log(c));}), E = o.snapshot?.E ?? 0, known = o.snapshot?.known.map(x => [...x] as Mark) ?? [], gross = o.snapshot?.gross ?? 0, trial = o.snapshot?.trial ?? 1;
     if(fixedScope&&!o.snapshot){
         // The initial understood estimate uses the existing scope-change prior,
         // not a second random world or pre-generated list of uncertainties.
         const expectedCorrection=sum(scopeDistribution(p,1).map(([probability,change])=>probability*change));
-        T=p.initial_understood_scope??Math.max(I,p.T0-H[1]/q[1]*expectedCorrection);
+        T=p.initial_understood_scope??Math.max(I,p.T0-H[1]*expectedCorrection);
         check(Number.isFinite(T)&&T>=I,'invalid initial understood scope');
         if(H[0]+H[1]<=1e-12)check(Math.abs(T-p.T0)<1e-8,'perfect understanding requires the true scope estimate');
     }
@@ -119,7 +122,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         const [h, v] = flow(H[k], fixedScope&&isExisting(k)&&p.CI0===null&&exposed()<=1e-9&&built===0?0:d[k] / p.R, k === j && physicalSize(k) > 0 ? detectionRate(p,k) / physicalSize(k) : 0, x);
         H[k] = h;
         if (k === j)
-            removed = v / q[k];
+            removed = v;
     }
     // During building or resolution only, add existing-what hazard at the
     // ordinary channel decay rate times (1 - future-what confidence).
@@ -155,7 +158,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         const cost=reviewCost(p,batch.amount,complexity); spend(cost); reviewEffort+=cost;
         // Feedback applies only after reviewer effort has been spent; confidence gain is independent of deliberate examination.
         const removed=H[3]*(-Math.expm1(-reviewRate*(batch.opportunities/p.kB)/detectionSize(3)));
-        H[3]-=removed; const found=discover(2,removed/m[2][0]);
+        H[3]-=removed; const found=discover(2,removed);
         pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost,...complexity});
     }
     function discover(j: number, v: number) { const n = s.poisson(j, Math.max(0, v)); counts[j] += n; for (let i = 0; i < n; i++)
@@ -179,7 +182,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
             return;
         const removed = H[j] * (-Math.expm1(-(p.kDB ?? (detectionRate(p,j) * (p.incidentalScale ?? 1))) * x / detectionSize(j)));
         H[j] -= removed;
-        log('incidental', { channel: j, found: discover(2, removed / m[2][0]) });
+        log('incidental', { channel: j, found: discover(2, removed) });
         return;
     } const overhead=detectionCost(p,j); spend(overhead); examination[j]+=overhead; if(isExisting(j)) D+=overhead; else F+=overhead;
     const size=physicalSize(j);
@@ -210,7 +213,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
                 const cost=detectionCost(p,j)+x;
                 // Only existing risk is a saving; problems created by spending
                 // time on detection cannot pay for the detection itself.
-                const discoveries=flow(H[j],0,rate,x)[1]/q[j];
+                const discoveries=flow(H[j],0,rate,x)[1];
                 const benefit=discoveries*value;
                 const net=benefit-priority*cost;
                 if(net>0||mandatory)actions.push({kind:'review',j,x,net,benefit,cost});
@@ -255,7 +258,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         resizeImplementation(Math.max(0, T - exposed()));
         if (actual > 0 && !fixedScope)
             for (const k of ids)
-                H[k] += uncertaintyShare*q[k] * p.density * actual;
+                H[k] += uncertaintyShare * p.density * actual;
         log('resolve', { channel: j, n: actual, rework: loss, ...(trackActual?{cost}:{}) });
     }
     const snapshot=():Snapshot=>({I,T,H,E,known,gross,trial,queue,pending,openPending,openOpportunities,elapsed,carried_rate:gross>trial-1+1e-9?currentMultiplier():null,...(scheduled?{examination_policy_state:{next:nextExamination,active:examinationActive,reviewed:periodReviewed}}:{})});

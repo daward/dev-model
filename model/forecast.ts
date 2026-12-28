@@ -2,7 +2,7 @@ import type {Config} from './config.js';
 import type {Options,Result,Snapshot,Forecast} from './types.js';
 import {sum} from './common.js';
 import {confidence} from './economics.js';
-import {Random,seedOf,scopeDistribution,prior} from './random.js';
+import {Random,seedOf,scopeDistribution} from './random.js';
 type Simulate=(p:Config,seed:number,o:Options)=>Result;
 
 /** A forecast starts with observed needs, not hidden actual scope or resampled
@@ -10,7 +10,7 @@ type Simulate=(p:Config,seed:number,o:Options)=>Result;
 function forecastConfig(p:Config,{T,H,known}:Snapshot):Config {
     if(p.world_model!=='fixed_scope')return p;
     const discovered=sum(known.map(m=>m[2]));
-    const undiscovered=sum([0,1].map(j=>H[j]/prior(p,j)[0]*sum(scopeDistribution(p,j).map(([pr,n])=>pr*n))));
+    const undiscovered=sum([0,1].map(j=>H[j]*sum(scopeDistribution(p,j).map(([pr,n])=>pr*n))));
     const gap=discovered<0?Math.min(discovered,discovered+undiscovered):Math.max(discovered,discovered+undiscovered);
     return {...p,T0:Math.max(1e-8,T+gap),initial_understood_scope:undefined};
 }

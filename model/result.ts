@@ -5,8 +5,8 @@ import {sum} from './common.js';
 import {confidence,ids,invalidatedWork} from './economics.js';
 import {prior,Streams,seedOf,draw} from './random.js';
 
-export function deliveryQuality(p: Config, I: number, T: number, H: number[], known: Mark[], seed: number) { const q = Array.from({length:5},(_,j)=>prior(p,j)[0]), audit = new Streams(seedOf(seed, 104729, 987654321)), latent: Mark[] = []; for (const j of ids) {
-    for (let k = audit.poisson(H[j] / q[j]); k > 0; k--)latent.push(draw(p,j,audit.q));
+export function deliveryQuality(p: Config, I: number, T: number, H: number[], known: Mark[], seed: number) { const audit = new Streams(seedOf(seed, 104729, 987654321)), latent: Mark[] = []; for (const j of ids) {
+    for (let k = audit.poisson(H[j]); k > 0; k--)latent.push(draw(p,j,audit.q));
 } function evaluate(items: Mark[]) { let valid = I, scope = p.world_model==='fixed_scope'?p.T0:T, missing = 0, removed = 0, bugs = 0, changes = 0; for (const [j, , n, r] of items) {
     const loss = invalidatedWork(p,j,valid,r);
     valid -= loss;

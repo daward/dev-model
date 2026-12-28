@@ -1,6 +1,6 @@
 import type {Config, Mark} from './config.js';
 import {sum} from './common.js';
-import {isExisting, consequenceProbability} from './economics.js';
+import {consequenceProbability} from './economics.js';
 
 // CPython Random integer seeding and MT19937 double generation. BigInt keeps
 // stream seeds exact even for 48-bit forecast seeds multiplied by constants.
@@ -76,11 +76,14 @@ export class Streams {
     } return n; }
 }
 // Fixed stochastic shape; a single environmental multiplier scales the size of scope changes.
-// Preserve the baseline event probabilities and asymmetry between discovery mechanisms.
+// Use the equal-weight mean of the old existing/future distributions: building
+// transfers the same hidden problem, not a different distribution of scope changes.
+// Code-review discoveries remain distinct.
 export function scopeDistribution(p:Config,j:number):number[][] {
- const baseline=j===2?[[.98,0],[.02,1]]:isExisting(j)?[[.75,0],[.05,-2],[.15,2],[.04,10],[.01,40]]:[[.35,0],[.10,-2],[.40,2],[.12,10],[.03,40]];
+ const baseline=j===2?[[.98,0],[.02,1]]:[[.55,0],[.075,-2],[.275,2],[.08,10],[.02,40]];
  return baseline.map(([probability,change])=>[probability,change*p.scope_change_magnitude]);
 }
+// Consequence probability describes marks, not the frequency of discovery.
 export function prior(p: Config, j: number) { const nd = scopeDistribution(p,j), pr = consequenceProbability(j); const pn = sum(nd.filter(x => x[1] !== 0).map(x => x[0])); return [1 - (1 - pn) * (1 - pr), sum(nd.map(x => x[0] * Math.abs(x[1]))), pr / 2]; }
 export function draw(p: Config, j: number, rng: Random): Mark { const nd = scopeDistribution(p,j), pr = consequenceProbability(j); let v = rng.random() * sum(nd.map(x => x[0])), n = nd[nd.length - 1][1]; for (const [w, x] of nd) {
     v -= w;

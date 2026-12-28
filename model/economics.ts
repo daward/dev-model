@@ -28,8 +28,11 @@ export const questionComplexity=(p:Config,j:number)=>j===0||j===1?p.requirements
 export function affectedWork(size:number,complexity:number):number {
     return Math.min(Math.max(0,size),examinationSize(size,complexity));
 }
-/** Fixed question occurrence convention inherited from v0.16; not configurable. */
-export const consequenceProbability=(j:number)=>j===0||j===3?.65:.25;
+/** Preserve the old existing/future average (45%) without changing a
+ * problem's severity when implementation transfers its risk. The v0.13
+ * probabilities were illustrative, not calibrated. Incidental code review
+ * (channel 2) is a separate discovery mechanism and retains its own prior. */
+export const consequenceProbability=(j:number)=>j===2?.25:.45;
 export function invalidatedWork(p:Config,j:number,size:number,severity:number):number {
     return Math.min(Math.max(0,size),affectedWork(size,questionComplexity(p,j))*severity);
 }
