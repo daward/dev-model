@@ -1,4 +1,4 @@
-import type { Config, ExaminationTrigger, ExaminationPolicyState } from './config.js';
+import type { Config } from './config.js';
 import type {
   Options,
   Result,
@@ -9,27 +9,23 @@ import type {
   PendingReview
 } from './types.js';
 import { check, sum, best } from './common.js';
+import {Channel, detectionChannels, isExisting} from './channels.js';
 import {
-  Channel,
-  detectionChannels,
-  isExisting,
+  DetectionChannel,
+  DetectionPolicy,
   uncertaintyShare,
-  combined,
   confidence,
-  detectionSensitivity,
   detectionCost,
+  detectionSensitivity,
+  detectionEffectiveness,
+} from './detection/index.js';
+import {
   detectionValue,
   knownResolutionEconomics,
   knownConsequenceValue,
   resolveAtRelease,
   reviewCost,
   reviewDiscoveryFraction,
-  detectionRate,
-  decay,
-  flow,
-  detectionEffectiveness,
-  efficientDetectionEffort,
-  detectionDurations,
 } from './economics.js';
 import {
   DiscoveryStreams,
@@ -44,7 +40,7 @@ import {
   snapshotQuestion,
 } from './alignment-needs/index.js';
 import type {AlignmentNeed, NeedFactory, ResolutionContext} from './alignment-needs/index.js';
-import {examinationSize, implementationComplexity, questionComplexity} from './complexity.js';
+import {examinationSize, implementationComplexity} from './complexity.js';
 import type {NeedComplexity} from './complexity.js';
 import { acceptancePlan, acceptanceIncrement } from './acceptance.js';
 import type { Candidate } from './timing.js';
@@ -64,20 +60,13 @@ export function simulate(
  * the same state and economic equations; there is no second decision engine.
  */
 class Simulation {
-  private readonly trigger: ExaminationTrigger;
-  private readonly interval: number | undefined;
-  private readonly scheduled: boolean;
+  private readonly detectionPolicy: DetectionPolicy;
   private readonly fixedScope: boolean;
   private readonly trackActualScope: boolean;
-  private nextExamination: number;
-  private examinationActive: boolean;
-  private examinationPeriods: number = 0;
-  private scheduledDetectionPerformed: boolean;
   private readonly discoveryStreams: DiscoveryStreams;
-  private readonly decayRates: number[];
   private acceptedWork: number;
   private understoodScope: number;
-  private readonly hiddenNeeds: number[];
+  private readonly channels: DetectionChannel[];
   private expenditure: number;
   private readonly knownNeeds: AlignmentNeed[];
   private readonly needFactory: NeedFactory;
@@ -139,25 +128,25 @@ class Simulation {
     private readonly options: Options
   ) {
     const snapshot = options.snapshot;
-    this.trigger = configuration.examination_trigger ?? 'economic';
-    this.interval = configuration.examination_interval;
-    this.scheduled = this.trigger !== 'economic';
     this.fixedScope = configuration.world_model === 'fixed_scope';
     this.trackActualScope = this.fixedScope
       || configuration.world_model === 'actual_scope';
-    const restoredSchedule = snapshot?.examinationPolicyState;
-    this.validateSchedule(restoredSchedule);
-    this.nextExamination = restoredSchedule?.next ?? 0;
-    this.examinationActive = restoredSchedule?.active ?? false;
-    this.scheduledDetectionPerformed = restoredSchedule?.reviewed ?? false;
+    check(
+      configuration.world_model === undefined
+      || configuration.world_model === 'legacy'
+      || this.trackActualScope,
+      'invalid world model'
+    );
+    this.detectionPolicy = new DetectionPolicy(
+      configuration, !!snapshot, snapshot?.examinationPolicyState);
     this.discoveryStreams = new DiscoveryStreams(seed);
-    this.decayRates = decay(configuration);
     this.validateEconomicConfiguration();
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
     this.acceptedWork = snapshot?.acceptedWork ?? configuration.I0;
     this.understoodScope = snapshot?.understoodScope ?? configuration.T0;
-    this.hiddenNeeds = this.initialHiddenNeeds();
+    this.channels = this.initialHiddenNeeds().map((hidden, channel) =>
+      new DetectionChannel(configuration, channel, hidden));
     this.expenditure = snapshot?.expenditure ?? 0;
     this.needFactory = createNeedFactory(
       configuration, seed, () => this.queue?.added ?? 0);
@@ -209,35 +198,6 @@ class Simulation {
     this.forcedResolutionIndex = options.timingFirstAction?.resolve;
     this.checkpointTargets = options.checkpoints ?? [];
     this.branches = options.branches ?? 0;
-  }
-
-  private validateSchedule(restoredSchedule: ExaminationPolicyState | undefined): void {
-    check(
-      this.configuration.world_model === undefined
-      || this.configuration.world_model === 'legacy'
-      || this.trackActualScope,
-      'invalid world model'
-    );
-    check(
-      ['economic', 'progress', 'time'].includes(this.trigger) &&
-      (this.scheduled
-        ? Number.isFinite(this.interval) && this.interval! >= .01
-        && (this.trigger !== 'progress' || this.interval! <= 100)
-        : this.interval === undefined),
-      'invalid examination policy'
-    );
-    check(
-      !this.scheduled || !this.options.snapshot || !!restoredSchedule,
-      'scheduled examination snapshot requires policy state'
-    );
-    check(
-      !restoredSchedule
-      || (this.scheduled && Number.isSafeInteger(restoredSchedule.next)
-        && restoredSchedule.next >= 0
-        && typeof restoredSchedule.active === 'boolean'
-        && (!restoredSchedule.active || restoredSchedule.next > 0)),
-      'invalid examination policy state'
-    );
   }
 
   private validateEconomicConfiguration(): void {
@@ -306,15 +266,15 @@ class Simulation {
       this.understoodScope = this.configuration.initial_understood_scope ?? Math.max(
         this.acceptedWork,
         this.configuration.T0
-        - this.hiddenNeeds[Channel.FutureWhat] * expectedCorrection
+        - this.channels[Channel.FutureWhat].hiddenNeeds * expectedCorrection
       );
       check(
         Number.isFinite(this.understoodScope)
         && this.understoodScope >= this.acceptedWork,
         'invalid initial understood scope'
       );
-      if (this.hiddenNeeds[Channel.ExistingWhat]
-        + this.hiddenNeeds[Channel.FutureWhat] <= 1e-12) {
+      if (this.channels[Channel.ExistingWhat].hiddenNeeds
+        + this.channels[Channel.FutureWhat].hiddenNeeds <= 1e-12) {
         check(
           Math.abs(this.understoodScope - this.configuration.T0) < 1e-8,
           'perfect understanding requires the true scope estimate'
@@ -388,21 +348,16 @@ class Simulation {
     });
   }
 
-  private detectionSize(channel: number) {
-    return examinationSize(
+  private detectionSize(channel: number): number {
+    return this.channels[channel].size(
       isExisting(channel)
         ? this.exposedWork()
-        : this.understoodScope - this.exposedWork(),
-      questionComplexity(this.configuration, channel)
-    );
+        : this.understoodScope - this.exposedWork());
   }
 
-  private actualDetectionSize(channel: number) {
+  private actualDetectionSize(channel: number): number {
     return this.trackActualScope && !isExisting(channel)
-      ? examinationSize(
-        this.actualRemaining(),
-        questionComplexity(this.configuration, channel)
-      )
+      ? this.channels[channel].size(this.actualRemaining())
       : this.detectionSize(channel);
   }
 
@@ -470,12 +425,12 @@ class Simulation {
         ...(this.reviewRequired
           ? { pendingWork: this.pendingWork(), day: this.elapsed }
           : {}),
-        existingConfidence: confidence(this.hiddenNeeds, Channel.ExistingWhat),
-        futureConfidence: confidence(this.hiddenNeeds, Channel.FutureWhat),
-        existingWhatConfidence: Math.exp(-this.hiddenNeeds[Channel.ExistingWhat]),
-        existingHowConfidence: Math.exp(-this.hiddenNeeds[Channel.ExistingHow]),
-        futureWhatConfidence: Math.exp(-this.hiddenNeeds[Channel.FutureWhat]),
-        futureHowConfidence: Math.exp(-this.hiddenNeeds[Channel.FutureHow]),
+        existingConfidence: this.confidence(Channel.ExistingWhat),
+        futureConfidence: this.confidence(Channel.FutureWhat),
+        existingWhatConfidence: this.channels[Channel.ExistingWhat].confidence,
+        existingHowConfidence: this.channels[Channel.ExistingHow].confidence,
+        futureWhatConfidence: this.channels[Channel.FutureWhat].confidence,
+        futureHowConfidence: this.channels[Channel.FutureHow].confidence,
         ...(this.trackActualScope ? this.actualState() : {}),
         open_alignment_needs: this.knownNeeds.length + this.queue.count
           + this.pendingReviews.length,
@@ -492,41 +447,32 @@ class Simulation {
     }
   }
 
-  private schedulePosition() {
-    return this.trigger === 'time'
-      ? this.elapsed
-      : this.understoodScope > 1e-9
-        ? 100 * this.exposedWork() / this.understoodScope
-        : 100;
+  private hiddenNeedCounts(): number[] {
+    return this.channels.map(channel => channel.hiddenNeeds);
   }
 
-  private due() {
-    return this.scheduled
-      && (this.trigger !== 'progress'
-        || this.nextExamination * this.interval! < 100 - 1e-9)
-      && this.schedulePosition() + 1e-9 >= this.nextExamination * this.interval!;
+  private combinedHiddenNeeds(whatChannel: number): number {
+    const howChannel = whatChannel === Channel.ExistingWhat
+      ? Channel.ExistingHow
+      : Channel.FutureHow;
+    return this.channels[whatChannel].hiddenNeeds
+      + this.channels[howChannel].hiddenNeeds;
   }
 
-  private consumeDue() {
-    this.nextExamination = Math.max(
-      this.nextExamination,
-      Math.floor((this.schedulePosition() + 1e-9) / this.interval!) + 1
-    );
+  private confidence(whatChannel: number): number {
+    return Math.exp(-this.combinedHiddenNeeds(whatChannel));
   }
 
-  private closeExamination() {
-    if (!this.scheduled || !this.examinationActive) {
-      return;
+  private schedulePosition(): number {
+    return this.detectionPolicy.position(
+      this.elapsed, this.exposedWork(), this.understoodScope);
+  }
+
+  private closeExamination(): void {
+    const event = this.detectionPolicy.close(this.schedulePosition());
+    if (event) {
+      this.log(event.action, event.details);
     }
-    this.consumeDue();
-    this.examinationActive = false;
-    this.log(
-      'examination_period_end',
-      {
-        position: this.schedulePosition(),
-        next_trigger: this.nextExamination * this.interval!
-      }
-    );
   }
 
   private spend(
@@ -538,7 +484,7 @@ class Simulation {
     if (this.expenditure + effort > this.budget + 1e-8) {
       throw Error('resource limit');
     }
-    const previousHiddenNeeds = this.hiddenNeeds.slice();
+    const previousHiddenNeeds = this.hiddenNeedCounts();
     const removed = this.advanceHiddenNeeds(effort, detectionChannel, workBuilt);
     // During building or resolution only, add existing-what hazard at the
     // ordinary channel decay rate times (1 - future-what confidence).
@@ -548,14 +494,14 @@ class Simulation {
       && (!this.fixedScope || this.configuration.CI0 !== null
         || this.exposedWork() > 1e-9
         || workBuilt > 0)) {
-      const additionalHazard = this.decayRates[Channel.FutureWhat] * effort
+      const additionalHazard = this.channels[Channel.FutureWhat].dailyDecay * effort
         / this.configuration.R;
-      this.hiddenNeeds[Channel.ExistingWhat] += Math.max(
+      this.channels[Channel.ExistingWhat].addHiddenNeeds(Math.max(
         0,
         additionalHazard
         + Math.exp(-previousHiddenNeeds[Channel.FutureWhat])
         * Math.expm1(-additionalHazard)
-      );
+      ));
     }
     this.transferRiskToExistingWork(workBuilt);
     this.pendingArea += this.pendingWork() * effort / this.configuration.R;
@@ -568,7 +514,7 @@ class Simulation {
     this.peakPending = Math.max(this.peakPending, this.pendingWork());
     for (const channel of [Channel.ExistingWhat, Channel.FutureWhat]) {
       const averageConfidence = (confidence(previousHiddenNeeds, channel)
-        + confidence(this.hiddenNeeds, channel))
+        + this.confidence(channel))
         / 2;
       this.confidenceIntegral[channel] += effort / this.configuration.R * averageConfidence;
       this.confidenceGapIntegral[channel] += effort / this.configuration.R * this.understoodScope
@@ -589,21 +535,11 @@ class Simulation {
       // Existing work does not acquire risk before any work exists.
       const noExistingWork = this.fixedScope && isExisting(channel) &&
         this.configuration.CI0 === null && this.exposedWork() <= 1e-9 && workBuilt === 0;
-      const decayPerEffort = noExistingWork
-        ? 0
-        : this.decayRates[channel] / this.configuration.R;
-      const detectionPerEffort = channel === detectionChannel
-        && this.actualDetectionSize(channel) > 0
-        ? detectionRate(this.configuration, channel)
-        / this.actualDetectionSize(channel)
+      const size = channel === detectionChannel
+        ? this.actualDetectionSize(channel)
         : 0;
-      const [remainingHiddenNeeds, discoveredHazard] = flow(
-        this.hiddenNeeds[channel],
-        decayPerEffort,
-        detectionPerEffort,
-        effort
-      );
-      this.hiddenNeeds[channel] = remainingHiddenNeeds;
+      const discoveredHazard = this.channels[channel].advance(
+        effort, size, !noExistingWork);
       if (channel === detectionChannel) {
         removed = discoveredHazard;
       }
@@ -623,9 +559,8 @@ class Simulation {
         {futureChannel: Channel.FutureWhat, existingChannel: Channel.ExistingWhat},
         {futureChannel: Channel.FutureHow, existingChannel: Channel.ExistingHow},
       ]) {
-        const transferredNeeds = this.hiddenNeeds[futureChannel] * fraction;
-        this.hiddenNeeds[futureChannel] -= transferredNeeds;
-        this.hiddenNeeds[existingChannel] += transferredNeeds;
+        this.channels[futureChannel].transferTo(
+          this.channels[existingChannel], fraction);
       }
     }
   }
@@ -634,16 +569,16 @@ class Simulation {
     const idleDuration = Math.max(0, day - this.elapsed);
     check(idleDuration > 0, 'nonpositive idle');
     this.pendingArea += this.pendingWork() * idleDuration;
-    const previousHiddenNeeds = this.hiddenNeeds.slice();
+    const previousHiddenNeeds = this.hiddenNeedCounts();
     for (const channel of detectionChannels)
       if (!this.fixedScope || !isExisting(channel)
         || this.configuration.CI0 !== null
         || this.exposedWork() > 1e-9) {
-        this.hiddenNeeds[channel] += this.decayRates[channel] * idleDuration;
+        this.channels[channel].idle(idleDuration);
       }
     for (const channel of [Channel.ExistingWhat, Channel.FutureWhat]) {
       const averageConfidence = (confidence(previousHiddenNeeds, channel)
-        + confidence(this.hiddenNeeds, channel))
+        + this.confidence(channel))
         / 2;
       this.confidenceIntegral[channel] += idleDuration * averageConfidence;
       this.confidenceGapIntegral[channel] += idleDuration * this.understoodScope * (1 - averageConfidence);
@@ -674,13 +609,12 @@ class Simulation {
     this.spend(cost);
     this.reviewEffort += cost;
     // Feedback applies only after reviewer effort has been spent; confidence gain is independent of deliberate examination.
-    const removed = this.hiddenNeeds[Channel.ExistingHow]
-      * reviewDiscoveryFraction(
+    const removed = this.channels[Channel.ExistingHow].discoverFraction(
+      reviewDiscoveryFraction(
         this.configuration,
         this.exposedWork(),
         batch.feedbackOpportunities
-      );
-    this.hiddenNeeds[Channel.ExistingHow] -= removed;
+      ));
     const found = this.discover(Channel.CodeReview, removed);
     this.pendingReviews.shift();
     this.acceptedWork += batch.workUnits;
@@ -726,11 +660,10 @@ class Simulation {
       return;
     }
     const incidentalRate = this.configuration.kDB ??
-      (detectionRate(this.configuration, channel)
+      (this.channels[channel].rate
         * (this.configuration.incidentalScale ?? 1));
-    const removed = this.hiddenNeeds[channel] *
-      (-Math.expm1(-incidentalRate * activeEffort / this.detectionSize(channel)));
-    this.hiddenNeeds[channel] -= removed;
+    const removed = this.channels[channel].discoverFraction(
+      -Math.expm1(-incidentalRate * activeEffort / this.detectionSize(channel)));
     this.log(
       'incidental',
       {
@@ -745,7 +678,7 @@ class Simulation {
     activeEffort: number,
     physicalEffort = false
   ) {
-    const overhead = detectionCost(this.configuration, channel);
+    const overhead = this.channels[channel].cost;
     this.spend(overhead);
     this.detectionEffortByChannel[channel] += overhead;
     if (isExisting(channel)) {
@@ -785,7 +718,8 @@ class Simulation {
     );
     // Future-what detection identifies work as well as uncovering discrepancies.
     if (channel === Channel.FutureWhat && this.queue.unidentified > 1e-9) {
-      this.discoverImplementation(-Math.expm1(-detectionRate(this.configuration, channel) * activeEffort / size));
+      this.discoverImplementation(
+        this.channels[channel].discoveryFraction(activeEffort, size));
     }
   }
 
@@ -793,8 +727,8 @@ class Simulation {
     if (this.fixedScope
       && (channel === Channel.ExistingWhat
         || channel === Channel.FutureWhat)
-      && this.hiddenNeeds[Channel.ExistingWhat]
-      + this.hiddenNeeds[Channel.FutureWhat] <= 1e-10) {
+      && this.channels[Channel.ExistingWhat].hiddenNeeds
+      + this.channels[Channel.FutureWhat].hiddenNeeds <= 1e-10) {
       const correction = this.configuration.T0 - this.understoodScope
         - this.knownScopeCorrection();
       if (Math.abs(correction) > 1e-9) {
@@ -805,11 +739,9 @@ class Simulation {
     }
   }
 
-  private detectionCandidates(mandatory = false) {
+  private detectionCandidates(checkpoint = false) {
     const actions: Candidate[] = [];
-    if (this.scheduled
-      && (!mandatory || !this.examinationActive
-        || this.scheduledDetectionPerformed)) {
+    if (!this.detectionPolicy.allowsDetection(checkpoint)) {
       return actions;
     }
     for (const channel of detectionChannels) {
@@ -817,10 +749,11 @@ class Simulation {
       const relevantScope = isExisting(channel)
         ? currentExposure
         : this.understoodScope - currentExposure;
-      const rate = detectionRate(this.configuration, channel)
-        / this.detectionSize(channel);
+      const detection = this.channels[channel];
+      const size = this.detectionSize(channel);
+      const rate = detection.rate / size;
       if (relevantScope <= 1e-9 || rate <= 0
-        || (!mandatory && this.hiddenNeeds[channel] <= 0)) {
+        || (!checkpoint && detection.hiddenNeeds <= 0)) {
         continue;
       }
       const savingsPerDiscovery = detectionValue(
@@ -830,17 +763,15 @@ class Simulation {
         this.understoodScope,
         this.needFactory,
       );
-      const sensitivity = mandatory
-        ? 1
-        : detectionSensitivity(this.configuration, channel);
-      for (const activeEffort of detectionDurations(rate)) {
-        const cost = detectionCost(this.configuration, channel) + activeEffort;
+      const sensitivity = checkpoint ? 1 : detection.sensitivity;
+      for (const activeEffort of detection.durations(size)) {
+        const cost = detection.cost + activeEffort;
         // Only existing risk is a saving; problems created by spending
         // time on detection cannot pay for the detection itself.
-        const [, discoveries] = flow(this.hiddenNeeds[channel], 0, rate, activeEffort);
+        const discoveries = detection.expectedDiscoveries(activeEffort, size);
         const benefit = discoveries * savingsPerDiscovery;
         const net = benefit - sensitivity * cost;
-        if (net > 0 || mandatory) {
+        if (net > 0 || checkpoint) {
           actions.push({
             kind: 'review',
             channel,
@@ -886,7 +817,7 @@ class Simulation {
           case 'exposure': return [
             candidate.kind === 'review'
               ? this.understoodScope
-              * (-Math.expm1(-this.hiddenNeeds[candidate.channel]))
+              * (-Math.expm1(-this.channels[candidate.channel].hiddenNeeds))
               : 0,
             candidate.net
           ];
@@ -937,8 +868,8 @@ class Simulation {
       resolution.createNeeds());
     if (appliedScopeCorrection > 0 && !this.fixedScope) {
       for (const channel of detectionChannels) {
-        this.hiddenNeeds[channel] += uncertaintyShare * this.configuration.density
-          * appliedScopeCorrection;
+        this.channels[channel].addHiddenNeeds(
+          uncertaintyShare * this.configuration.density * appliedScopeCorrection);
       }
     }
     this.log(
@@ -956,7 +887,7 @@ class Simulation {
     return ({
       acceptedWork: this.acceptedWork,
       understoodScope: this.understoodScope,
-      hiddenNeeds: this.hiddenNeeds,
+      hiddenNeeds: this.hiddenNeedCounts(),
       expenditure: this.expenditure,
       knownNeeds: this.knownNeeds.map(snapshotQuestion),
       totalBuiltUnits: this.totalBuiltUnits,
@@ -969,12 +900,8 @@ class Simulation {
       carriedBuildRate: this.totalBuiltUnits > this.nextBuildUnit - 1 + 1e-9
         ? this.currentMultiplier()
         : null,
-      ...(this.scheduled ? {
-        examinationPolicyState: {
-          next: this.nextExamination,
-          active: this.examinationActive,
-          reviewed: this.scheduledDetectionPerformed
-        }
+      ...(this.detectionPolicy.scheduled ? {
+        examinationPolicyState: this.detectionPolicy.snapshot()
       } : {})
     });
   }
@@ -1098,7 +1025,7 @@ class Simulation {
         resolutionEffort: this.resolutionEffort,
         firstBuild: this.firstBuild,
         confidenceAtFirstBuild: this.confidenceAtFirstBuild,
-        hiddenNeeds: this.hiddenNeeds,
+        hiddenNeeds: this.hiddenNeedCounts(),
         confidenceIntegral: this.confidenceIntegral,
         confidenceGapIntegral: this.confidenceGapIntegral,
         forecasts: this.forecasts,
@@ -1111,8 +1038,8 @@ class Simulation {
         initialIdentified: this.initialIdentified,
         pendingReviews: this.pendingReviews,
         knownNeeds: this.knownNeeds,
-        scheduled: this.scheduled,
-        examinationPeriods: this.examinationPeriods,
+        scheduled: this.detectionPolicy.scheduled,
+        examinationPeriods: this.detectionPolicy.periods,
         timingDecisions: this.timingDecisions,
         timingDeferrals: this.timingDeferrals,
         trackActualScope: this.trackActualScope,
@@ -1178,8 +1105,8 @@ class Simulation {
     if (remainingWork <= 1e-9 && this.firstImplementationEffort === undefined) {
       this.firstImplementationEffort = this.expenditure;
       this.firstImplementationDay = this.elapsed;
-      this.existingConfidenceAtFirstImplementation = confidence(this.hiddenNeeds, Channel.ExistingWhat);
-      this.futureConfidenceAtFirstImplementation = confidence(this.hiddenNeeds, Channel.FutureWhat);
+      this.existingConfidenceAtFirstImplementation = this.confidence(Channel.ExistingWhat);
+      this.futureConfidenceAtFirstImplementation = this.confidence(Channel.FutureWhat);
     }
     check(
       Math.abs(remainingWork
@@ -1224,27 +1151,12 @@ class Simulation {
     return false;
   }
   private updateSchedule(atRelease: boolean): void {
-    if (this.scheduled) {
-      if (atRelease) {
-        this.closeExamination();
-        if (this.due()) {
-          this.consumeDue();
-        }
-      }
-      else if (!this.examinationActive && this.due()) {
-        const milestone = this.nextExamination * this.interval!;
-        this.consumeDue();
-        this.examinationActive = true;
-        this.examinationPeriods++;
-        this.scheduledDetectionPerformed = false;
-        this.log(
-          'examination_period_start',
-          { milestone, position: this.schedulePosition() }
-        );
-      }
+    const event = this.detectionPolicy.update(this.schedulePosition(), atRelease);
+    if (event) {
+      this.log(event.action, event.details);
     }
-
   }
+
   private applyForcedAction(): boolean {
     if (this.forcedResolutionIndex !== undefined) {
       const item = this.knownNeeds[this.forcedResolutionIndex];
@@ -1257,9 +1169,7 @@ class Simulation {
       const forcedDetection = this.forcedDetectionAction;
       this.forcedDetectionAction = undefined;
       this.detect(forcedDetection.channel, forcedDetection.activeEffort);
-      if (this.scheduled) {
-        this.scheduledDetectionPerformed = true;
-      }
+      this.detectionPolicy.recordDetection();
       return true;
     }
     return false;
@@ -1290,8 +1200,8 @@ class Simulation {
       return undefined;
     }
     if (Math.max(
-      combined(this.hiddenNeeds, Channel.ExistingWhat),
-      combined(this.hiddenNeeds, Channel.FutureWhat)
+      this.combinedHiddenNeeds(Channel.ExistingWhat),
+      this.combinedHiddenNeeds(Channel.FutureWhat)
     ) <= -Math.log(this.configuration.CG) + 1e-10 && !eligible.length) {
       this.checkAccounting();
       return this.result(true);
@@ -1300,13 +1210,13 @@ class Simulation {
       { length: Object.keys(Channel).length },
       (_, channel) => this.actualDetectionSize(channel)
     );
-    const releaseDetectionPlan = acceptancePlan(this.configuration, sizes, this.hiddenNeeds);
+    const releaseDetectionPlan = acceptancePlan(this.configuration, sizes, this.hiddenNeedCounts());
     if (releaseDetectionPlan?.length) {
       const count = this.knownNeeds.length;
       for (const {channel, totalCost} of releaseDetectionPlan) {
         this.detect(
           channel,
-          totalCost - detectionCost(this.configuration, channel),
+          totalCost - this.channels[channel].cost,
           true
         );
         if (this.knownNeeds.length !== count) {
@@ -1318,7 +1228,7 @@ class Simulation {
     const {channel, activeEffort} = acceptanceIncrement(
       this.configuration,
       sizes,
-      this.hiddenNeeds
+      this.hiddenNeedCounts()
     );
     this.detect(channel, activeEffort, true);
     return undefined;
@@ -1362,12 +1272,8 @@ class Simulation {
     this.closeExamination();
     if (this.reviewRequired && remainingWork <= 1e-9) {
       check(this.pendingReviews.length > 0, 'missing pending review');
-      const until = this.trigger === 'time'
-        ? Math.min(
-          this.pendingReviews[0].readyDay,
-          this.nextExamination * this.interval!
-        )
-        : this.pendingReviews[0].readyDay;
+      const until = Math.min(
+        this.pendingReviews[0].readyDay, this.detectionPolicy.nextTime);
       this.idleUntil(until);
       return;
     }
@@ -1379,18 +1285,17 @@ class Simulation {
     // Acquire work through future-what detection; choose the existing examination
     // duration that minimizes effort per expected fraction of work identified.
     if (remainingWork > 1e-9 && this.queue.identified <= 1e-9) {
-      const rate = detectionRate(this.configuration, Channel.FutureWhat)
-        / this.detectionSize(Channel.FutureWhat);
-      const setupCost = detectionCost(this.configuration, Channel.FutureWhat);
-      if (rate <= 0) {
+      const detection = this.channels[Channel.FutureWhat];
+      const size = this.detectionSize(Channel.FutureWhat);
+      if (detection.rate / size <= 0) {
         throw Error('resource limit');
       }
       this.detect(
         Channel.FutureWhat,
-        efficientDetectionEffort(rate, setupCost)
+        detection.efficientEffort(size)
       );
-      if (this.examinationActive) {
-        this.scheduledDetectionPerformed = true;
+      if (this.detectionPolicy.inPeriod) {
+        this.detectionPolicy.recordDetection();
       }
       return true;
     }
@@ -1400,7 +1305,7 @@ class Simulation {
     // A scheduled checkpoint always executes one examination, independent of
     // the economic trigger or examination priorities. The neutral score only
     // allocates that examination to a channel and amount of investigation.
-    const review = this.scheduled
+    const review = this.detectionPolicy.scheduled
       ? best(
         this.detectionCandidates(true),
         candidate => [candidate.net]
@@ -1408,7 +1313,7 @@ class Simulation {
       : undefined;
     if (review) {
       this.detect(review.channel, review.effort);
-      this.scheduledDetectionPerformed = true;
+      this.detectionPolicy.recordDetection();
       return true;
     }
     return false;
@@ -1416,7 +1321,7 @@ class Simulation {
   private buildNextUnit(remainingWork: number): void {
     if (this.firstBuild === undefined) {
       this.firstBuild = this.expenditure;
-      this.confidenceAtFirstBuild = confidence(this.hiddenNeeds, Channel.FutureWhat);
+      this.confidenceAtFirstBuild = this.confidence(Channel.FutureWhat);
     }
     const limit = Math.min(remainingWork, this.nextBuildUnit - this.totalBuiltUnits);
     const build = this.queue.nextBuild(limit, this.resolutionContext());

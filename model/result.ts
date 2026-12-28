@@ -19,7 +19,8 @@ import type {
 } from './types.js';
 import type {BuildQueue} from './build-queue.js';
 import {sum} from './common.js';
-import {Channel, confidence, ids} from './economics.js';
+import {Channel, ids} from './channels.js';
+import {confidence} from './detection/index.js';
 import {Streams, seedOf} from './random.js';
 import {createNeedFactory, questionStatistics} from './alignment-needs/index.js';
 import type {AlignmentNeed} from './alignment-needs/index.js';

@@ -1,14 +1,13 @@
 import type { Config } from './config.js';
 import { sum } from './common.js';
 import {
-  Channel,
   decay,
   detectionCost,
   detectionRate,
   flow,
-  ids,
   combined
-} from './economics.js';
+} from './detection/index.js';
+import {Channel, ids} from './channels.js';
 export function accept(
   configuration: Config,
   detectionSize: number,

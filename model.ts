@@ -9,11 +9,10 @@ export type {
 export {
   detectionEffectiveness,
   legacyDetectionEffectiveness,
-  REVIEW_EFFORT_MAX_MULTIPLIER,
-  reviewCost,
   effectiveConfidenceDecay,
   flow,
-} from './model/economics.js';
+} from './model/detection/index.js';
+export {REVIEW_EFFORT_MAX_MULTIPLIER, reviewCost} from './model/economics.js';
 export {createNeedFactory} from './model/alignment-needs/index.js';
 export type {
   AlignmentNeed,
