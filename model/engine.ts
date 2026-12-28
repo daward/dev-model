@@ -1,7 +1,7 @@
 import type {Config,Mark} from './config.js';
 import type {Options,Result,Event,Forecast,ResearchCheckpoint,Snapshot} from './types.js';
 import {check,sum,range,best} from './common.js';
-import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,resolutionExpense,detectionValue,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,detectionRate,decay,flow,detectionEffectiveness,efficientDetectionEffort,detectionDurations} from './economics.js';
+import {ids,isExisting,uncertaintyShare,boundedScopeCorrection,combined,confidence,detectionSensitivity,detectionCost,examinationSize,questionComplexity,invalidatedWork,resolutionWork,resolutionExpense,detectionValue,knownResolutionEconomics,knownConsequenceValue,resolveAtRelease,implementationComplexity,reviewCost,reviewDiscoveryFraction,detectionRate,decay,flow,detectionEffectiveness,efficientDetectionEffort,detectionDurations} from './economics.js';
 import {scopeDistribution,prior,DiscoveryStreams,buildMultiplier,Random,seedOf} from './random.js';
 import {BuildQueue,implementationExtent,IMPLEMENTATION_NEED_MEAN} from './build-queue.js';
 import type {BuildingUncertainty} from './build-queue.js';
@@ -157,7 +157,7 @@ export function simulate(p: Config, seed: number, o: Options = {}): Result {
         const complexity={requirements_complexity:batch.requirements_complexity??implementationComplexity(p,batch.amount,T).requirements_complexity,code_complexity:batch.code_complexity??implementationComplexity(p,batch.amount,T).code_complexity};
         const cost=reviewCost(p,batch.amount,complexity); spend(cost); reviewEffort+=cost;
         // Feedback applies only after reviewer effort has been spent; confidence gain is independent of deliberate examination.
-        const removed=H[3]*(-Math.expm1(-reviewRate*(batch.opportunities/p.kB)/detectionSize(3)));
+        const removed=H[3]*reviewDiscoveryFraction(p,exposed(),batch.opportunities);
         H[3]-=removed; const found=discover(2,removed);
         pending.shift(); I+=batch.amount; reviewedBatches++; log('code_review',{accepted:batch.amount,found,cost,...complexity});
     }

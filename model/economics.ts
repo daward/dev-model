@@ -64,13 +64,29 @@ export function knownResolutionEconomics(p:Config,item:Mark,A:number,T:number){
     const net=later-now+(1-p.thetaR)*cost;
     return {cost,now,later,net,benefit:net+p.thetaR*cost,release};
 }
-/** Savings from discovering a representative problem now rather than at delivery.
- * The same resolution and invalidation equations price both alternatives. */
+/** Shared feedback equation: completed implementation supplies review opportunities. */
+export const reviewDiscoveryFraction=(p:Config,exposed:number,opportunities:number)=>
+    -Math.expm1(-(p.kDB??5)*(opportunities/p.kB)/examinationSize(exposed,p.code_complexity));
+
+/** Savings from finding a problem now rather than through later feedback or detection. */
 export function detectionValue(p:Config,j:number,A:number,T:number,severity:number):number {
     const now:Mark=[j,resolutionWork(p,j,isExisting(j)?A:T-A),0,severity];
     const later:Mark=[j,resolutionWork(p,j,isExisting(j)||p.risk_transfer_on_build?T:0),0,severity];
     const early=knownResolutionEconomics(p,now,A,T);
-    return Math.max(0,knownResolutionEconomics(p,later,A,T).later-Math.min(early.now,early.later));
+    let waiting=knownResolutionEconomics(p,later,A,T).later;
+    if(p.reviewRequired&&(j===3||(j===4&&p.risk_transfer_on_build))&&T>A){
+        // Approximate feedback at the midpoint of its available exposure.
+        // Future risk transfers during building, so on average it sees half
+        // of the remaining review opportunities. Existing risk sees all.
+        const available=(T-A)*(j===4?.5:1),at=T-available/2;
+        const found=reviewDiscoveryFraction(p,at,p.betaB*available);
+        const item:Mark=[2,resolutionWork(p,2,at),0,consequenceProbability(2)/2];
+        const review=knownResolutionEconomics(p,item,at,T);
+        const feedbackCost=(at-A)/p.kB+Math.min(review.now,review.later);
+        // Mandatory code review is paid in either alternative.
+        waiting+=found*(feedbackCost-waiting);
+    }
+    return Math.max(0,waiting-Math.min(early.now,early.later));
 }
 /** Observed team-61 gross review-session P90/P10 = 147.2/6; rounded to 24.5. */
 export const REVIEW_EFFORT_MAX_MULTIPLIER=24.5;
