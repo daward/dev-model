@@ -1,16 +1,13 @@
-import type {Config} from './config.js';
 import {check, sum} from './common.js';
-import {implementationComplexity} from './complexity.js';
-import type {AlignmentNeed, NeedComplexity, ResolutionContext, StoryResolution} from './types.js';
+import type {ImplementationNeed, ResolutionContext, StoryResolution} from './types.js';
 
 /** Execution progress is separate from the immutable alignment need. */
 interface ImplementationProgress {
-  need: AlignmentNeed;
+  need: ImplementationNeed;
   remaining: number;
   initial: number;
   built: number;
   effort: number;
-  complexity: NeedComplexity;
 }
 
 /** Remaining estimated scope is not a list of alignment needs. */
@@ -35,7 +32,7 @@ export class BuildQueue {
     return Math.max(0, this.remaining - this.identified);
   }
 
-  add(need: AlignmentNeed, configuration: Config, context: ResolutionContext) {
+  add(need: ImplementationNeed, context: ResolutionContext) {
     check(need.kind === 'implementation', 'implementation need required');
     const amount = Math.min(
       need.resolve(context).implementationAdded, this.unidentified);
@@ -43,13 +40,12 @@ export class BuildQueue {
       return undefined;
     }
 
-    const complexity = implementationComplexity(
-      configuration, amount, context.understoodScope);
+    const identified = need.limitTo(amount);
     this.#items.push({
-      need, complexity, remaining: amount, initial: amount, built: 0, effort: 0,
+      need: identified, remaining: amount, initial: amount, built: 0, effort: 0,
     });
     this.added++;
-    return {size: amount, ...complexity};
+    return {size: amount, ...identified.complexity};
   }
 
   resize(target: number) {
@@ -65,11 +61,11 @@ export class BuildQueue {
       }
     }
     const cancelledActive = active && !this.#items.includes(active)
-      ? active.complexity : undefined;
+      ? active.need.complexity : undefined;
     return {increase, cancelledActive};
   }
 
-  nextInvestment(): AlignmentNeed | undefined {
+  nextInvestment(): ImplementationNeed | undefined {
     return this.#items[0]?.need;
   }
 
@@ -100,7 +96,7 @@ export class BuildQueue {
       initial: item.initial,
       built: item.built,
       effort: item.effort,
-      ...item.complexity,
+      ...item.need.complexity,
     };
     this.resolved.push(resolution);
     return resolution;

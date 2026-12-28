@@ -1,5 +1,5 @@
 import {Channel, detectionChannels, isExisting} from '../types.js';
-import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
+import {complexityAdjustedSize} from '../common.js';
 import type {Config} from '../config.js';
 import {
   DETECTION_REFERENCE_SIZE,
@@ -8,7 +8,7 @@ import {
 import {DetectionInvestment} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
-import type {Detection, NeedFactory, ResolutionContext} from '../types.js';
+import type {Detection, DetectionChannel as ChannelContract, NeedFactory, ResolutionContext} from '../types.js';
 import {bestBy} from '../common.js';
 
 interface DetectionContext {
@@ -23,15 +23,15 @@ interface InitialExposure {
 }
 
 /** A source of hidden alignment needs and the capability to discover them. */
-export class DetectionChannel {
+export class DetectionChannel implements ChannelContract {
   readonly id: Channel;
   readonly setupCost: number;
+  readonly questionComplexity: number;
   private readonly effectiveness: number;
   private readonly priority: number;
   private readonly rate: number;
   private readonly dailyDecay: number;
   private readonly capacity: number;
-  private readonly complexity: number;
   private readonly density: number;
   private readonly incidentalRate: number;
   private readonly riskTransfersOnBuild: boolean;
@@ -70,7 +70,8 @@ export class DetectionChannel {
         ? 0
         : this.share * effectiveConfidenceDecay(configuration);
     this.capacity = configuration.R;
-    this.complexity = questionComplexity(configuration, id);
+    this.questionComplexity = id === Channel.ExistingWhat || id === Channel.FutureWhat
+        ? configuration.requirements_complexity : configuration.code_complexity;
     this.density = configuration.density;
     this.incidentalRate = configuration.kDB
         ?? (this.rate * (configuration.incidentalScale ?? 1));
@@ -111,7 +112,7 @@ export class DetectionChannel {
 
   projection(scope: number): DetectionProjection {
     return new DetectionProjection({
-      size: complexityAdjustedSize(scope, this.complexity),
+      size: complexityAdjustedSize(scope, this.questionComplexity),
       rate: this.rate,
       dailyDecay: this.dailyDecay,
       capacity: this.capacity,
@@ -216,7 +217,7 @@ export class DetectionChannel {
   }
 
   learnByDoing(effort: number, scope: number): number {
-    const size = complexityAdjustedSize(scope, this.complexity);
+    const size = complexityAdjustedSize(scope, this.questionComplexity);
     return this.applyDetection(
         -Math.expm1(-this.incidentalRate * effort / size));
   }
@@ -251,4 +252,14 @@ export class DetectionChannel {
     this.hiddenNeedExpectation = remainingHiddenNeeds;
     return expectedDiscoveries;
   }
+}
+
+/** Construct the channels for a project, or unpopulated channels for need creation. */
+export function createDetectionChannels(
+  configuration: Config,
+  initial: (channel: Channel) => InitialExposure =
+      () => ({scope: 0, expectedHiddenNeeds: 0}),
+): DetectionChannel[] {
+  return Object.values(Channel).map(channel =>
+    new DetectionChannel(configuration, channel, initial(channel)));
 }

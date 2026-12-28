@@ -1,6 +1,5 @@
 import {Channel} from '../types.js';
-import {check} from '../common.js';
-import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
+import {check, complexityAdjustedSize} from '../common.js';
 import type {Config} from '../config.js';
 import type {Random} from '../random.js';
 import type {ImplementationPlanner} from './implementation.js';
@@ -8,6 +7,7 @@ import {QuestionDistribution} from './question-distribution.js';
 import type {
   AlignmentNeed,
   DiscoveryContext,
+  DetectionChannel,
   EstimatedQuestion,
   NeedFactory,
   QuestionSnapshot,
@@ -34,7 +34,11 @@ function affectedWork(size: number, complexity: number, severity = 1): number {
 export function createQuestionFactory(
   configuration: Config,
   planImplementation: ImplementationPlanner,
-  project: {readContext: () => ResolutionContext; releasePolicy: ReleaseRule},
+  project: {
+    readContext: () => ResolutionContext;
+    releasePolicy: ReleaseRule;
+    channels: readonly DetectionChannel[];
+  },
 ): QuestionFactory {
   const distribution = new QuestionDistribution(
       configuration.scope_change_magnitude);
@@ -53,7 +57,10 @@ export function createQuestionFactory(
   function question(snapshot: QuestionSnapshot): EstimatedQuestion {
     return Object.freeze(
         new Question(configuration, snapshot, {
-          planImplementation, ...project,
+          planImplementation,
+          readContext: project.readContext,
+          releasePolicy: project.releasePolicy,
+          complexity: project.channels[snapshot.channel].questionComplexity,
         }));
   }
 
@@ -71,7 +78,7 @@ export function createQuestionFactory(
           ? consequences.scopeCorrection
           : boundedScopeCorrection(
               channel, consequences.scopeCorrection, scopeGap);
-      const complexity = questionComplexity(configuration, channel);
+      const complexity = project.channels[channel].questionComplexity;
       let size = exposedWork;
 
       if (channel === Channel.FutureWhat || channel === Channel.FutureHow) {
@@ -100,7 +107,7 @@ export function createQuestionFactory(
         severity: distribution.meanSeverity(channel),
         scopeCorrection: 0,
         resolutionWork: affectedWork(
-            size, questionComplexity(configuration, channel)),
+            size, project.channels[channel].questionComplexity),
       });
     },
 
@@ -143,13 +150,14 @@ class Question implements EstimatedQuestion {
       planImplementation: ImplementationPlanner;
       readContext: () => ResolutionContext;
       releasePolicy: ReleaseRule;
+      complexity: number;
     },
   ) {
     this.data = {...data};
     this.channel = data.channel;
     this.resolutionCost =
         configuration.fR + data.resolutionWork / configuration.kR;
-    this.complexity = questionComplexity(configuration, data.channel);
+    this.complexity = project.complexity;
     this.planImplementation = project.planImplementation;
     this.readContext = project.readContext;
     this.releasePolicy = project.releasePolicy;

@@ -23,6 +23,7 @@ import {Streams, seedOf} from './random.js';
 import {createNeedFactory, questionStatistics} from './alignment-needs/index.js';
 import type {AlignmentNeed} from './types.js';
 import {ReleasePolicy} from './release/index.js';
+import {createDetectionChannels} from './detection/index.js';
 
 /** Audit delivery quality using the observed needs and sampled latent needs. */
 export function deliveryQuality(
@@ -36,6 +37,7 @@ export function deliveryQuality(
   const audit = new Streams(seedOf(seed, 104729, 987654321));
   const factory = createNeedFactory(configuration, seed, {
     releasePolicy: new ReleasePolicy(configuration),
+    channels: createDetectionChannels(configuration),
   });
   const latentNeeds: AlignmentNeed[] = [];
   for (const channel of detectionChannels) {

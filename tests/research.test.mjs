@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
 import {simulate,createNeedFactory,config} from '../dist/model.js';
-import {complexityAdjustedSize,questionComplexity} from '../dist/model/complexity.js';
+import {complexityAdjustedSize} from '../dist/model/common.js';
+import {DetectionChannel} from '../dist/model/detection/index.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,confidence_decay:0}};
@@ -127,7 +128,7 @@ test('requirements and code complexity independently govern examination and loss
  const a=config({requirements_complexity:0,code_complexity:1}),b=config({requirements_complexity:1,code_complexity:0});
  for(const j of [0,1,2,3,4]){
   const isWhat=j===0||j===1;
-  assert.equal(questionComplexity(a,j),isWhat?0:1);
+  assert.equal(new DetectionChannel(a,j,{scope:0}).questionComplexity,isWhat?0:1);
   const invalidatedWork=(configuration,channel,exposedWork,severity)=>
     createNeedFactory(configuration,0).restoreQuestions([{channel,severity,
       scopeCorrection:0,resolutionWork:0}])[0].resolve({exposedWork,

@@ -1,16 +1,16 @@
 import {Channel} from '../types.js';
 import type {Config} from '../config.js';
 import {Random, seedOf} from '../random.js';
-import type {AlignmentNeed, NeedFactory, Resolution} from '../types.js';
+import type {ImplementationNeed, NeedComplexity, NeedFactory, Resolution, ResolutionContext} from '../types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
  * the resolution is applied.
  */
-export type ImplementationPlanner = (work: number) => () => AlignmentNeed[];
+export type ImplementationPlanner = (work: number) => () => ImplementationNeed[];
 
 interface ImplementationFactory extends Pick<
-  NeedFactory, 'discoverImplementation' | 'implementationNeeds'
+  NeedFactory, 'discoverImplementation' | 'implementationNeeds' | 'restoreImplementation'
 > {
   planImplementation: ImplementationPlanner;
 }
@@ -19,7 +19,7 @@ interface ImplementationFactory extends Pick<
 export function createImplementationFactory(
   configuration: Config,
   seed: number,
-  nextImplementationIndex: () => number,
+  project: {nextImplementationIndex: () => number; readContext: () => ResolutionContext},
 ): ImplementationFactory {
   // Illustrative implementation-need size, independent of examination streams.
   const meanImplementationSize = 3;
@@ -39,12 +39,17 @@ export function createImplementationFactory(
     );
   }
 
-  function implementation(amount: number): AlignmentNeed {
-    return Object.freeze(new Implementation(amount, configuration.kB));
+  function implementation(amount: number): ImplementationNeed {
+    return new Implementation(amount, {
+      scope: project.readContext().understoodScope,
+      buildingRate: configuration.kB,
+      requirementsComplexity: configuration.requirements_complexity,
+      codeComplexity: configuration.code_complexity,
+    });
   }
 
-  function split(work: number, index: number): AlignmentNeed[] {
-    const needs: AlignmentNeed[] = [];
+  function split(work: number, index: number): ImplementationNeed[] {
+    const needs: ImplementationNeed[] = [];
     let remaining = work;
     while (remaining > remainingWorkTolerance) {
       const extent = implementationExtent(index + needs.length, remaining);
@@ -59,10 +64,10 @@ export function createImplementationFactory(
       availableWork: number,
       probability: number,
       rng: Random,
-    ): AlignmentNeed[] {
-      const needs: AlignmentNeed[] = [];
+    ): ImplementationNeed[] {
+      const needs: ImplementationNeed[] = [];
       const opportunities = Math.ceil(availableWork / meanImplementationSize);
-      const index = nextImplementationIndex();
+      const index = project.nextImplementationIndex();
       let remaining = availableWork;
       for (let i = 0; i < opportunities; i++) {
         if (rng.random() >= probability) {
@@ -77,26 +82,48 @@ export function createImplementationFactory(
       }
       return needs;
     },
-    planImplementation(work: number): () => AlignmentNeed[] {
-      const index = nextImplementationIndex();
+    planImplementation(work: number): () => ImplementationNeed[] {
+      const index = project.nextImplementationIndex();
       return () => split(work, index);
     },
-    implementationNeeds(work: number): AlignmentNeed[] {
-      return split(work, nextImplementationIndex());
+    restoreImplementation: implementation,
+    implementationNeeds(work: number): ImplementationNeed[] {
+      return split(work, project.nextImplementationIndex());
     },
   };
 }
 
 /** Identified implementation work. Execution progress is owned by the queue. */
-class Implementation implements AlignmentNeed {
+class Implementation implements ImplementationNeed {
   readonly kind = 'implementation';
   readonly channel = Channel.FutureWhat;
   private readonly amount: number;
   private readonly buildingCost: number;
+  readonly complexity: NeedComplexity;
 
-  constructor(amount: number, buildingRate: number) {
+  constructor(
+    amount: number,
+    private readonly project: {
+      scope: number;
+      buildingRate: number;
+      requirementsComplexity: number;
+      codeComplexity: number;
+    },
+  ) {
     this.amount = amount;
-    this.buildingCost = amount / buildingRate;
+    this.buildingCost = amount / project.buildingRate;
+    const share = project.scope > 0
+        ? Math.min(1, Math.max(0, amount / project.scope)) : 0;
+    this.complexity = Object.freeze({
+      requirements_complexity: project.requirementsComplexity * share,
+      code_complexity: project.codeComplexity * share,
+    });
+    Object.freeze(this);
+  }
+
+  limitTo(amount: number): ImplementationNeed {
+    return amount < this.amount
+        ? new Implementation(amount, this.project) : this;
   }
 
   cost(): number {

@@ -31,6 +31,12 @@ export interface Investment {
   economicValue(): number;
 }
 
+/** Channel information required by discovered questions. */
+export interface DetectionChannel {
+  readonly id: Channel;
+  readonly questionComplexity: number;
+}
+
 /** A specific detection investment offered by a channel. */
 export interface Detection extends Investment {
   readonly kind: 'detection';
@@ -52,13 +58,20 @@ export interface AlignmentNeed extends Investment {
   resolve(context: ResolutionContext): Resolution;
 }
 
+/** Identified implementation owns its extent and its complexity. */
+export interface ImplementationNeed extends AlignmentNeed {
+  readonly kind: 'implementation';
+  readonly complexity: NeedComplexity;
+  limitTo(amount: number): ImplementationNeed;
+}
+
 /** Work and scope changes produced by resolving a need. */
 export interface Resolution {
   readonly implementationAdded: number;
   readonly implementationInvalidated: number;
   readonly scopeCorrection: number;
   /** Create implementation needs when applying this resolution. */
-  createNeeds(): AlignmentNeed[];
+  createNeeds(): ImplementationNeed[];
 }
 
 /** Facts required to determine the new work identified by a resolution. */
@@ -97,8 +110,9 @@ export interface NeedFactory {
     availableWork: number,
     probability: number,
     rng: Random,
-  ): AlignmentNeed[];
-  implementationNeeds(work: number): AlignmentNeed[];
+  ): ImplementationNeed[];
+  implementationNeeds(work: number): ImplementationNeed[];
+  restoreImplementation(work: number): ImplementationNeed;
 }
 
 /** Serialized question data. Only the snapshot boundary needs these fields. */
@@ -129,8 +143,8 @@ export interface NeedFactoryContext {
 
 /** Complexity attributable to an individual implementation need. */
 export interface NeedComplexity {
-  requirements_complexity: number;
-  code_complexity: number;
+  readonly requirements_complexity: number;
+  readonly code_complexity: number;
 }
 
 export interface StoryResolution extends NeedComplexity {

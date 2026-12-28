@@ -4,6 +4,7 @@ import {
   createNeedFactory as assembleNeedFactory, questionStatistics,
 } from './model/alignment-needs/index.js';
 import {ReleasePolicy} from './model/release/index.js';
+import {createDetectionChannels} from './model/detection/index.js';
 import {
   forecast as projectForecast, simulateWithForecasts,
 } from './model/forecast/index.js';
@@ -24,6 +25,8 @@ export {
 
 export type {
   AlignmentNeed,
+  ImplementationNeed,
+  DetectionChannel,
   Resolution,
   ResolutionContext,
   QuestionSnapshot,
@@ -58,7 +61,9 @@ export function createNeedFactory(
   project: NeedFactoryContext = {},
 ) {
   return assembleNeedFactory(configuration, seed, {
-    ...project, releasePolicy: new ReleasePolicy(configuration),
+    ...project,
+    releasePolicy: new ReleasePolicy(configuration),
+    channels: createDetectionChannels(configuration),
   });
 }
 

@@ -24,3 +24,12 @@ export function bestBy<T>(
   }
   return selected;
 }
+
+/** Sublinear complexity scaling, without an arbitrary reference project size. */
+export function complexityAdjustedSize(size: number, complexity = 1): number {
+  check(
+    Number.isFinite(complexity) && complexity >= 0 && complexity <= 1,
+    'invalid complexity'
+  );
+  return Math.pow(Math.max(1e-8, size), complexity);
+}

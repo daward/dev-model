@@ -7,11 +7,12 @@ import type {
   Snapshot,
   PendingReview
 } from './types.js';
-import {bestBy, check, sum} from './common.js';
+import {bestBy, check, complexityAdjustedSize, sum} from './common.js';
 import {Channel, detectionChannels, isExisting} from './types.js';
 import {
   CodeReview,
   DetectionChannel,
+  createDetectionChannels,
   DetectionPolicy,
   planReleaseDetection,
 } from './detection/index.js';
@@ -28,8 +29,7 @@ import {
   questionStatistics,
   snapshotQuestion,
 } from './alignment-needs/index.js';
-import type {AlignmentNeed, Detection, NeedFactory, ResolutionContext, NeedComplexity} from './types.js';
-import {complexityAdjustedSize, implementationComplexity} from './complexity.js';
+import type {AlignmentNeed, Detection, NeedFactory, ResolutionContext, NeedComplexity, ImplementationNeed} from './types.js';
 import { assembleResult } from './result.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
@@ -134,7 +134,7 @@ class Simulation {
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
     this.acceptedWork = snapshot?.acceptedWork ?? configuration.I0;
     this.understoodScope = snapshot?.understoodScope ?? configuration.T0;
-    this.channels = Object.values(Channel).map(channel => new DetectionChannel(configuration, channel, {
+    this.channels = createDetectionChannels(configuration, channel => ({
         scope: this.initialExposure(channel),
         expectedHiddenNeeds: snapshot?.hiddenNeeds[channel],
       }));
@@ -143,6 +143,7 @@ class Simulation {
     this.needFactory = createNeedFactory(
       configuration, seed, {
         releasePolicy: this.releasePolicy,
+        channels: this.channels,
         nextImplementationIndex: () => this.queue?.added ?? 0,
         resolutionContext: () => this.resolutionContext(),
       });
@@ -321,11 +322,8 @@ class Simulation {
 
   private submitForReview(needComplexity?: NeedComplexity) {
     if (this.unsubmittedWork > 1e-9) {
-      const complexity = needComplexity ?? implementationComplexity(
-        this.configuration,
-        this.unsubmittedWork,
-        this.understoodScope
-      );
+      const complexity = needComplexity ?? this.needFactory.restoreImplementation(
+        this.unsubmittedWork).complexity;
       this.pendingReviews.push({
         workUnits: this.unsubmittedWork,
         readyDay: this.detectionPolicy.reviewReadyDay(this.elapsed),
@@ -343,7 +341,7 @@ class Simulation {
       this.queue.unidentified, probability, this.implementationDiscovery);
     for (const need of needs) {
       const identified = this.queue.add(
-        need, this.configuration, this.resolutionContext());
+        need, this.resolutionContext());
       if (!identified) {
         break;
       }
@@ -354,14 +352,14 @@ class Simulation {
     }
   }
 
-  private resizeImplementation(target: number, newNeeds?: AlignmentNeed[]) {
+  private resizeImplementation(target: number, newNeeds?: ImplementationNeed[]) {
     const {increase, cancelledActive} = this.queue.resize(target);
     if (this.detectionPolicy.reviewRequired && this.unsubmittedWork > 1e-9 && cancelledActive) {
       this.submitForReview(cancelledActive);
     }
     const needs = newNeeds ?? this.needFactory.implementationNeeds(increase);
     for (const need of needs) {
-      this.queue.add(need, this.configuration, this.resolutionContext());
+      this.queue.add(need, this.resolutionContext());
     }
   }
 
@@ -549,16 +547,26 @@ class Simulation {
     this.log('wait_review', { duration: idleDuration });
   }
 
+  private reviewComplexity(batch: PendingReview): NeedComplexity {
+    const {requirementsComplexity, codeComplexity} = batch;
+    if (requirementsComplexity !== undefined && codeComplexity !== undefined) {
+      return {
+        requirements_complexity: requirementsComplexity,
+        code_complexity: codeComplexity,
+      };
+    }
+    // Older snapshots may not include the complexity of already-built work.
+    const restored = this.needFactory.restoreImplementation(batch.workUnits).complexity;
+    return {
+      requirements_complexity: requirementsComplexity ?? restored.requirements_complexity,
+      code_complexity: codeComplexity ?? restored.code_complexity,
+    };
+  }
+
   private completeReview() {
     const batch = this.pendingReviews[0];
     check(batch.readyDay <= this.elapsed + 1e-9, 'review not ready');
-    const fallback = implementationComplexity(
-      this.configuration, batch.workUnits, this.understoodScope);
-    const complexity = {
-      requirements_complexity: batch.requirementsComplexity
-        ?? fallback.requirements_complexity,
-      code_complexity: batch.codeComplexity ?? fallback.code_complexity,
-    };
+    const complexity = this.reviewComplexity(batch);
     const cost = this.codeReview.cost(batch.workUnits, complexity);
     this.spend(cost);
     this.reviewEffort += cost;
