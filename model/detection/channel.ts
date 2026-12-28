@@ -6,10 +6,10 @@ import {
   DETECTION_REFERENCE_SIZE,
   effectiveConfidenceDecay,
 } from './configuration.js';
-import {Detection} from './detection.js';
+import {DetectionInvestment} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
-import type {NeedFactory, ResolutionContext} from '../types.js';
+import type {Detection, NeedFactory, ResolutionContext} from '../types.js';
 import {bestInvestment} from '../investment.js';
 
 interface DetectionContext {
@@ -120,6 +120,20 @@ export class DetectionChannel {
     });
   }
 
+  /** Effort changes with the actual extent of work being detected against. */
+  effortScale(estimatedScope: number, actualScope: number): number {
+    return this.projection(estimatedScope).effortScaleTo(
+        this.projection(actualScope));
+  }
+
+  discoveryProbability(scope: number, effort: number): number {
+    return this.projection(scope).discoveryProbability(effort);
+  }
+
+  efficientEffort(scope: number): number {
+    return this.projection(scope).efficientEffort();
+  }
+
   /** Offer the most valuable amount of detection effort in this channel. */
   opportunity(
     context: DetectionContext,
@@ -134,7 +148,7 @@ export class DetectionChannel {
     }
     const value = this.valuePerDiscovery(context);
     const investments = projection.opportunities(this.expectedHiddenNeeds).map(
-        option => new Detection({
+        option => new DetectionInvestment({
           channel: this.id,
           effort: option.effort,
           cost: option.cost,
@@ -229,11 +243,11 @@ export class DetectionChannel {
 
   /** Apply detection while hidden needs accumulate during the effort. */
   applyDetectionDuringEffort(
-    detection: DetectionProjection,
+    scope: number,
     effort: number,
     decayEnabled: boolean,
   ): number {
-    const {remainingHiddenNeeds, expectedDiscoveries} = detection.project(
+    const {remainingHiddenNeeds, expectedDiscoveries} = this.projection(scope).project(
         this.hiddenNeedExpectation, effort, decayEnabled);
     this.hiddenNeedExpectation = remainingHiddenNeeds;
     return expectedDiscoveries;

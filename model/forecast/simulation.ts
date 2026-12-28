@@ -1,8 +1,7 @@
 import type {Config} from '../config.js';
 import {simulateProject} from '../engine.js';
-import type {Channel, SimulationResult} from '../types.js';
+import type {Channel, Forecast, Options, Result, SimulationResult} from '../types.js';
 import {forecast} from './forecast.js';
-import type {Forecast, Options, Result} from './types.js';
 
 /** Preserve the public simulation API with optional checkpoint forecasts. */
 export function simulateWithForecasts(

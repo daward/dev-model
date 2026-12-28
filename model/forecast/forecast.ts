@@ -3,9 +3,8 @@ import {check, sum} from '../common.js';
 import type {Config} from '../config.js';
 import {simulateProject} from '../engine.js';
 import {Random, seedOf} from '../random.js';
-import type {Snapshot} from '../types.js';
+import type {Forecast, ForecastOptions, Snapshot} from '../types.js';
 import {forecastConfig} from './configuration.js';
-import type {Forecast, ForecastOptions} from './types.js';
 
 interface ForecastSamples {
   effort: number[];

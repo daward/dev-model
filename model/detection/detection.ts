@@ -1,7 +1,7 @@
-import type {Channel, Investment} from '../types.js';
+import type {Channel, Detection} from '../types.js';
 
 /** An opportunity to invest a specific amount of effort in one channel. */
-export class Detection implements Investment {
+export class DetectionInvestment implements Detection {
   readonly kind = 'detection';
   readonly channel: Channel;
   readonly effort: number;

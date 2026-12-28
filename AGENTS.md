@@ -35,7 +35,7 @@ Read the relevant implementation and targeted tests first; do not load the whole
 | RNG, priors, discovery draws | `model/random.ts` | `tests/model.test.mjs` (determinism, scope) |
 | Implementation needs and review | `model/build-queue.ts`, review transitions in `model/engine.ts` | `tests/model-review.test.mjs` |
 | Economic timing | `model/investment.ts`, `model/detection/policy.ts` | `tests/timing-analytic.test.mjs`, `tests/economic-timing.test.mjs` |
-| Release acceptance | `model/acceptance.ts` | `tests/model.test.mjs` (release) |
+| Release acceptance | `model/detection/acceptance.ts` | `tests/model.test.mjs` (release) |
 | Forecast branches | `model/forecast/` | `tests/model-forecast.test.mjs` |
 | Audit and accounting | `model/result.ts` | `tests/model.test.mjs` (accounting, release) |
 | Main state transitions and scheduled detection | `model/engine.ts` | `tests/model-scheduling.test.mjs`, `tests/model-confidence.test.mjs` |

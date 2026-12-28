@@ -7,8 +7,7 @@ import {ReleasePolicy} from './model/release/index.js';
 import {
   forecast as projectForecast, simulateWithForecasts,
 } from './model/forecast/index.js';
-import type {ForecastOptions, Options} from './model/forecast/index.js';
-import type {NeedFactoryContext, Snapshot} from './model/types.js';
+import type {ForecastOptions, NeedFactoryContext, Options, Snapshot} from './model/types.js';
 
 export { config, defaults } from './model/config.js';
 export type {
@@ -31,6 +30,11 @@ export type {
   NeedComplexity,
   StoryResolution,
   Investment,
+  Detection,
+  Forecast,
+  ForecastOptions,
+  Options,
+  Result,
 } from './model/types.js';
 export {buildMultiplier} from './model/random.js';
 export {BuildQueue} from './model/build-queue.js';
@@ -44,7 +48,6 @@ export type {
   SimulationResult,
 } from './model/types.js';
 
-export type {Forecast, ForecastOptions, Options, Result} from './model/forecast/index.js';
 export {simulateProject} from './model/engine.js';
 export {Channel} from './model/types.js';
 

@@ -1,7 +1,9 @@
-import {sum} from './common.js';
-import {ids} from './channels.js';
-import {Channel} from './types.js';
-import type {DetectionProjection} from './detection/index.js';
+import {sum} from '../common.js';
+import {ids} from '../channels.js';
+import {Channel} from '../types.js';
+import type {ReleaseDetection} from '../types.js';
+import type {DetectionChannel} from './channel.js';
+import type {DetectionProjection} from './projection.js';
 
 const confidenceChannelPairs = [
   {whatChannel: Channel.ExistingWhat, howChannel: Channel.ExistingHow},
@@ -95,7 +97,7 @@ function pairTargets(
   }
   return bestTargets;
 }
-interface ReleaseDetection {
+interface DetectionCost {
   channel: Channel;
   totalCost: number;
 }
@@ -107,13 +109,13 @@ export function acceptancePlan(
   detections: readonly DetectionProjection[],
   hiddenNeeds: number[],
   confidence: number,
-): ReleaseDetection[] | null {
+): DetectionCost[] | null {
   const conditions: ReleaseConditions = {
     detections,
     hiddenNeeds,
     confidenceHazardLimit: -Math.log(confidence),
   };
-  let bestPlan: ReleaseDetection[] | null = null;
+  let bestPlan: DetectionCost[] | null = null;
   let bestCost = Infinity;
   for (const order of orders) {
     const times = planOrder(conditions, order);
@@ -211,11 +213,11 @@ function meetsReleaseConfidence(
 }
 /** If no one-pass plan meets the target, choose a useful incremental detection
  * from the actual confidence deficits, including decay during its setup/work. */
-export function acceptanceIncrement(
+function acceptanceIncrement(
   detections: readonly DetectionProjection[],
   hiddenNeeds: number[],
   confidence: number,
-): {channel: Channel; activeEffort: number} {
+): ReleaseDetection {
   const confidenceHazardLimit = -Math.log(confidence);
   const deficit = (h: number[]) => Math.max(
     0, h[Channel.ExistingWhat] + h[Channel.ExistingHow] - confidenceHazardLimit,
@@ -252,4 +254,20 @@ export function acceptanceIncrement(
     throw Error('resource limit');
   }
   return best;
+}
+
+/** Select detection effort against the current state of the channels. */
+export function planReleaseDetection(
+  scopedChannels: readonly {channel: DetectionChannel; scope: number}[],
+  confidence: number,
+): ReleaseDetection[] {
+  const projections = scopedChannels.map(({channel, scope}) => channel.projection(scope));
+  const hiddenNeeds = scopedChannels.map(({channel}) => channel.expectedHiddenNeeds);
+  const plan = acceptancePlan(projections, hiddenNeeds, confidence);
+  return plan?.length
+      ? plan.map(({channel, totalCost}) => ({
+        channel,
+        activeEffort: totalCost - projections[channel].setupCost,
+      }))
+      : [acceptanceIncrement(projections, hiddenNeeds, confidence)];
 }

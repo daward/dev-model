@@ -12,9 +12,9 @@ import {detectionChannels, isExisting} from './channels.js';
 import {Channel} from './types.js';
 import {
   CodeReview,
-  Detection,
   DetectionChannel,
   DetectionPolicy,
+  planReleaseDetection,
 } from './detection/index.js';
 import {bestInvestment} from './investment.js';
 import {ReleasePolicy} from './release/index.js';
@@ -30,9 +30,8 @@ import {
   questionStatistics,
   snapshotQuestion,
 } from './alignment-needs/index.js';
-import type {AlignmentNeed, NeedFactory, ResolutionContext, NeedComplexity} from './types.js';
+import type {AlignmentNeed, Detection, NeedFactory, ResolutionContext, NeedComplexity} from './types.js';
 import {complexityAdjustedSize, implementationComplexity} from './complexity.js';
-import { acceptancePlan, acceptanceIncrement } from './acceptance.js';
 import { assembleResult } from './result.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
@@ -499,7 +498,7 @@ class Simulation {
       const source = this.channels[channel];
       if (channel === detectionChannel) {
         expectedDiscoveries = source.applyDetectionDuringEffort(
-          source.projection(this.actualDetectionScope(channel)),
+          this.actualDetectionScope(channel),
           effort, !noExistingWork);
       } else {
         source.elapse(effort, !noExistingWork);
@@ -641,9 +640,9 @@ class Simulation {
     else {
       this.futureDetectionEffort += overhead;
     }
-    const actual = detectionChannel.projection(this.actualDetectionScope(channel));
+    const actualScope = this.actualDetectionScope(channel);
     const scale = this.trackActualScope && !isExisting(channel)
-      ? detectionChannel.projection(this.detectionScope(channel)).effortScaleTo(actual)
+      ? detectionChannel.effortScale(this.detectionScope(channel), actualScope)
       : 1;
     const estimated = physicalEffort ? activeEffort / scale : activeEffort;
     if (!physicalEffort) {
@@ -673,7 +672,7 @@ class Simulation {
     // Future-what detection identifies work as well as uncovering discrepancies.
     if (channel === Channel.FutureWhat && this.queue.unidentified > 1e-9) {
       this.discoverImplementation(
-        actual.discoveryProbability(activeEffort));
+        detectionChannel.discoveryProbability(actualScope, activeEffort));
     }
   }
 
@@ -993,28 +992,19 @@ class Simulation {
       this.checkAccounting();
       return this.result(true);
     }
-    const detections = this.channels.map(channel =>
-      channel.projection(this.actualDetectionScope(channel.id)));
-    const releaseDetectionPlan = acceptancePlan(
-      detections, this.hiddenNeedCounts(), this.configuration.CG);
-    if (releaseDetectionPlan?.length) {
-      const count = this.knownNeeds.length;
-      for (const {channel, totalCost} of releaseDetectionPlan) {
-        this.detect(
-          channel,
-          totalCost - this.channels[channel].setupCost,
-          true
-        );
-        if (this.knownNeeds.length !== count) {
-          break;
-        }
-      }
-      return undefined;
-    }
-    const {channel, activeEffort} = acceptanceIncrement(
-      detections, this.hiddenNeedCounts(), this.configuration.CG
+    const plan = planReleaseDetection(
+      this.channels.map(channel => ({
+        channel, scope: this.actualDetectionScope(channel.id),
+      })),
+      this.configuration.CG,
     );
-    this.detect(channel, activeEffort, true);
+    const count = this.knownNeeds.length;
+    for (const {channel, activeEffort} of plan) {
+      this.detect(channel, activeEffort, true);
+      if (this.knownNeeds.length !== count) {
+        break;
+      }
+    }
     return undefined;
 
   }
@@ -1069,9 +1059,9 @@ class Simulation {
     // Acquire work through future-what detection; choose the existing detection
     // duration that minimizes effort per expected fraction of work identified.
     if (remainingWork > 1e-9 && this.queue.identified <= 1e-9) {
-      const detection = this.channels[Channel.FutureWhat].projection(
+      const effort = this.channels[Channel.FutureWhat].efficientEffort(
         this.detectionScope(Channel.FutureWhat));
-      this.detect(Channel.FutureWhat, detection.efficientEffort());
+      this.detect(Channel.FutureWhat, effort);
       if (this.detectionPolicy.inPeriod) {
         this.detectionPolicy.recordDetection();
       }

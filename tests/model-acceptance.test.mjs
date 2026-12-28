@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {config} from '../dist/model.js';
-import {acceptancePlan} from '../dist/model/acceptance.js';
 import {Channel, ids} from '../dist/model/channels.js';
 import {DetectionChannel} from '../dist/model/detection/index.js';
+import {acceptancePlan} from '../dist/model/detection/acceptance.js';
 
 const goal=-Math.log(.9);
 function detections(p,sizes,h){
