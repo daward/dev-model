@@ -1,11 +1,11 @@
 import {Channel, detectionChannels, isExisting} from '../channels.js';
-import {examinationSize, questionComplexity} from '../complexity.js';
+import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
 import type {Config} from '../config.js';
 import {
   DETECTION_REFERENCE_SIZE,
   effectiveConfidenceDecay,
 } from './configuration.js';
-import {Examination} from './examination.js';
+import {Detection} from './detection.js';
 
 interface InitialExposure {
   readonly scope: number;
@@ -80,9 +80,9 @@ export class DetectionChannel {
     return Math.exp(-(this.hidden + other.hidden));
   }
 
-  examination(scope: number): Examination {
-    return new Examination({
-      size: examinationSize(scope, this.complexity),
+  detection(scope: number): Detection {
+    return new Detection({
+      size: complexityAdjustedSize(scope, this.complexity),
       rate: this.rate,
       dailyDecay: this.dailyDecay,
       capacity: this.capacity,
@@ -108,7 +108,7 @@ export class DetectionChannel {
   }
 
   learnByDoing(effort: number, scope: number): number {
-    const size = examinationSize(scope, this.complexity);
+    const size = complexityAdjustedSize(scope, this.complexity);
     return this.discoverFraction(
         -Math.expm1(-this.incidentalRate * effort / size));
   }
@@ -131,11 +131,11 @@ export class DetectionChannel {
 
   /** Advance this channel while actively examining it. */
   detect(
-    examination: Examination,
+    detection: Detection,
     effort: number,
     decayEnabled: boolean,
   ): number {
-    const {remaining, discovered} = examination.project(
+    const {remaining, discovered} = detection.project(
         this.hidden, effort, decayEnabled);
     this.hidden = remaining;
     return discovered;

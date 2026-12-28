@@ -10,7 +10,7 @@ export {
   legacyDetectionEffectiveness,
   effectiveConfidenceDecay,
 } from './model/detection/configuration.js';
-export {REVIEW_EFFORT_MAX_MULTIPLIER, reviewCost} from './model/economics.js';
+export {CodeReview} from './model/detection/index.js';
 export {createNeedFactory} from './model/alignment-needs/index.js';
 export type {
   AlignmentNeed,

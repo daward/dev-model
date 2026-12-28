@@ -1,6 +1,6 @@
 import {sum} from './common.js';
 import {Channel, ids} from './channels.js';
-import type {Examination} from './detection/examination.js';
+import type {Detection} from './detection/detection.js';
 
 const confidenceChannelPairs = [
   {whatChannel: Channel.ExistingWhat, howChannel: Channel.ExistingHow},
@@ -18,7 +18,7 @@ const pairs: Record<number, number> = {
 };
 
 interface ReleaseConditions {
-  examinations: readonly Examination[];
+  detections: readonly Detection[];
   hiddenNeeds: number[];
   confidenceHazardLimit: number;
 }
@@ -43,13 +43,13 @@ function pairTargets(
   howChannel: number,
 ): HiddenNeedTargets | null {
   const {
-    examinations, hiddenNeeds, confidenceHazardLimit,
+    detections, hiddenNeeds, confidenceHazardLimit,
   } = conditions;
   const {before, after} = timing;
-  const upper = (channel: number) => examinations[channel].afterWaiting(
+  const upper = (channel: number) => detections[channel].afterWaiting(
     hiddenNeeds[channel], before[channel] + after[channel]);
-  const floor = (channel: number) => examinations[channel].afterWaiting(
-    examinations[channel].minimumRemaining(), after[channel]);
+  const floor = (channel: number) => detections[channel].afterWaiting(
+    detections[channel].minimumRemaining(), after[channel]);
   const whatUpper = upper(whatChannel);
   const howUpper = upper(howChannel);
   if (whatUpper + howUpper <= confidenceHazardLimit) {
@@ -57,9 +57,9 @@ function pairTargets(
   }
 
   const effort = (channel: number, target: number) =>
-    examinations[channel].effortToReach(
-      examinations[channel].afterWaiting(hiddenNeeds[channel], before[channel]),
-      target - examinations[channel].afterWaiting(0, after[channel]),
+    detections[channel].effortToReach(
+      detections[channel].afterWaiting(hiddenNeeds[channel], before[channel]),
+      target - detections[channel].afterWaiting(0, after[channel]),
     );
   const whatFloor = floor(whatChannel);
   const spare = confidenceHazardLimit - whatFloor - floor(howChannel);
@@ -72,8 +72,8 @@ function pairTargets(
       whatUpper,
       Math.max(
         confidenceHazardLimit - howUpper,
-        whatFloor + examinations[whatChannel].balancedShare(
-          examinations[howChannel], spare),
+        whatFloor + detections[whatChannel].balancedShare(
+          detections[howChannel], spare),
       ),
     );
     candidates.push({what, how: confidenceHazardLimit - what});
@@ -103,12 +103,12 @@ interface ReleaseDetection {
 // confidence requirement in each pair; subsequent decay is included in the
 // predicted targets. Replan after discoveries rather than committing to a plan.
 export function acceptancePlan(
-  examinations: readonly Examination[],
+  detections: readonly Detection[],
   hiddenNeeds: number[],
   confidence: number,
 ): ReleaseDetection[] | null {
   const conditions: ReleaseConditions = {
-    examinations,
+    detections,
     hiddenNeeds,
     confidenceHazardLimit: -Math.log(confidence),
   };
@@ -132,7 +132,7 @@ function planOrder(
   conditions: ReleaseConditions,
   order: number[]
 ): number[] | null {
-  const {examinations, hiddenNeeds} = conditions;
+  const {detections, hiddenNeeds} = conditions;
   const times = order.map(() => 0);
   for (let iter = 0; iter < 20; iter++) {
     const prev = times.slice();
@@ -158,10 +158,10 @@ function planOrder(
     elapsed = 0;
     for (let i = 0; i < order.length; i++) {
       const channel = order[i];
-      const examination = examinations[channel];
-      times[i] = examination.effortToReach(
-        examination.afterWaiting(hiddenNeeds[channel], elapsed),
-        targets[channel] - examination.afterWaiting(0, after[channel]),
+      const detection = detections[channel];
+      times[i] = detection.effortToReach(
+        detection.afterWaiting(hiddenNeeds[channel], elapsed),
+        targets[channel] - detection.afterWaiting(0, after[channel]),
       );
       if (!Number.isFinite(times[i])) {
         return null;
@@ -179,7 +179,7 @@ function meetsReleaseConfidence(
   conditions: ReleaseConditions, order: number[], times: number[]
 ): boolean {
   const {
-    examinations,
+    detections,
     hiddenNeeds,
     confidenceHazardLimit
   } = conditions;
@@ -190,15 +190,15 @@ function meetsReleaseConfidence(
     if (effort === 0) {
       continue;
     }
-    const setupCost = examinations[channel].setupCost;
+    const setupCost = detections[channel].setupCost;
     for (const projectedChannel of ids) {
       const hidden = projectedHiddenNeeds[projectedChannel];
-      const examination = examinations[projectedChannel];
+      const detection = detections[projectedChannel];
       projectedHiddenNeeds[projectedChannel] = projectedChannel === channel
-        ? examination.project(
-          examination.afterWaiting(hidden, setupCost), effort - setupCost,
+        ? detection.project(
+          detection.afterWaiting(hidden, setupCost), effort - setupCost,
         ).remaining
-        : examination.afterWaiting(hidden, effort);
+        : detection.afterWaiting(hidden, effort);
     }
   }
   return Math.max(
@@ -208,10 +208,10 @@ function meetsReleaseConfidence(
       + projectedHiddenNeeds[Channel.FutureHow]
   ) <= confidenceHazardLimit + 1e-10;
 }
-/** If no one-pass plan meets the target, choose a useful incremental examination
+/** If no one-pass plan meets the target, choose a useful incremental detection
  * from the actual confidence deficits, including decay during its setup/work. */
 export function acceptanceIncrement(
-  examinations: readonly Examination[],
+  detections: readonly Detection[],
   hiddenNeeds: number[],
   confidence: number,
 ): {channel: number; activeEffort: number} {
@@ -226,15 +226,15 @@ export function acceptanceIncrement(
   let score = -Infinity;
   for (const channel of ids) {
     const pairedChannel = pairs[channel];
-    const examination = examinations[channel];
-    const setupCost = examination.setupCost;
-    if (!examination.possible) {
+    const detection = detections[channel];
+    const setupCost = detection.setupCost;
+    if (!detection.possible) {
       continue;
     }
-    const activeEffort = examination.incrementalEffort(
+    const activeEffort = detection.incrementalEffort(
       hiddenNeeds[channel], confidenceHazardLimit - hiddenNeeds[pairedChannel]);
     const next = hiddenNeeds.map((hidden, projectedChannel) => {
-      const projected = examinations[projectedChannel];
+      const projected = detections[projectedChannel];
       if (projectedChannel !== channel) {
         return projected.afterWaiting(hidden, setupCost + activeEffort);
       }

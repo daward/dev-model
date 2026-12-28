@@ -6,7 +6,7 @@ import type {
   ExaminationTrigger,
 } from '../config.js';
 import type {DetectionChannel} from './channel.js';
-import type {Examination} from './examination.js';
+import type {Detection} from './detection.js';
 
 interface DetectionCandidate {
   readonly effort: number;
@@ -15,7 +15,7 @@ interface DetectionCandidate {
   readonly net: number;
 }
 
-interface ExaminationEvent {
+interface DetectionPeriodEvent {
   readonly action: 'examination_period_start' | 'examination_period_end';
   readonly details: Record<string, number>;
 }
@@ -62,17 +62,17 @@ export class DetectionPolicy {
   /** Score detection opportunities according to the current policy. */
   candidates(
     channel: DetectionChannel,
-    examination: Examination,
+    detection: Detection,
     valuePerDiscovery: number,
     checkpoint: boolean,
   ): DetectionCandidate[] {
-    if (!this.allowsDetection(checkpoint) || !examination.possible ||
+    if (!this.allowsDetection(checkpoint) || !detection.possible ||
         (!checkpoint && channel.hiddenNeeds <= 0)) {
       return [];
     }
     const sensitivity = checkpoint ? 1 : this.priorities[channel.id];
     const candidates: DetectionCandidate[] = [];
-    for (const option of examination.opportunities(channel.hiddenNeeds)) {
+    for (const option of detection.opportunities(channel.hiddenNeeds)) {
       const benefit = option.discoveries * valuePerDiscovery;
       const net = benefit - sensitivity * option.cost;
       if (checkpoint || net > 0) {
@@ -168,7 +168,10 @@ export class DetectionPolicy {
     }
   }
 
-  update(position: number, atRelease: boolean): ExaminationEvent | undefined {
+  update(
+    position: number,
+    atRelease: boolean,
+  ): DetectionPeriodEvent | undefined {
     if (atRelease) {
       const event = this.close(position);
       if (this.due(position)) {
@@ -190,7 +193,7 @@ export class DetectionPolicy {
     return undefined;
   }
 
-  close(position: number): ExaminationEvent | undefined {
+  close(position: number): DetectionPeriodEvent | undefined {
     if (!this.scheduled || !this.active) {
       return undefined;
     }

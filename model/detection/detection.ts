@@ -1,4 +1,4 @@
-interface ExaminationParameters {
+interface DetectionParameters {
   readonly size: number;
   readonly rate: number;
   readonly dailyDecay: number;
@@ -18,7 +18,7 @@ interface DetectionOpportunity {
 }
 
 /** A detection investment against a particular extent of work. */
-export class Examination {
+export class Detection {
   readonly setupCost: number;
   private readonly size: number;
   private readonly rate: number;
@@ -27,7 +27,7 @@ export class Examination {
   private readonly capacity: number;
   private readonly decayPerEffort: number;
 
-  constructor(parameters: ExaminationParameters) {
+  constructor(parameters: DetectionParameters) {
     this.size = parameters.size;
     this.rate = parameters.rate;
     this.ratePerEffort = this.rate / this.size;
@@ -42,7 +42,7 @@ export class Examination {
   }
 
   /** Convert estimated effort to the actual extent of work. */
-  effortScaleTo(actual: Examination): number {
+  effortScaleTo(actual: Detection): number {
     return actual.size / this.size;
   }
 
@@ -97,12 +97,12 @@ export class Examination {
   }
 
   /** Share of the remaining target that equalizes marginal effort in a pair. */
-  balancedShare(other: Examination, spare: number): number {
+  balancedShare(other: Detection, spare: number): number {
     return spare * other.ratePerEffort
         / (this.ratePerEffort + other.ratePerEffort);
   }
 
-  /** An incremental examination when the exact target cannot yet be met. */
+  /** An incremental detection when the exact target cannot yet be met. */
   incrementalEffort(hidden: number, target: number): number {
     const total = this.effortToReach(hidden, target);
     return Number.isFinite(total) && total > this.setupCost

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
 import {simulate,createNeedFactory,config} from '../dist/model.js';
-import {examinationSize,questionComplexity} from '../dist/model/complexity.js';
+import {complexityAdjustedSize,questionComplexity} from '../dist/model/complexity.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,confidence_decay:0}};
@@ -66,13 +66,13 @@ test('confidence channel accounting reconciles for completed run',()=>{
 });
 
 test('complexity scales examination without reference normalization',()=>{
- assert.equal(examinationSize(1000,1),1000);
- assert.equal(examinationSize(1000,0),1);
- for(const c of [0,.25,.5,.75,1])assert.equal(examinationSize(1,c),1);
- for(const size of [10,50,100,1000,5000]){assert.ok(examinationSize(size,.25)<=examinationSize(size,.5));assert.ok(examinationSize(size,.5)<=examinationSize(size,1));}
- assert.ok(Math.abs(examinationSize(1000,.5)-Math.sqrt(1000))<1e-10);
- assert.ok(Number.isFinite(examinationSize(0,.5)));
- assert.throws(()=>examinationSize(100,1.1),/complexity/);
+ assert.equal(complexityAdjustedSize(1000,1),1000);
+ assert.equal(complexityAdjustedSize(1000,0),1);
+ for(const c of [0,.25,.5,.75,1])assert.equal(complexityAdjustedSize(1,c),1);
+ for(const size of [10,50,100,1000,5000]){assert.ok(complexityAdjustedSize(size,.25)<=complexityAdjustedSize(size,.5));assert.ok(complexityAdjustedSize(size,.5)<=complexityAdjustedSize(size,1));}
+ assert.ok(Math.abs(complexityAdjustedSize(1000,.5)-Math.sqrt(1000))<1e-10);
+ assert.ok(Number.isFinite(complexityAdjustedSize(0,.5)));
+ assert.throws(()=>complexityAdjustedSize(100,1.1),/complexity/);
 });
 test('complexity is an environmental sweep and defaults preserve results',()=>{
  const q={...base,runs:1,environment:{...base.environment,CI0:.5,CF0:.5},scenarios:[scenario]};

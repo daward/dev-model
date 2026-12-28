@@ -2,8 +2,8 @@ import type {Config} from './config.js';
 import {Channel} from './channels.js';
 import {check} from './common.js';
 
-/** Sublinear examination scaling, without an arbitrary reference project size. */
-export function examinationSize(size: number, complexity = 1): number {
+/** Sublinear complexity scaling, without an arbitrary reference project size. */
+export function complexityAdjustedSize(size: number, complexity = 1): number {
   check(
     Number.isFinite(complexity) && complexity >= 0 && complexity <= 1,
     'invalid complexity'

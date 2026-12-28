@@ -1,6 +1,6 @@
 import {Channel} from '../channels.js';
 import {check} from '../common.js';
-import {examinationSize, questionComplexity} from '../complexity.js';
+import {complexityAdjustedSize, questionComplexity} from '../complexity.js';
 import type {Config} from '../config.js';
 import type {Random} from '../random.js';
 import type {AlignmentNeed} from './alignment-need.js';
@@ -24,7 +24,7 @@ type QuestionFactory = Pick<
  */
 function affectedWork(size: number, complexity: number, severity = 1): number {
   const available = Math.max(0, size);
-  const affected = Math.min(available, examinationSize(available, complexity));
+  const affected = Math.min(available, complexityAdjustedSize(available, complexity));
   return Math.min(available, affected * severity);
 }
 
