@@ -291,8 +291,4 @@ export class ImplementationWork {
       this.project.acceptance.feedback(context, !!resolution);
     }
   }
-
-  nextImplementation(): ImplementationNeed | undefined {
-    return this.implementations[0];
-  }
 }

@@ -33,7 +33,7 @@ import {
   QuestionCollection,
   questionStatistics,
 } from './alignment-needs/index.js';
-import type {Investment, InvestmentContext} from './types.js';
+import type {InvestmentContext} from './types.js';
 import {createProject} from './project.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
@@ -65,10 +65,6 @@ class Simulation {
   private readonly investmentContext: InvestmentContext;
   private readonly startingExposedWork: number;
   private firstBuild: number | undefined = undefined;
-  private timingDecisions: number = 0;
-  private timingDeferrals: number = 0;
-  private readonly deferUntilBuiltUnits: number;
-  private readonly forcedActions: (() => Investment)[] = [];
   private implementationCompletion?: Pick<
     ReleaseSummary, 'implementationEffort' | 'implementationDay' |
     'existingConfidenceAtImplementation' | 'futureConfidenceAtImplementation'
@@ -179,20 +175,6 @@ class Simulation {
           fixedScope: this.fixedScope,
           restoredImplementation: !!snapshot?.implementation,
         });
-    this.deferUntilBuiltUnits = options.timingFirstAction?.deferBuild ?? 0;
-    const forcedResolution = options.timingFirstAction?.resolve;
-    if (forcedResolution !== undefined) {
-      this.forcedActions.push(() => {
-        const need = this.questions.questions[forcedResolution];
-        check(!!need, 'resolution requires a known need');
-        return need;
-      });
-    }
-    const forcedDetection = options.timingFirstAction?.review;
-    if (forcedDetection) {
-      this.forcedActions.push(() => this.detectionFactory.forcedInvestment(
-          forcedDetection.channel, forcedDetection.activeEffort));
-    }
     this.checkpointTargets = options.checkpoints ?? [];
   }
 
@@ -355,18 +337,9 @@ class Simulation {
   }
 
   private summarizeTiming(): TimingSummary | undefined {
-    if (!this.detectionPolicy.scheduled && !this.options.timingLookahead) {
-      return undefined;
-    }
-    return {
-      ...(this.detectionPolicy.scheduled ? {
-        examinationPeriods: this.detectionPolicy.periods,
-      } : {}),
-      ...(this.options.timingLookahead ? {
-        decisions: this.timingDecisions,
-        deferrals: this.timingDeferrals,
-      } : {}),
-    };
+    return this.detectionPolicy.scheduled
+        ? {examinationPeriods: this.detectionPolicy.periods}
+        : undefined;
   }
 
   private result(complete: boolean): SimulationResult {
@@ -441,15 +414,7 @@ class Simulation {
       return undefined;
     }
 
-    const allowOptional = this.implementation.builtUnits + 1e-9 >= this.deferUntilBuiltUnits;
-    const action = this.queue.best(allowOptional);
-    const forced = this.forcedActions.shift();
-    if (forced) {
-      forced().execute(this.investmentContext);
-      return undefined;
-    }
-    this.recordTimingDecision(
-        action?.availability() === 'optional' ? action : undefined, remainingWork);
+    const action = this.queue.best();
     if (action) {
       action.execute(this.investmentContext);
       return undefined;
@@ -466,17 +431,6 @@ class Simulation {
       return undefined;
     }
     throw new Error('building requires detected implementation work');
-  }
-
-  private recordTimingDecision(action: Investment | undefined, remainingWork: number): void {
-    if (!this.options.timingLookahead || remainingWork <= 1e-9 ||
-        this.questions.questions.some(need => need === action)) {
-      return;
-    }
-    this.timingDecisions++;
-    if ((!action || action === this.implementation.nextImplementation()) && this.implementation.identifiedWork > 1e-9) {
-      this.timingDeferrals++;
-    }
   }
 
   private recordProgress(remainingWork: number): void {

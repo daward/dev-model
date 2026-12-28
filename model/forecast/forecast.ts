@@ -69,7 +69,6 @@ function sampleForecast(
       const result = simulateProject(configuration, random.below48(), {
         snapshot,
         budget: options.budget,
-        timingAnalytic: options.timingAnalytic,
       });
       effort.push(result.expenditure.total);
       days.push(result.days);

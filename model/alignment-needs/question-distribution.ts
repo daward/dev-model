@@ -58,8 +58,6 @@ export class QuestionDistribution {
     const severity = rng.random() < this.invalidationProbability(channel)
       ? rng.uniform(0, 1)
       : 0;
-    // Preserve the stream previously consumed by resolution difficulty.
-    rng.random();
     return {scopeCorrection, severity};
   }
 

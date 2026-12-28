@@ -11,7 +11,7 @@
     "test:research": "tsc && node --test tests/research.test.mjs tests/remote.test.mjs",
     "package:research": "tsc && node research/package.mjs",
     "test:reports": "npm run validate:full",
-    "test:decision-rule": "tsc && node --test tests/economic-neutrality.test.mjs tests/economic-timing.test.mjs tests/timing-analytic.test.mjs",
+    "test:decision-rule": "tsc && node --test tests/economic-neutrality.test.mjs tests/economic-timing.test.mjs tests/economic-release.test.mjs",
     "compact:reports": "node scripts/compact-report-results.mjs",
     "report:summary": "node scripts/report-summary.mjs",
     "test:report-claims": "node --test tests/report-claims.test.mjs",

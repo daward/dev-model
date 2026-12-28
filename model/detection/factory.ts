@@ -37,14 +37,6 @@ export class DetectionFactory {
     return [...opportunities, ...(implementationDiscovery ? [implementationDiscovery] : [])];
   }
 
-  forcedInvestment(channel: Channel, effort: number) {
-    return this.execution.confidence.channel(channel).investmentForEffort(
-        effort, this.execution, {
-          availability: () => 'optional',
-          afterExecution: () => this.policy.recordDetection(),
-        });
-  }
-
   releaseInvestments(target: number) {
     const {confidence} = this.execution;
     const plan = planReleaseDetection(channelRecord(id => ({

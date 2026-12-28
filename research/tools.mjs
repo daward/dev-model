@@ -123,8 +123,6 @@ function legacyResult(result){
     release_panic_pct: result.release?.panicPercentage,
     release_panic_days: result.release?.panicDays,
     examination_periods: result.timing?.examinationPeriods,
-    timing_decisions: result.timing?.decisions,
-    timing_deferrals: result.timing?.deferrals,
     known_bugs: result.audit?.known.bugs,
     known_changes: result.audit?.known.changes,
     known_invalidated: result.audit?.known.invalidatedWork,

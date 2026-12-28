@@ -48,7 +48,6 @@ function fastPlan(){
  const allTests=['model.test.mjs','model-confidence.test.mjs','model-scheduling.test.mjs','model-review.test.mjs','model-acceptance.test.mjs','model-detection-loop.test.mjs','model-forecast.test.mjs','model-configuration.test.mjs'];
  for(const f of files){
   if(f==='model/economics.ts')add(['model-confidence.test.mjs','model-detection-loop.test.mjs'],['economics-of-listening','economics-of-batching','release-panic']);
-  else if(f==='model/timing.ts')add(['timing-analytic.test.mjs','model-detection-loop.test.mjs'],['economics-of-batching','economics-of-listening','when-waterfall-wins']);
   else if(f==='model/acceptance.ts')add(['model-acceptance.test.mjs'],['release-panic','economics-of-listening','economics-of-batching','when-waterfall-wins']);
   else if(f==='model/forecast.ts')add(['model-forecast.test.mjs'],['illusion-of-progress','default']);
   else if(f==='model/result.ts')add(['model.test.mjs'],['release-panic','when-waterfall-wins']);

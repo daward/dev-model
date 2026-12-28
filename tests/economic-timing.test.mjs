@@ -5,7 +5,6 @@ import {presetScenario} from '../dist/ui/presets.js';
 import {scenarioConfig,defaultEnvironment} from '../dist/ui/configuration.js';
 import {pairedDifference} from '../scripts/paired-statistics.mjs';
 
-const analytic=process.env.CA_TIMING==='repeated'?'repeated':process.env.CA_TIMING==='analytic-resolution'?'resolution-aware':process.env.CA_TIMING==='analytic';
 const n=Number(process.env.CA_TIMING_RUNS??96);
 const cases=[
  {cap:'Senior',decay:.025,progress:[33,4,4],time:[2,1,1]},
@@ -25,7 +24,7 @@ for(const [idx,c] of cases.entries()){
    const p={...base,examination_trigger:trigger,examination_interval:interval,thetaI:1/e,thetaF:1/f};
    return Array.from({length:n},(_,i)=>{
     const seed=151000+idx*n+i;
-    const r=simulate(p,seed,{budget:10000,...(trigger==='economic'&&analytic?{timingAnalytic:analytic}:{})});
+    const r=simulate(p,seed,{budget:10000});
     assert.equal(r.implementation.actual?.scope,200);
     assert.ok(Number.isFinite(r.expenditure.includingRemainingBuild));
     return {seed,complete:true,adjusted:r.expenditure.includingRemainingBuild};
@@ -36,11 +35,11 @@ for(const [idx,c] of cases.entries()){
    const rows=run(trigger,...c[trigger]),diff=pairedDifference(rows,economic,r=>r.adjusted);
    return {trigger,mean:diff.mean,lo:diff.lo,hi:diff.hi};
   });
-  t.diagnostic(JSON.stringify({policy:analytic||'current',case:c,results}));
+  t.diagnostic(JSON.stringify({case:c,results}));
   // Negative difference means batching was cheaper.
   for(const r of results){
    const message='A screened batching schedule demonstrably outperforms neutral economic timing: '+JSON.stringify(r);
-   if(c.cap==='Senior'&&c.decay===.05&&r.trigger==='progress'&&!analytic){
+   if(c.cap==='Senior'&&c.decay===.05&&r.trigger==='progress'){
     await t.test('Senior high-decay progress schedule versus current economic timing',
      {todo:'Accepted v0.26 limitation; retain benchmark for future correction'},()=>{
       assert.ok(r.hi>=0,message);
@@ -63,15 +62,15 @@ for(const [idx,policy] of ['Waterfall','Agile'].entries()){
    {...scenarioConfig(job,presetScenario(policy,'Economic '+policy,'Senior')),thetaI:1,thetaF:1}];
   assert.equal(configs[0].examination_trigger,idx?'time':'progress');
   assert.equal(configs[1].examination_trigger??'economic','economic');
-  const rows=configs.map((p,j)=>Array.from({length:n},(_,i)=>{
+  const rows=configs.map(p=>Array.from({length:n},(_,i)=>{
    const seed=170000+idx*n+i;
-   const r=simulate(p,seed,{budget:20000,...(j&&analytic?{timingAnalytic:analytic}:{})});
+   const r=simulate(p,seed,{budget:20000});
    assert.equal(r.implementation.actual?.scope,400);
    assert.ok(Number.isFinite(r.expenditure.includingRemainingBuild));
    return {seed,complete:true,adjusted:r.expenditure.includingRemainingBuild};
   }));
   const d=pairedDifference(rows[0],rows[1],r=>r.adjusted);
-  t.diagnostic(JSON.stringify({policy:analytic||'current',size:400,process:policy,mean:d.mean,lo:d.lo,hi:d.hi}));
+  t.diagnostic(JSON.stringify({size:400,process:policy,mean:d.mean,lo:d.lo,hi:d.hi}));
   assert.ok(d.hi>=0,'The scheduled cadence demonstrably outperforms neutral economic timing');
  });
 }

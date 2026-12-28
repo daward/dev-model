@@ -450,11 +450,9 @@ export interface ReviewSummary {
   pendingWork: number;
 }
 
-/** Diagnostic counts for scheduled examination and legacy timing probes. */
+/** Number of scheduled detection periods. */
 export interface TimingSummary {
-  examinationPeriods?: number;
-  decisions?: number;
-  deferrals?: number;
+  examinationPeriods: number;
 }
 
 /** Simulation outcome, grouped by the model concepts it measures. */
@@ -475,29 +473,6 @@ export interface SimulationResult {
 
 /** Optional execution controls and observation callbacks for a simulation. */
 export interface SimulationOptions {
-  /** @deprecated Omit; decisions now use direct marginal economic value. */
-  timingAnalytic?: boolean | 'resolution-aware' | 'repeated';
-  /**
-   * @deprecated Omit unless the legacy timing counters are needed.
-   * This option no longer performs lookahead or samples candidate actions.
-   */
-  timingLookahead?: {
-    samples: number;
-    maxStories: number;
-  };
-  /** Internal counterfactual first action, not a production timing policy. */
-  timingFirstAction?: {
-    review?: {
-      /** Detection channel. */
-      channel: Channel;
-      /** Active detection effort (person-days). */
-      activeEffort: number;
-    };
-    /** Index of the known need to resolve first. */
-    resolve?: number;
-    /** Implementation units to build before allowing voluntary actions. */
-    deferBuild?: number;
-  };
   /** Include recorded events in the returned result. */
   trace?: boolean;
   onEvent?: (event: Event) => void;
@@ -554,7 +529,6 @@ export interface ForecastOptions {
   branches: number;
   checkpoint?: number;
   budget?: number;
-  timingAnalytic?: SimulationOptions['timingAnalytic'];
   onForecastSamples?: (
     checkpoint: number,
     expenditure: number,

@@ -26,7 +26,6 @@ export function simulateWithForecasts(
         expectedScopeCorrection,
         checkpoint: checkpoint.checkpoint,
         budget: options.budget,
-        timingAnalytic: options.timingAnalytic,
         onForecastSamples,
       }));
       onCheckpoint?.(checkpoint, snapshot);
