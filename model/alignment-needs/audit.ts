@@ -4,6 +4,7 @@ import {Streams, seedOf} from '../random.js';
 import {detectionChannels} from '../types.js';
 import type {
   AlignmentNeed,
+  ChannelValues,
   ConsequenceSummary,
   DeliveryAudit,
   NeedFactory,
@@ -16,7 +17,7 @@ export function auditDelivery(
   state: {
     acceptedWork: number;
     understoodScope: number;
-    hiddenNeeds: readonly number[];
+    hiddenNeeds: Readonly<ChannelValues<number>>;
     knownNeeds: readonly AlignmentNeed[];
   },
   factory: Pick<NeedFactory, 'discoverQuestion'>,

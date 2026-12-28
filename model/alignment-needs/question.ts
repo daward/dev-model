@@ -8,6 +8,7 @@ import {QuestionDistribution} from './question-distribution.js';
 import type {
   AlignmentNeed,
   DiscoveryContext,
+  ChannelValues,
   DetectionChannel,
   EstimatedQuestion,
   InvestmentContext,
@@ -54,7 +55,7 @@ export function createQuestionFactory(
   project: {
     readContext: () => ResolutionContext;
     releasePolicy: ReleaseRule;
-    channels: readonly DetectionChannel[];
+    channels: Readonly<ChannelValues<DetectionChannel>>;
     execution?: QuestionExecution;
   },
 ): QuestionFactory {

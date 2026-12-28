@@ -1,3 +1,6 @@
+import {Channel, channelRecord} from './types.js';
+import type {ChannelValues} from './types.js';
+
 // CPython Random integer seeding and MT19937 double generation. BigInt keeps
 // stream seeds exact even for 48-bit forecast seeds multiplied by constants.
 export class Random {
@@ -115,29 +118,52 @@ export class Streams {
     return count;
   }
 }
+interface DiscoveryStream {
+  readonly clock: Random;
+  readonly mark: Random;
+  remaining: number;
+}
+
+/** Independent streams, retaining the original seeded draws for each channel. */
 export class DiscoveryStreams {
-  b: Random;
-  clocks: Random[];
-  marks: Random[];
-  left: number[];
+  readonly feedback: Random;
+  private readonly streams: ChannelValues<DiscoveryStream>;
+
   constructor(seed: number) {
-    this.b = new Random(seedOf(seed, 16, 1));
-    this.clocks = [2, 3, 6, 8, 9].map(channel => new Random(seedOf(seed, 16, channel)));
-    this.marks = [4, 5, 7, 10, 11].map(channel => new Random(seedOf(seed, 16, channel)));
-    this.left = this.clocks.map(r => r.exp());
+    // These offsets identify independent random streams, not channel indices.
+    const offsets = {
+      [Channel.ExistingWhat]: {clock: 2, mark: 4},
+      [Channel.FutureWhat]: {clock: 3, mark: 5},
+      [Channel.CodeReview]: {clock: 6, mark: 7},
+      [Channel.ExistingHow]: {clock: 8, mark: 10},
+      [Channel.FutureHow]: {clock: 9, mark: 11},
+    };
+    this.feedback = new Random(seedOf(seed, 16, 1));
+    this.streams = channelRecord(channel => {
+      const {clock, mark} = offsets[channel];
+      const clockStream = new Random(seedOf(seed, 16, clock));
+      return {
+        clock: clockStream,
+        mark: new Random(seedOf(seed, 16, mark)),
+        remaining: clockStream.exp(),
+      };
+    });
   }
-  poisson(channel: number, expectedCount: number) {
+
+  poisson(channel: Channel, expectedCount: number): number {
+    const stream = this.streams[channel];
     let count = 0;
-    while (expectedCount >= this.left[channel]) {
-      expectedCount -= this.left[channel];
+    while (expectedCount >= stream.remaining) {
+      expectedCount -= stream.remaining;
       count++;
-      this.left[channel] = this.clocks[channel].exp();
+      stream.remaining = stream.clock.exp();
     }
-    this.left[channel] -= expectedCount;
+    stream.remaining -= expectedCount;
     return count;
   }
-  mark(channel: number): Random {
-    return this.marks[channel];
+
+  mark(channel: Channel): Random {
+    return this.streams[channel].mark;
   }
 }
 export function buildMultiplier(seed: number, index: number, v: number) {

@@ -3,9 +3,10 @@ import {sum} from '../common.js';
 import type {Config} from '../config.js';
 import type {DiscoveryStreams, Random} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
-import {Channel} from '../types.js';
+import {Channel, channelRecord} from '../types.js';
 import type {
   AlignmentNeed,
+  ChannelValues,
   DetectionChannel,
   DiscoveryContext,
   DeliveryAudit,
@@ -23,7 +24,7 @@ interface QuestionContext {
   readonly streams: DiscoveryStreams;
   readonly state: Project;
   readonly releasePolicy: ReleaseRule;
-  readonly channels: readonly DetectionChannel[];
+  readonly channels: Readonly<ChannelValues<DetectionChannel>>;
   readonly acceptance: WorkAcceptance;
   duringResolution(effort: number): void;
   addScope(amount: number): void;
@@ -35,7 +36,7 @@ export class QuestionCollection {
   private invalidated = 0;
   private scopeCorrection = 0;
   private resolutionSpent = 0;
-  private readonly discoveries = [0, 0, 0, 0, 0];
+  private readonly discoveries = channelRecord(() => 0);
 
   constructor(
     private readonly configuration: Config,
@@ -96,7 +97,7 @@ export class QuestionCollection {
     this.discoveries[channel]++;
   }
 
-  audit(hiddenNeeds: readonly number[]): DeliveryAudit {
+  audit(hiddenNeeds: Readonly<ChannelValues<number>>): DeliveryAudit {
     return auditDelivery(this.configuration, {
       acceptedWork: this.implementation.acceptedWork,
       understoodScope: this.project.state.understoodScope,
@@ -152,7 +153,7 @@ export class QuestionCollection {
   get summary() {
     const discoveries = this.discoveries;
     return {
-      discovered: sum(discoveries),
+      discovered: sum(Object.values(discoveries)),
       openQuestions: this.questions.length,
       existingQuestions: discoveries[Channel.ExistingWhat] +
           discoveries[Channel.CodeReview] + discoveries[Channel.ExistingHow],

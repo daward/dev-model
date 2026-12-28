@@ -4,6 +4,7 @@ import {
   createNeedFactory as assembleNeedFactory, questionStatistics, auditDelivery,
 } from './model/alignment-needs/index.js';
 import {ReleasePolicy} from './model/release/index.js';
+import {channelRecord} from './model/types.js';
 import {createDetectionChannels} from './model/detection/index.js';
 import {
   forecast as projectForecast, simulateWithForecasts,
@@ -78,7 +79,8 @@ export function deliveryQuality(
   seed: number,
 ) {
   return auditDelivery(configuration, {
-    acceptedWork, understoodScope, hiddenNeeds, knownNeeds,
+    acceptedWork, understoodScope,
+    hiddenNeeds: channelRecord(channel => hiddenNeeds[channel]), knownNeeds,
   }, createNeedFactory(configuration, seed), seed);
 }
 

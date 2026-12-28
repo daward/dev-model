@@ -1,6 +1,6 @@
 import {sum} from '../common.js';
-import {Channel, detectionChannels} from '../types.js';
-import type {ReleaseDetection} from '../types.js';
+import {Channel, channelRecord, detectionChannels} from '../types.js';
+import type {ChannelValues, ReleaseDetection} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 import type {DetectionProjection} from './projection.js';
 
@@ -20,14 +20,14 @@ const pairs: Record<Exclude<Channel, typeof Channel.CodeReview>, Channel> = {
 };
 
 interface ReleaseConditions {
-  detections: readonly DetectionProjection[];
-  hiddenNeeds: number[];
+  detections: Readonly<ChannelValues<DetectionProjection>>;
+  hiddenNeeds: Readonly<ChannelValues<number>>;
   confidenceHazardLimit: number;
 }
 
 interface DetectionTiming {
-  before: number[];
-  after: number[];
+  before: ChannelValues<number>;
+  after: ChannelValues<number>;
 }
 
 interface HiddenNeedTargets {
@@ -105,8 +105,8 @@ interface DetectionCost {
 // confidence requirement in each pair; subsequent decay is included in the
 // predicted targets. Replan after discoveries rather than committing to a plan.
 export function acceptancePlan(
-  detections: readonly DetectionProjection[],
-  hiddenNeeds: number[],
+  detections: Readonly<ChannelValues<DetectionProjection>>,
+  hiddenNeeds: Readonly<ChannelValues<number>>,
   confidence: number,
 ): DetectionCost[] | null {
   const conditions: ReleaseConditions = {
@@ -138,9 +138,9 @@ function planOrder(
   const times = order.map(() => 0);
   for (let iter = 0; iter < 20; iter++) {
     const prev = times.slice();
-    const before = Array(5).fill(0);
-    const after = Array(5).fill(0);
-    const targets = Array(5).fill(0);
+    const before = channelRecord(() => 0);
+    const after = channelRecord(() => 0);
+    const targets = channelRecord(() => 0);
     let elapsed = 0;
     for (let i = 0; i < order.length; i++) {
       const channel = order[i];
@@ -185,7 +185,7 @@ function meetsReleaseConfidence(
     hiddenNeeds,
     confidenceHazardLimit
   } = conditions;
-  const projectedHiddenNeeds = hiddenNeeds.slice();
+  const projectedHiddenNeeds = {...hiddenNeeds};
   for (let i = 0; i < order.length; i++) {
     const channel = order[i];
     const effort = times[i];
@@ -213,18 +213,18 @@ function meetsReleaseConfidence(
 /** If no one-pass plan meets the target, choose a useful incremental detection
  * from the actual confidence deficits, including decay during its setup/work. */
 function acceptanceIncrement(
-  detections: readonly DetectionProjection[],
-  hiddenNeeds: number[],
+  detections: Readonly<ChannelValues<DetectionProjection>>,
+  hiddenNeeds: Readonly<ChannelValues<number>>,
   confidence: number,
 ): ReleaseDetection {
   const confidenceHazardLimit = -Math.log(confidence);
-  const deficit = (h: number[]) => Math.max(
+  const deficit = (h: Readonly<ChannelValues<number>>) => Math.max(
     0, h[Channel.ExistingWhat] + h[Channel.ExistingHow] - confidenceHazardLimit,
   ) + Math.max(
     0, h[Channel.FutureWhat] + h[Channel.FutureHow] - confidenceHazardLimit,
   );
   const initial = deficit(hiddenNeeds);
-  let best: ReleaseDetection = {channel: detectionChannels[0], activeEffort: 0};
+  let best: ReleaseDetection = {channel: Channel.ExistingWhat, activeEffort: 0};
   let score = -Infinity;
   for (const channel of detectionChannels) {
     const pairedChannel = pairs[channel];
@@ -235,7 +235,8 @@ function acceptanceIncrement(
     }
     const activeEffort = detection.incrementalEffort(
       hiddenNeeds[channel], confidenceHazardLimit - hiddenNeeds[pairedChannel]);
-    const next = hiddenNeeds.map((hidden, projectedChannel) => {
+    const next = channelRecord(projectedChannel => {
+      const hidden = hiddenNeeds[projectedChannel];
       const projected = detections[projectedChannel];
       if (projectedChannel !== channel) {
         return projected.hiddenNeedsAfterWaiting(hidden, setupCost + activeEffort);
@@ -257,11 +258,14 @@ function acceptanceIncrement(
 
 /** Select detection effort against the current state of the channels. */
 export function planReleaseDetection(
-  scopedChannels: readonly {channel: DetectionChannel; scope: number}[],
+  scopedChannels: Readonly<ChannelValues<{channel: DetectionChannel; scope: number}>>,
   confidence: number,
 ): ReleaseDetection[] {
-  const projections = scopedChannels.map(({channel, scope}) => channel.projection(scope));
-  const hiddenNeeds = scopedChannels.map(({channel}) => channel.expectedHiddenNeeds);
+  const projections = channelRecord(id => {
+    const {channel, scope} = scopedChannels[id];
+    return channel.projection(scope);
+  });
+  const hiddenNeeds = channelRecord(id => scopedChannels[id].channel.expectedHiddenNeeds);
   const plan = acceptancePlan(projections, hiddenNeeds, confidence);
   return plan?.length
       ? plan.map(({channel, totalCost}) => ({

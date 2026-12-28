@@ -1,4 +1,4 @@
-import {Channel, detectionChannels} from '../types.js';
+import {Channel, channelRecord, detectionChannels} from '../types.js';
 import type {NeedFactory, ResolutionContext} from '../types.js';
 import type {CodeReview} from './code-review.js';
 import type {DetectionExecution} from './detection.js';
@@ -47,7 +47,7 @@ export class DetectionFactory {
 
   releaseInvestments(target: number) {
     const {confidence} = this.execution;
-    const plan = planReleaseDetection(confidence.questionChannels.map(({id}) => ({
+    const plan = planReleaseDetection(channelRecord(id => ({
       channel: confidence.channel(id),
       scope: confidence.actualScope(id),
     })), target);

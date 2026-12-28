@@ -1,7 +1,7 @@
 import {hasFixedScope} from '../config.js';
 import type {Config} from '../config.js';
-import {Channel, detectionChannels, isExisting} from '../types.js';
-import type {DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../types.js';
+import {Channel, channelRecord, detectionChannels, isExisting} from '../types.js';
+import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../types.js';
 import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';
 
@@ -15,7 +15,7 @@ interface ProjectExposure {
 
 /** Shared confidence mechanics: elapsed time and transfer between channels. */
 export class ProjectConfidence {
-  private readonly channels: DetectionChannel[];
+  private readonly channels: ChannelValues<DetectionChannel>;
   readonly tracksActualScope: boolean;
 
   constructor(
@@ -41,7 +41,7 @@ export class ProjectConfidence {
         : Math.max(0, this.configuration.T0 - this.project.initialAccepted);
   }
 
-  get questionChannels(): readonly ChannelContract[] {
+  get questionChannels(): Readonly<ChannelValues<ChannelContract>> {
     return this.channels;
   }
 
@@ -49,8 +49,20 @@ export class ProjectConfidence {
     return detectionChannels.every(channel => this.channels[channel].valid);
   }
 
-  get hiddenNeeds(): number[] {
-    return this.channels.map(channel => channel.expectedHiddenNeeds);
+  get hiddenNeeds(): ChannelValues<number> {
+    return channelRecord(channel => this.channels[channel].expectedHiddenNeeds);
+  }
+
+  /** Preserve the historical index order of serialized snapshots. */
+  snapshotHiddenNeeds(): number[] {
+    const hidden = this.hiddenNeeds;
+    return [
+      hidden[Channel.ExistingWhat],
+      hidden[Channel.FutureWhat],
+      hidden[Channel.CodeReview],
+      hidden[Channel.ExistingHow],
+      hidden[Channel.FutureHow],
+    ];
   }
 
   get futureWhatHiddenNeeds(): number {

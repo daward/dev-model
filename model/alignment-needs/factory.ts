@@ -1,5 +1,5 @@
 import type {Config} from '../config.js';
-import type {ImplementationExecution, DetectionChannel, NeedFactory, NeedFactoryContext, ReleaseRule} from '../types.js';
+import type {ImplementationExecution, ChannelValues, DetectionChannel, NeedFactory, NeedFactoryContext, ReleaseRule} from '../types.js';
 import {createImplementationFactory} from './implementation.js';
 import {createQuestionFactory} from './question.js';
 import type {QuestionExecution} from './question.js';
@@ -10,7 +10,7 @@ export function createNeedFactory(
   seed: number,
   project: NeedFactoryContext & {
     releasePolicy: ReleaseRule;
-    channels: readonly DetectionChannel[];
+    channels: Readonly<ChannelValues<DetectionChannel>>;
     questionExecution?: QuestionExecution;
     implementationExecution?: ImplementationExecution;
   },

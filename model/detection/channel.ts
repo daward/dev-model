@@ -1,4 +1,4 @@
-import {Channel, detectionChannels, isExisting} from '../types.js';
+import {Channel, channelRecord, isExisting} from '../types.js';
 import {complexityAdjustedSize} from '../common.js';
 import type {Config} from '../config.js';
 import {
@@ -9,7 +9,7 @@ import {DetectionInvestment} from './detection.js';
 import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
-import type {Detection, DetectionChannel as ChannelContract, NeedFactory, ResolutionContext} from '../types.js';
+import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ResolutionContext} from '../types.js';
 import {bestBy} from '../common.js';
 
 interface DetectionContext {
@@ -57,8 +57,16 @@ export class DetectionChannel implements ChannelContract {
       [Channel.FutureHow]: configuration.thetaFH ?? configuration.thetaF,
     };
     this.priority = priorities[id] ?? 1;
-    const settings = id === Channel.CodeReview
-        ? undefined : configuration.channels?.[detectionChannels.indexOf(id)];
+    // Saved configurations omit code review and use this historical order.
+    const [existingWhat, futureWhat, existingHow, futureHow] =
+        configuration.channels ?? [];
+    const settings = {
+      [Channel.ExistingWhat]: existingWhat,
+      [Channel.FutureWhat]: futureWhat,
+      [Channel.CodeReview]: undefined,
+      [Channel.ExistingHow]: existingHow,
+      [Channel.FutureHow]: futureHow,
+    }[id];
     this.setupCost = settings?.cost
         ?? (existing ? configuration.fDI : configuration.fDF)
         ?? configuration.fD;
@@ -285,7 +293,7 @@ export function createDetectionChannels(
   configuration: Config,
   initial: (channel: Channel) => InitialExposure =
       () => ({scope: 0, expectedHiddenNeeds: 0}),
-): DetectionChannel[] {
-  return Object.values(Channel).map(channel =>
+): ChannelValues<DetectionChannel> {
+  return channelRecord(channel =>
     new DetectionChannel(configuration, channel, initial(channel)));
 }

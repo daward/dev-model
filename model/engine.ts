@@ -117,7 +117,7 @@ class Simulation {
       remainingWork: () => this.implementation.remainingWork,
       discoverQuestions: (channel, expected) =>
         this.questions.discoverQuestions(channel, expected),
-      random: discoveryStreams.b,
+      random: discoveryStreams.feedback,
     });
     this.detectionReport = new DetectionReport(
         this.confidence, () => this.project.understoodScope);
@@ -313,7 +313,7 @@ class Simulation {
     return ({
       acceptedWork: this.implementation.acceptedWork,
       understoodScope: this.project.understoodScope,
-      hiddenNeeds: this.confidence.hiddenNeeds,
+      hiddenNeeds: this.confidence.snapshotHiddenNeeds(),
       expenditure: this.expenditure.effort,
       ...this.questions.snapshot(),
       ...this.implementation.snapshot(),

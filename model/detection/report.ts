@@ -1,4 +1,4 @@
-import {Channel, isExisting} from '../types.js';
+import {Channel, channelRecord, isExisting} from '../types.js';
 import type {ConfidenceSummary} from '../types.js';
 import type {ProjectConfidence} from './confidence.js';
 
@@ -9,7 +9,7 @@ export class DetectionReport {
   private existingGapIntegral = 0;
   private futureGapIntegral = 0;
   private firstBuildConfidence?: number;
-  private readonly effortByChannel = [0, 0, 0, 0, 0];
+  private readonly effortByChannel = channelRecord(() => 0);
   private existingEffort = 0;
   private futureEffort = 0;
 
