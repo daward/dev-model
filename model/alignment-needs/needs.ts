@@ -15,7 +15,8 @@ import type {
   ImplementationNeed,
   ImplementationProgress,
   ImplementationSummary,
-  NeedComplexity,
+  InvestmentContext,
+  WorkAcceptance,
   NeedFactory,
   Project,
   Resolution,
@@ -36,13 +37,11 @@ interface ProjectNeeds {
   readonly state: Project;
   readonly questionExecution: Pick<QuestionExecution, 'duringResolution'>;
   canBuild(): boolean;
-  invalidateReview(fraction: number): void;
+  readonly acceptance: WorkAcceptance;
   addScope(amount: number): void;
   readonly implementationExecution: Pick<
-    ImplementationExecution, 'start' | 'duringImplementation' | 'recordProgress'
+    ImplementationExecution, 'start' | 'duringImplementation'
   >;
-  submitForReview(complexity: NeedComplexity): void;
-  feedback(completed: boolean): void;
   log(action: string, details?: Record<string, number>): void;
 }
 
@@ -81,7 +80,11 @@ export class AlignmentNeeds {
       available: need => this.project.canBuild() && this.canImplement(need),
       amount: need => this.prepareImplementation(need),
       multiplier: () => this.multiplier(),
-      complete: (need, progress) => this.complete(need, progress),
+      recordProgress: amount => {
+        project.state.completeWork(amount);
+        project.acceptance.recordWork(amount);
+      },
+      complete: (need, progress, context) => this.complete(need, progress, context),
     };
     this.factory = createNeedFactory(configuration, seed, {
       releasePolicy: project.releasePolicy,
@@ -146,9 +149,9 @@ export class AlignmentNeeds {
     };
   }
 
-  audit(acceptedWork: number, hiddenNeeds: readonly number[]): DeliveryAudit {
+  audit(hiddenNeeds: readonly number[]): DeliveryAudit {
     return auditDelivery(this.configuration, {
-      acceptedWork,
+      acceptedWork: this.acceptedWork,
       understoodScope: this.project.state.understoodScope,
       knownNeeds: this.questions,
       hiddenNeeds,
@@ -181,7 +184,7 @@ export class AlignmentNeeds {
     const loss = resolution.implementationInvalidated;
     const fraction = state.completedWork > 0 ? loss / state.completedWork : 0;
     state.invalidateWork(loss);
-    this.project.invalidateReview(fraction);
+    this.project.acceptance.invalidate(fraction);
     const correction = state.correctUnderstoodScope(resolution.scopeCorrection);
     this.invalidated += loss;
     this.scopeCorrection += correction;
@@ -200,8 +203,9 @@ export class AlignmentNeeds {
     return this.factory.restoreImplementation(amount).complexity;
   }
 
-  recordInitialState(pendingReviewCount: number): void {
-    this.initialIdentified = this.questions.length + pendingReviewCount;
+  recordInitialState(restoredImplementation: boolean): void {
+    this.initialIdentified = this.questions.length +
+        (restoredImplementation ? 0 : this.project.acceptance.pendingCount);
     this.initialScope = this.project.state.understoodScope;
     if (hasFixedScope(this.configuration)) {
       this.initialActualRemaining = this.actualRemaining;
@@ -240,9 +244,9 @@ export class AlignmentNeeds {
     return this.resolutionSpent;
   }
 
-  summarizeNeeds(pendingReviewCount: number): AlignmentNeedsSummary {
+  summarizeNeeds(): AlignmentNeedsSummary {
     const discoveries = this.discoveries;
-    const implementationOpen = this.implementations.length + pendingReviewCount;
+    const implementationOpen = this.implementations.length + this.project.acceptance.pendingCount;
     const openQuestions = this.questions.length;
     return {
       identified: this.initialIdentified + this.addedCount + sum(discoveries),
@@ -263,10 +267,10 @@ export class AlignmentNeeds {
   }
 
   summarizeImplementation(
-    acceptedWork: number,
     audit: DeliveryAudit | undefined,
     trace: boolean,
   ): ImplementationSummary {
+    const acceptedWork = this.acceptedWork;
     const actual = this.summarizeActualImplementation(acceptedWork, audit);
     return {
       acceptedWork,
@@ -369,7 +373,19 @@ export class AlignmentNeeds {
     return validWork;
   }
 
-  private get remainingWork(): number {
+  get acceptedWork(): number {
+    return this.project.state.completedWork - this.project.acceptance.pendingWork;
+  }
+
+  get pendingWork(): number {
+    return this.project.acceptance.pendingWork;
+  }
+
+  get readyForRelease(): boolean {
+    return this.remainingWork <= 1e-9 && this.pendingWork <= 1e-9;
+  }
+
+  get remainingWork(): number {
     const {understoodScope, completedWork} = this.project.state;
     return Math.max(0, understoodScope - completedWork);
   }
@@ -405,7 +421,7 @@ export class AlignmentNeeds {
     const increase = Math.max(0, target - previousRemaining);
     const cancelledActive = this.trimImplementation(target);
     if (cancelledActive) {
-      this.project.submitForReview(cancelledActive);
+      this.project.acceptance.submit(cancelledActive);
     }
     const needs = newNeeds ?? this.factory.implementationNeeds(increase);
     for (const need of needs) {
@@ -459,7 +475,11 @@ export class AlignmentNeeds {
         this.seed, Math.trunc(this.nextBuildUnit), this.configuration.build_variability);
   }
 
-  private complete(need: ImplementationNeed, progress: ImplementationProgress): void {
+  private complete(
+    need: ImplementationNeed,
+    progress: ImplementationProgress,
+    context: InvestmentContext,
+  ): void {
     const {amount, effort, resolution} = progress;
     this.effort += effort;
     this.built += amount;
@@ -469,13 +489,13 @@ export class AlignmentNeeds {
       this.investments.remove(need);
       this.completedCount++;
       this.resolved.push(resolution);
-      this.project.submitForReview(resolution);
+      this.project.acceptance.submit(resolution);
     }
     this.project.log('build');
     if (this.totalBuiltUnits >= this.nextBuildUnit - 1e-9) {
       this.nextBuildUnit++;
       this.carriedRate = null;
-      this.project.feedback(!!resolution);
+      this.project.acceptance.feedback(context, !!resolution);
     }
   }
 

@@ -37,10 +37,13 @@ export interface Project {
 }
 
 /** Whether an investment can compete in the current decision. */
-export type InvestmentAvailability = 'optional' | 'required' | 'fallback' | 'unavailable';
+export type InvestmentAvailability = 'immediate' | 'optional' | 'required' | 'fallback' | 'unavailable';
 
 /** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
+  /** Time-dependent investments may update their readiness before selection. */
+  prepare?(): void;
+  nextAvailability?(): {day: number; waitEvent: string} | undefined;
   availability(): InvestmentAvailability;
   economicValue(): number;
   execute(project: InvestmentContext): void;
@@ -104,7 +107,21 @@ export interface ImplementationExecution {
   start(): void;
   duringImplementation(effort: number, amount: number): void;
   recordProgress(amount: number): void;
-  complete(need: ImplementationNeed, progress: ImplementationProgress): void;
+  complete(
+    need: ImplementationNeed,
+    progress: ImplementationProgress,
+    context: InvestmentContext,
+  ): void;
+}
+
+/** Acceptance and feedback for completed implementation. */
+export interface WorkAcceptance {
+  readonly pendingWork: number;
+  readonly pendingCount: number;
+  recordWork(amount: number): void;
+  submit(complexity?: NeedComplexity): void;
+  invalidate(fraction: number): void;
+  feedback(context: InvestmentContext, completed: boolean): void;
 }
 
 /** Progress made by one execution of an implementation need. */

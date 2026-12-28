@@ -1,19 +1,22 @@
 import {hasFixedScope} from '../config.js';
 import {Channel, detectionChannels, isExisting} from '../types.js';
-import type {DetectionChannel as ChannelContract, ConfidenceSummary, NeedFactory, QuestionDiscovery, ResolutionContext} from '../types.js';
+import type {DetectionChannel as ChannelContract, ConfidenceSummary, NeedFactory, QuestionDiscovery, ResolutionContext, Snapshot, NeedComplexity, WorkAcceptance, ReviewSummary} from '../types.js';
 import type {Config} from '../config.js';
 import type {DiscoveryStreams} from '../random.js';
 import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';
 import type {DetectionExecution} from './detection.js';
-import type {CodeReview} from './code-review.js';
+import {CodeReview} from './code-review.js';
+import {check} from '../common.js';
 import type {DetectionPolicy} from './policy.js';
 import {planReleaseDetection} from './acceptance.js';
 
 interface ProjectExposure extends QuestionDiscovery {
   readonly initialScope: number;
   readonly initialAccepted: number;
-  readonly hiddenNeeds?: readonly number[];
+  readonly snapshot?: Snapshot;
+  elapsed(): number;
+  restoreComplexity(amount: number): NeedComplexity;
   context(): ResolutionContext;
   actualRemaining(): number;
   reconcileScope(): void;
@@ -23,6 +26,7 @@ interface ProjectExposure extends QuestionDiscovery {
 /** The channels share exposure, confidence and the transfer of hidden needs. */
 export class DetectionChannels implements DetectionExecution {
   private readonly channels: DetectionChannel[];
+  private readonly review: CodeReview;
   readonly tracksActualScope: boolean;
   private readonly confidenceIntegral = [0, 0];
   private readonly confidenceGapIntegral = [0, 0];
@@ -39,8 +43,56 @@ export class DetectionChannels implements DetectionExecution {
     this.tracksActualScope = hasFixedScope(configuration);
     this.channels = createDetectionChannels(configuration, channel => ({
       scope: this.initialExposure(channel),
-      expectedHiddenNeeds: project.hiddenNeeds?.[channel],
+      expectedHiddenNeeds: project.snapshot?.hiddenNeeds[channel],
     }));
+    this.review = new CodeReview(configuration, project.snapshot, {
+      channels: this,
+      restoreComplexity: amount => project.restoreComplexity(amount),
+      elapsed: () => project.elapsed(),
+      remainingWork: () => {
+        const {exposedWork, understoodScope} = project.context();
+        return Math.max(0, understoodScope - exposedWork);
+      },
+      random: streams.b,
+    });
+  }
+
+  get acceptance(): WorkAcceptance {
+    return this.review;
+  }
+
+  validateAcceptance(): void {
+    check(!this.review.required || this.review.valid, 'invalid review configuration');
+    const snapshot = this.project.snapshot;
+    if (snapshot && !snapshot.implementation && this.review.hasUnsubmittedWork) {
+      throw new Error('Snapshot must include active implementation need');
+    }
+  }
+
+  acceptanceSnapshot() {
+    return this.review.snapshot();
+  }
+
+  acceptanceState(day: number): Record<string, number> {
+    return this.review.required ? {pendingWork: this.review.pendingWork, day} : {};
+  }
+
+  summarizeReviews(elapsed: number): ReviewSummary | undefined {
+    return this.review.required ? this.review.summarize(elapsed) : undefined;
+  }
+
+  get reviewEffort(): number {
+    return this.review.effort;
+  }
+
+  observeEffort<T>(effort: number, work: () => T): T {
+    return this.review.observeEffort(
+        effort, () => this.observe(effort / this.configuration.R, work));
+  }
+
+  observeIdle(days: number): void {
+    this.review.recordIdle(days);
+    this.observe(days, () => this.idle(days));
   }
 
   private initialExposure(channel: Channel): number {
@@ -144,10 +196,9 @@ export class DetectionChannels implements DetectionExecution {
 
   investments(
     needs: Pick<NeedFactory, 'estimateQuestion'> & {readonly requiresImplementationDiscovery: boolean},
-    codeReview: CodeReview,
     policy: DetectionPolicy,
   ) {
-    const context = () => ({project: this.project.context(), needs, codeReview});
+    const context = () => ({project: this.project.context(), needs, codeReview: this.review});
     const acquisition = this.channels[Channel.FutureWhat].implementationDiscovery(
         () => this.project.context(), this, {
           availability: () => needs.requiresImplementationDiscovery
@@ -170,7 +221,7 @@ export class DetectionChannels implements DetectionExecution {
         },
         afterExecution: () => policy.recordDetection(),
       }));
-    return acquisition ? [...opportunities, acquisition] : opportunities;
+    return [this.review, ...opportunities, ...(acquisition ? [acquisition] : [])];
   }
 
   investmentForEffort(channel: Channel, effort: number, physical = false) {
@@ -196,7 +247,7 @@ export class DetectionChannels implements DetectionExecution {
   }
 
   /** Capture confidence before and after an action, including its effects. */
-  observe<T>(days: number, action: () => T): T {
+  private observe<T>(days: number, action: () => T): T {
     const existing = this.existingConfidence;
     const future = this.futureConfidence;
     const result = action();
@@ -222,7 +273,7 @@ export class DetectionChannels implements DetectionExecution {
     }
   }
 
-  idle(days: number): void {
+  private idle(days: number): void {
     for (const channel of detectionChannels) {
       if (this.decayEnabled(channel)) {
         this.channels[channel].idle(days);

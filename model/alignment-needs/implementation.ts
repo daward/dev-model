@@ -185,7 +185,7 @@ class Implementation implements ImplementationNeed {
       execution.recordProgress(amount);
     });
     const resolution = this.recordProgress(amount, cost);
-    execution.complete(this, {amount, effort: cost, resolution});
+    execution.complete(this, {amount, effort: cost, resolution}, project);
   }
 
   private recordProgress(amount: number, effort: number): StoryResolution | undefined {

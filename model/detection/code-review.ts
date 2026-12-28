@@ -1,6 +1,6 @@
 import {complexityAdjustedSize, sum} from '../common.js';
 import {Channel} from '../types.js';
-import type {InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary} from '../types.js';
+import type {Investment, InvestmentAvailability, InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, WorkAcceptance} from '../types.js';
 import type {Random} from '../random.js';
 import type {Config} from '../config.js';
 import type {DetectionChannel} from './channel.js';
@@ -12,10 +12,13 @@ interface ReviewExecution {
     'discoverQuestions' | 'learnByDoing'
   >;
   restoreComplexity(amount: number): NeedComplexity;
+  elapsed(): number;
+  remainingWork(): number;
+  readonly random: Random;
 }
 
 /** Detection triggered by reviewing completed implementation. */
-export class CodeReview {
+export class CodeReview implements Investment, WorkAcceptance {
   private readonly minimumCost: number;
   private readonly rate: number;
   private readonly buildingRate: number;
@@ -107,12 +110,28 @@ export class CodeReview {
     };
   }
 
-  get nextReadyDay(): number {
+  nextAvailability(): {day: number; waitEvent: string} | undefined {
     const batch = this.pendingReviews[0];
-    if (!batch) {
-      throw new Error('missing pending review');
+    return this.required && batch
+        ? {day: batch.readyDay, waitEvent: 'wait_review'} : undefined;
+  }
+
+  prepare(): void {
+    if (this.required && this.dependencies.remainingWork() <= 1e-9) {
+      this.submit();
     }
-    return batch.readyDay;
+  }
+
+  availability(): InvestmentAvailability {
+    const next = this.nextAvailability();
+    return next && next.day <= this.dependencies.elapsed() + 1e-9
+        ? 'immediate' : 'unavailable';
+  }
+
+  economicValue(): number {
+    // The immediate-review mandate controls selection for now.
+    // Economic review timing will require its own marginal-cost calculation.
+    return 0;
   }
 
   /** Hold completed work for review when required. */
@@ -122,7 +141,7 @@ export class CodeReview {
     }
   }
 
-  submit(elapsed: number, complexity?: NeedComplexity): void {
+  submit(complexity?: NeedComplexity): void {
     if (!this.required || !this.hasUnsubmittedWork) {
       return;
     }
@@ -130,7 +149,7 @@ export class CodeReview {
         this.dependencies.restoreComplexity(this.unsubmittedWork);
     this.pendingReviews.push({
       workUnits: this.unsubmittedWork,
-      readyDay: elapsed + this.latency,
+      readyDay: this.dependencies.elapsed() + this.latency,
       feedbackOpportunities: this.unsubmittedOpportunities,
       requirementsComplexity: needComplexity.requirements_complexity,
       codeComplexity: needComplexity.code_complexity,
@@ -149,21 +168,6 @@ export class CodeReview {
     }
   }
 
-  processReady(elapsed: number, remainingWork: number, project: InvestmentContext): boolean {
-    if (!this.required) {
-      return false;
-    }
-    if (remainingWork <= 1e-9) {
-      this.submit(elapsed);
-    }
-    const batch = this.pendingReviews[0];
-    if (!batch || !(batch.readyDay <= elapsed + 1e-9)) {
-      return false;
-    }
-    this.execute(batch, project);
-    return true;
-  }
-
   snapshot(): ReviewSnapshot {
     return {
       pendingReviews: this.pendingReviews.map(review => ({...review})),
@@ -179,7 +183,11 @@ export class CodeReview {
     return this.minimumCost * Math.min(this.maxCostMultiplier, multiplier);
   }
 
-  private execute(batch: PendingReview, project: InvestmentContext): void {
+  execute(project: InvestmentContext): void {
+    const batch = this.pendingReviews[0];
+    if (!batch || this.availability() !== 'immediate') {
+      throw new Error('code review is unavailable');
+    }
     const complexity = this.complexity(batch);
     const cost = this.cost(batch.workUnits, complexity);
     project.spend(cost, () => this.dependencies.channels.elapse(cost));
@@ -210,8 +218,8 @@ export class CodeReview {
   }
 
   /** A completed work unit may expose a need during review or incidental feedback. */
-  feedback(project: InvestmentContext, completed: boolean, random: Random): void {
-    const opportunities = Number(random.random() < this.feedbackProbability);
+  feedback(project: InvestmentContext, completed: boolean): void {
+    const opportunities = Number(this.dependencies.random.random() < this.feedbackProbability);
     if (!opportunities) {
       return;
     }

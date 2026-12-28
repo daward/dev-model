@@ -19,9 +19,31 @@ export class InvestmentQueue {
     return this.investments.slice();
   }
 
-  /** Prefer profitable optional work, then required work, then fallback work. */
+  prepare(): void {
+    for (const investment of this.investments) {
+      investment.prepare?.();
+    }
+  }
+
+  immediate(): Investment | undefined {
+    return this.bestAvailable('immediate');
+  }
+
+  nextAvailability(): {day: number; waitEvent: string} | undefined {
+    let next: {day: number; waitEvent: string} | undefined;
+    for (const investment of this.investments) {
+      const available = investment.nextAvailability?.();
+      if (available && (!next || available.day < next.day)) {
+        next = available;
+      }
+    }
+    return next;
+  }
+
+  /** Honor immediate mandates, then profitable, required and fallback work. */
   best(allowOptional = true): Investment | undefined {
-    return (allowOptional ? this.bestAvailable('optional', 0) : undefined) ??
+    return this.immediate() ??
+        (allowOptional ? this.bestAvailable('optional', 0) : undefined) ??
         this.bestAvailable('required') ??
         this.bestAvailable('fallback');
   }
