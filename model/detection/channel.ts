@@ -1,4 +1,5 @@
-import {Channel, channelRecord, isExisting} from '../types.js';
+import {Channel} from '../types.js';
+import {channelRecord, isExisting} from '../channels.js';
 import {check, complexityAdjustedSize, bestBy} from '../common.js';
 import {PoissonProcess, Random, seedOf} from '../random.js';
 import type {DetectionChannelConfig, DetectionConfig} from './types.js';

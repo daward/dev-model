@@ -1,5 +1,6 @@
 import {check} from '../common.js';
-import {Channel, channelRecord, isExisting} from '../types.js';
+import {Channel} from '../types.js';
+import {channelRecord, isExisting} from '../channels.js';
 import {hasFixedScope} from './legacy.js';
 import type {Config} from './legacy.js';
 import type {ProjectConfig} from '../project.js';

@@ -1,4 +1,5 @@
-import {Channel, channelRecord} from '../types.js';
+import {Channel} from '../types.js';
+import {channelRecord} from '../channels.js';
 import {sum} from '../common.js';
 import type {ConfidenceSummary} from '../types.js';
 import type {ProjectConfidence} from './confidence.js';

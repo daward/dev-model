@@ -5,7 +5,7 @@ import {
   createNeedFactory as assembleNeedFactory, questionStatistics, auditDelivery,
 } from './model/alignment-needs/index.js';
 import {ReleasePolicy} from './model/release/index.js';
-import {channelRecord} from './model/types.js';
+import {channelRecord} from './model/channels.js';
 import {CodeReview as Review, createDetectionChannels} from './model/detection/index.js';
 import type {ReviewExecution} from './model/detection/index.js';
 import {simulateProject as runProject} from './model/engine.js';

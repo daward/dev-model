@@ -1,6 +1,7 @@
 import type {ProjectConfig} from '../project.js';
 import type {ConfidenceConfig, DetectionConfig} from './types.js';
-import {Channel, channelRecord, detectionChannels, isExisting} from '../types.js';
+import {Channel, detectionChannels} from '../types.js';
+import {channelRecord, isExisting} from '../channels.js';
 import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../types.js';
 import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';

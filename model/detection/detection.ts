@@ -1,4 +1,5 @@
-import {Channel, isExisting} from '../types.js';
+import {Channel} from '../types.js';
+import {isExisting} from '../channels.js';
 import type {Detection, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener, NeedFactory} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';

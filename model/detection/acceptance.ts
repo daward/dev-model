@@ -1,5 +1,6 @@
 import {sum} from '../common.js';
-import {Channel, channelRecord, detectionChannels} from '../types.js';
+import {Channel, detectionChannels} from '../types.js';
+import {channelRecord} from '../channels.js';
 import type {ChannelValues, ReleaseDetection} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 import type {DetectionProjection} from './projection.js';

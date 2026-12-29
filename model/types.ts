@@ -13,16 +13,6 @@ export type Channel = typeof Channel[keyof typeof Channel];
 /** Channel-indexed state is a record, not a positional array. */
 export type ChannelValues<T> = Record<Channel, T>;
 
-export function channelRecord<T>(create: (channel: Channel) => T): ChannelValues<T> {
-  return {
-    [Channel.ExistingWhat]: create(Channel.ExistingWhat),
-    [Channel.FutureWhat]: create(Channel.FutureWhat),
-    [Channel.CodeReview]: create(Channel.CodeReview),
-    [Channel.ExistingHow]: create(Channel.ExistingHow),
-    [Channel.FutureHow]: create(Channel.FutureHow),
-  };
-}
-
 /** Channels that can offer a detection investment; code review is triggered by building. */
 export const detectionChannels = [
   Channel.ExistingWhat,
@@ -30,12 +20,6 @@ export const detectionChannels = [
   Channel.ExistingHow,
   Channel.FutureHow,
 ] as const;
-
-export function isExisting(channel: Channel): boolean {
-  return channel === Channel.ExistingWhat ||
-      channel === Channel.ExistingHow ||
-      channel === Channel.CodeReview;
-}
 
 /** The scope and completed implementation of a single project. */
 export interface Project extends InvestmentListener<QuestionResolvedEvent | ImplementationExecutedEvent, QuestionIdentifiedEvent | ImplementationIdentifiedEvent> {
