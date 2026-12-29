@@ -153,8 +153,8 @@ export function validateConfiguration(configuration: Config): void {
       'invalid configuration: scope_change_magnitude must be finite and nonnegative');
   check(Number.isFinite(confidence_decay) && confidence_decay >= 0,
       'invalid configuration: confidence_decay must be finite and nonnegative');
-  check(Number.isFinite(R) && R > 0,
-      'invalid configuration: R must be finite and positive');
+  check(Number.isSafeInteger(R) && R > 0,
+      'invalid configuration: R must be a positive integer');
   check(Number.isFinite(kB) && kB > 0,
       'invalid configuration: kB must be finite and positive');
   check(Number.isFinite(kR) && kR > 0,

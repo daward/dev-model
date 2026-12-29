@@ -1,4 +1,4 @@
-import {Channel} from '../common/types.js';
+import {Channel, WORK_INTERVAL} from '../common/types.js';
 import type {ImplementationConfig} from './types.js';
 import {check} from '../common/utils.js';
 import {Random, seedOf} from '../common/random.js';
@@ -109,6 +109,20 @@ class Implementation implements ImplementationNeed {
   private effort = 0;
   readonly unsubmittedReview = {workUnits: 0, feedbackOpportunities: 0};
   private unsubscribe?: () => void;
+  private assignee?: number;
+  private authorId?: number;
+
+  get author(): number | undefined { return this.authorId; }
+  get assignedPeople(): readonly number[] {
+    return this.assignee === undefined ? [] : [this.assignee];
+  }
+  canAssign(person: number): boolean {
+    return this.assignee === undefined && (this.authorId === undefined || this.authorId === person);
+  }
+  assign(person: number): void {
+    check(this.canAssign(person), 'implementation already assigned');
+    this.assignee = this.authorId = person;
+  }
 
   clearReview(): void {
     this.unsubmittedReview.workUnits = 0;
@@ -117,6 +131,7 @@ class Implementation implements ImplementationNeed {
 
   detach(): void {
     this.unsubscribe?.();
+    this.assignee = undefined;
   }
   readonly complexity: NeedComplexity;
   readonly #execution?: ImplementationExecution;
@@ -185,6 +200,8 @@ class Implementation implements ImplementationNeed {
     need.remainingAmount = this.remainingAmount;
     need.built = this.built;
     need.effort = this.effort;
+    need.assignee = this.assignee;
+    need.authorId = this.authorId;
     Object.assign(need.unsubmittedReview, this.unsubmittedReview);
     return need;
   }
@@ -210,12 +227,12 @@ class Implementation implements ImplementationNeed {
 
   updateEconomicValue(_day: number): void {}
 
-  dailyCapacity(): number {
-    return Math.min(1, this.remaining * this.buildingCost / this.amount *
+  intervalCapacity(): number {
+    return Math.min(WORK_INTERVAL, this.remaining * this.buildingCost / this.amount *
         (this.#execution?.multiplier() ?? 1));
   }
 
-  execute(project: InvestmentContext, allocation = this.dailyCapacity()): void {
+  execute(project: InvestmentContext, allocation = this.intervalCapacity()): void {
     const execution = this.#execution;
     if (!execution) {
       throw new Error('implementation has no execution dependencies');

@@ -84,10 +84,10 @@ export class ReviewReport implements InvestmentListener<CodeReviewExecutedEvent>
     this.batches++;
   }
 
-  observeDay<T>(idle: boolean, action: () => T): T {
-    this.pendingArea += this.project.pendingWork;
+  observeInterval<T>(days: number, idle: boolean, action: () => T): T {
+    this.pendingArea += this.project.pendingWork * days;
     if (idle) {
-      this.idleDays++;
+      this.idleDays += days;
     }
     const result = action();
     this.peakPending = Math.max(this.peakPending, this.project.pendingWork);

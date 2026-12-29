@@ -1,5 +1,5 @@
 import {check} from './common/utils.js';
-import {Channel} from './common/types.js';
+import {Channel, WORK_INTERVAL} from './common/types.js';
 import {channelRecord, isExisting} from './common/channels.js';
 import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentListener, SimulationOptions} from './common/types.js';
 
@@ -150,8 +150,8 @@ export class Expenditure implements InvestmentListener {
     return result;
   }
 
-  advanceDay(): void {
-    this.day++;
+  advanceInterval(): void {
+    this.day += WORK_INTERVAL;
   }
 
   finishDay() {

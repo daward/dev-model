@@ -1,4 +1,4 @@
-import {Channel} from '../common/types.js';
+import {Channel, WORK_INTERVAL} from '../common/types.js';
 import {channelOf} from '../common/channels.js';
 import {check, complexityAdjustedSize} from '../common/utils.js';
 import type {ResolutionConfig} from './types.js';
@@ -224,13 +224,24 @@ class Question implements EstimatedQuestion {
     return later - now + this.cost() - this.resolutionPriority * this.cost();
   }
 
-  updateEconomicValue(_day: number): void {}
-
-  dailyCapacity(): number {
-    return Math.min(1, this.cost());
+  get assignedPeople(): readonly number[] {
+    return this.data.assignee === undefined ? [] : [this.data.assignee];
+  }
+  canAssign(_person: number): boolean {
+    return this.data.assignee === undefined;
+  }
+  assign(person: number): void {
+    check(this.canAssign(person), 'question already assigned');
+    this.data.assignee = person;
   }
 
-  execute(project: InvestmentContext, effort = this.dailyCapacity()): void {
+  updateEconomicValue(_day: number): void {}
+
+  intervalCapacity(): number {
+    return Math.min(WORK_INTERVAL, this.cost());
+  }
+
+  execute(project: InvestmentContext, effort = this.intervalCapacity()): void {
     const execution = this.execution;
     if (!execution) {
       throw new Error('question has no execution dependencies');
@@ -245,6 +256,7 @@ class Question implements EstimatedQuestion {
       return;
     }
     project.complete(() => {
+      delete this.data.assignee;
       project.remove(this);
       const resolution = this.resolve(this.readContext());
       const appliedCorrection = this.applyResolution(resolution, execution);

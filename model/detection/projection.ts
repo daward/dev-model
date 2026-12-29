@@ -81,6 +81,10 @@ export class DetectionProjection {
     return expectedHiddenNeeds + this.decayPerEffort * effort;
   }
 
+  hiddenNeedsAfterDays(expectedHiddenNeeds: number, days: number): number {
+    return expectedHiddenNeeds + this.dailyDecay * days;
+  }
+
   /** Remaining expected hidden needs under indefinitely sustained detection. */
   private minimumHiddenNeeds(): number {
     return this.possible ? this.decayPerEffort / this.ratePerEffort : Infinity;
@@ -100,7 +104,7 @@ export class DetectionProjection {
     }
     return this.setupCost
         + Math.log((expectedHiddenNeeds
-          + this.dailyDecay * this.setupCost / this.capacity - floor)
+          + this.dailyDecay * this.setupCost - floor)
           / (target - floor)) / this.ratePerEffort
         + 1e-8;
   }

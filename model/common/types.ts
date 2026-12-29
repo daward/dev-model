@@ -71,14 +71,23 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
 }
 
 /** Whether an investment can compete in the current decision. */
+/** Fifteen working minutes, in the model's existing person-day units. */
+export const WORK_INTERVAL = 1 / 32;
+
 export type InvestmentAvailability = 'immediate' | 'optional' | 'required' | 'fallback' | 'unavailable';
 
 /** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
   /** Time-dependent investments may update their readiness before selection. */
   updateEconomicValue(day: number): void;
-  /** Maximum person-days this investment can use in the next day. */
-  dailyCapacity(): number;
+  readonly kind: InvestmentSpendEvent['kind'];
+  readonly assignedPeople: readonly number[];
+  canAssign(person: number): boolean;
+  assign(person: number): void;
+  /** Maximum person-days its assigned people can use in this interval. */
+  intervalCapacity(): number;
+  /** Incremental value of admitting another person to an already staffed investment. */
+  marginalEconomicValue?(): number;
   identified?(restored?: boolean): void;
   releaseValue?(): number | undefined;
   nextAvailability?(): {day: number; waitEvent: string} | undefined;
@@ -132,7 +141,7 @@ export interface InvestmentListener<
 /** Project state changes available to investments during execution. */
 export interface InvestmentContext {
   spend<T>(effort: number, work: () => T): T;
-  /** Publish consequences after all of the day's allocations have been worked. */
+  /** Publish consequences after all of the interval's allocations have been worked. */
   complete(action: () => void): void;
   add(investment: Investment): void;
   remove(investment: Investment): void;
@@ -166,6 +175,7 @@ export interface ImplementationNeed extends AlignmentNeed {
   readonly complexity: NeedComplexity;
   readonly remaining: number;
   readonly started: boolean;
+  readonly author?: number;
   readonly unsubmittedReview: {workUnits: number; feedbackOpportunities: number};
   clearReview(): void;
   detach(): void;
@@ -299,6 +309,7 @@ export interface QuestionSnapshot {
   scopeCorrection: number;
   severity: number;
   spent?: number;
+  assignee?: number;
 }
 
 /** Whether a discovered need must be resolved before release. */
@@ -341,6 +352,8 @@ export interface PendingReview {
   /** Feedback opportunities accumulated during implementation. */
   feedbackOpportunities: number;
   spent?: number;
+  author?: number;
+  assignee?: number;
   /** If omitted, complexity is estimated from the review's scope. */
   requirementsComplexity?: number;
   codeComplexity?: number;
@@ -360,6 +373,9 @@ export interface DetectionProgress {
   setupRemaining: number;
   effortRemaining: number;
   implementationDiscovery?: boolean;
+  assignees?: number[];
+  spent?: number;
+  found?: number;
 }
 
 export interface DetectionPolicyState {
@@ -396,6 +412,7 @@ export interface Snapshot extends ReviewSnapshot {
   carriedBuildRate?: number | null;
   examinationPolicyState?: DetectionPolicyState;
   detectionProgress?: Partial<ChannelValues<DetectionProgress>>;
+  people?: PersonSnapshot[];
 }
 
 /** Observed state when expenditure first reaches a requested threshold. */
@@ -566,11 +583,29 @@ export interface TimingSummary {
   examinationPeriods: number;
 }
 
+/** Individual participation, with timestamps in working days. */
+export interface Participation {
+  kind: InvestmentSpendEvent['kind'];
+  channel?: Channel;
+  start: number;
+  end?: number;
+  effort: number;
+}
+
+export interface PersonSnapshot {
+  id: number;
+  effort: Record<InvestmentSpendEvent['kind'], number>;
+  assignments: number;
+  active?: Participation;
+  history?: Participation[];
+}
+
 /** Simulation outcome, grouped by the model concepts it measures. */
 export interface SimulationResult {
   /** Elapsed time in days, including waiting for mandatory reviews. */
   days: number;
   expenditure: ExpenditureSummary;
+  people?: PersonSnapshot[];
   implementation: ImplementationSummary;
   confidence: ConfidenceSummary;
   alignmentNeeds: AlignmentNeedsSummary;

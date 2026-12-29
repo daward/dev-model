@@ -14,9 +14,9 @@ export function activityTrace(people:number){
   if(e.action==='initial'&&e.daily===1){daily=true;end=Number(e.day);return;}
   if(daily){
    if(e.action!=='day_end')return;
-   const next=Number(e.day),efforts=['building','resolution','futureWhat','futureHow','review','existingWhat','existingHow'].map(k=>Number(e[k]??0));
-   for(const [activity,effort] of efforts.entries())if(effort>0)intervals.push({start:end,end:next,activity,share:effort/people});
-   const unused=Math.max(0,1-efforts.reduce((a,b)=>a+b,0)/people);
+   const next=Number(e.day),duration=next-end,efforts=['building','resolution','futureWhat','futureHow','review','existingWhat','existingHow'].map(k=>Number(e[k]??0));
+   for(const [activity,effort] of efforts.entries())if(effort>0)intervals.push({start:end,end:next,activity,share:effort/(people*duration)});
+   const unused=Math.max(0,1-efforts.reduce((a,b)=>a+b,0)/(people*duration));
    if(unused>0)intervals.push({start:end,end:next,activity:7,share:unused});
    end=next;return;
   }

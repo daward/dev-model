@@ -1,5 +1,6 @@
 import {check} from './common/utils.js';
 import type {Investment, InvestmentAvailability} from './common/types.js';
+import type {Person} from './person.js';
 
 /** Rank investments without knowing what they do. */
 export class InvestmentQueue {
@@ -25,43 +26,61 @@ export class InvestmentQueue {
     }
   }
 
-  /** Freeze today's selections before any of their outcomes become visible. */
-  allocate(capacity: number, release: boolean, allowOrdinary: boolean):
-      {investment: Investment; effort: number}[] {
-    const candidates = this.investments.flatMap(investment => {
-      const availability = investment.availability();
-      if (availability === 'unavailable') {
-        return [];
+  restoreAssignments(people: readonly Person[], day: number): void {
+    for (const investment of this.investments) {
+      for (const id of investment.assignedPeople) {
+        check(!!people[id], 'unknown assigned person');
+        people[id].restore(investment, day);
       }
-      const releaseValue = release ? investment.releaseValue?.() : undefined;
-      if (availability === 'immediate') {
-        return [{investment, rank: 0, value: investment.economicValue()}];
-      }
-      if (releaseValue !== undefined) {
-        return [{investment, rank: 1, value: releaseValue}];
-      }
-      if (release && !allowOrdinary) {
-        return [];
-      }
-      const value = investment.economicValue();
-      if (value === -Infinity || (availability === 'optional' && value <= 0)) {
-        return [];
-      }
-      return [{investment, rank: availability === 'optional' ? 2 :
-          availability === 'required' ? 3 : 4, value}];
-    }).sort((a, b) => a.rank - b.rank || b.value - a.value);
-    const allocations: {investment: Investment; effort: number}[] = [];
-    for (const {investment} of candidates) {
-      const limit = investment.dailyCapacity();
-      check(Number.isFinite(limit) && limit >= 0, 'invalid daily investment capacity');
-      if (capacity <= 1e-9 && limit > 1e-9) {
-        continue;
-      }
-      const effort = Math.min(capacity, limit);
-      allocations.push({investment, effort});
-      capacity -= effort;
     }
-    return allocations;
+  }
+
+  /** Assign only free people. Revalue just the investment whose staffing changed. */
+  assignAvailable(people: readonly Person[], day: number, release: boolean,
+      allowOrdinary: boolean): number {
+    const free = people.filter(person => !person.investment);
+    if (!free.length) return 0;
+    const candidates = this.investments.flatMap(investment => {
+      if (!free.some(person => investment.canAssign(person.id))) return [];
+      const candidate = this.candidate(investment, release, allowOrdinary);
+      return candidate ? [candidate] : [];
+    });
+    let assigned = 0;
+    while (free.length) {
+      candidates.sort((a, b) => a.rank - b.rank || b.value - a.value);
+      const index = candidates.findIndex(candidate =>
+        free.some(person => candidate.investment.canAssign(person.id)));
+      if (index < 0) break;
+      const [{investment}] = candidates.splice(index, 1);
+      const personIndex = free.findIndex(person => investment.canAssign(person.id));
+      const [person] = free.splice(personIndex, 1);
+      person.assign(investment, day);
+      assigned++;
+      if (free.some(person => investment.canAssign(person.id))) {
+        const updated = this.candidate(investment, release, allowOrdinary);
+        if (updated) candidates.push(updated);
+      }
+    }
+    return assigned;
+  }
+
+  private candidate(investment: Investment, release: boolean, allowOrdinary: boolean):
+      {investment: Investment; rank: number; value: number} | undefined {
+    if (investment.assignedPeople.length) {
+      if (release && !allowOrdinary) return undefined;
+      const value = investment.marginalEconomicValue?.() ?? -Infinity;
+      return value > 0 ? {investment, rank: 2, value} : undefined;
+    }
+    const availability = investment.availability();
+    if (availability === 'unavailable') return undefined;
+    const releaseValue = release ? investment.releaseValue?.() : undefined;
+    if (availability === 'immediate') return {investment, rank: 0, value: investment.economicValue()};
+    if (releaseValue !== undefined) return {investment, rank: 1, value: releaseValue};
+    if (release && !allowOrdinary) return undefined;
+    const value = investment.economicValue();
+    if (value === -Infinity || (availability === 'optional' && value <= 0)) return undefined;
+    return {investment, rank: availability === 'optional' ? 2 :
+      availability === 'required' ? 3 : 4, value};
   }
 
   immediate(): Investment | undefined {

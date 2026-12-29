@@ -158,6 +158,7 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
     const workUnits = state.submitWork(need.unsubmittedReview.workUnits);
     const investment = review.create({
       workUnits,
+      author: need.author,
       feedbackOpportunities: need.unsubmittedReview.feedbackOpportunities,
       requirementsComplexity: need.complexity.requirements_complexity,
       codeComplexity: need.complexity.code_complexity,
@@ -171,7 +172,9 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
   onExecuted(event: ImplementationExecutedEvent, context: InvestmentContext): void {
     const {investment: need, amount, resolution} = event;
     this.totalBuiltUnits += amount;
-    this.project.log('build');
+    if (resolution || this.totalBuiltUnits >= this.nextBuildUnit - 1e-9) {
+      this.project.log('build', {person: need.author ?? -1});
+    }
     if (this.totalBuiltUnits >= this.nextBuildUnit - 1e-9) {
       this.nextBuildUnit++;
       this.carriedRate = null;

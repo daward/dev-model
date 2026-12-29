@@ -8,7 +8,7 @@ import type {
   Investment,
 } from './common/types.js';
 import {check, sum} from './common/utils.js';
-import {Channel, detectionChannels} from './common/types.js';
+import {Channel, detectionChannels, WORK_INTERVAL} from './common/types.js';
 import {
   ProjectConfidence,
   DetectionReport,
@@ -19,6 +19,7 @@ import {
 } from './detection/index.js';
 import type {DetectionExecution, ReviewExecution} from './detection/index.js';
 import {ReleasePolicy, ReleaseReport} from './release/index.js';
+import {Person} from './person.js';
 import {InvestmentQueue} from './investment-queue.js';
 import {Expenditure} from './expenditure.js';
 import {CheckpointRecorder} from './checkpoint-recorder.js';
@@ -61,13 +62,21 @@ class Simulation {
   private readonly investmentContext: InvestmentContext;
   private readonly events: Event[] = [];
   private readonly checkpoints: CheckpointRecorder;
-  private readonly completedToday: (() => void)[] = [];
+  private readonly people: Person[];
+  private readonly initialParticipantEffort: number;
+  private reportDuration = 0;
+  private reportAllocated = 0;
+  private readonly completedThisInterval: (() => void)[] = [];
   constructor(
     private readonly configuration: ModelConfiguration,
     private readonly seed: number,
     private readonly options: SimulationOptions
   ) {
     const snapshot = options.snapshot;
+    check(Number.isSafeInteger(configuration.project.capacity) && configuration.project.capacity > 0, 'team size must be a positive integer');
+    this.people = Array.from({length: configuration.project.capacity}, (_, id) =>
+      new Person(id, !!options.trace, snapshot?.people?.find(person => person.id === id)));
+    this.initialParticipantEffort = sum(this.people.map(person => person.totalEffort));
     const simulation = this;
     this.fixedScope = configuration.project.fixedScope;
     this.detectionPolicy = new DetectionPolicy(
@@ -189,6 +198,8 @@ class Simulation {
       this.implementation.restore(snapshot);
     }
     this.reconcileInitialScope();
+    this.queue.restoreAssignments(this.people, this.expenditure.elapsedDays);
+    for (const person of this.people) person.update(this.expenditure.elapsedDays);
     validateReviewConfiguration(configuration.codeReview);
     if (snapshot && !snapshot.implementation && this.project.unsubmittedWork > 1e-9) {
       throw Error('Snapshot must include active implementation need');
@@ -275,7 +286,7 @@ class Simulation {
   private createInvestmentContext(): InvestmentContext {
     return {
       spend: (effort, work) => this.spend(effort, work),
-      complete: action => this.completedToday.push(action),
+      complete: action => this.completedThisInterval.push(action),
       add: investment => this.addInvestment(investment),
       remove: investment => this.queue.remove(investment),
       log: (action, details) => this.log(action, details),
@@ -295,6 +306,7 @@ class Simulation {
       remainingImplementation: this.project.remainingWork,
       ...this.project.reviewSnapshot(),
       elapsedDays: this.expenditure.elapsedDays,
+      people: this.people.map(person => person.snapshot()),
       detectionProgress: Object.fromEntries(detectionChannels.map(id =>
         [id, this.confidence.channel(id).snapshotProgress()])),
       ...(this.detectionPolicy.scheduled ? {
@@ -324,6 +336,7 @@ class Simulation {
     const {discovered, ...discoverySummary} = this.detectionReport.discoverySummary;
     return {
       days: this.expenditure.elapsedDays,
+      people: this.people.map(person => person.snapshot()),
       expenditure: this.expenditure.summarize(this.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
           audit, this.options.trace ?? false),
@@ -345,7 +358,7 @@ class Simulation {
     this.queue.updateEconomicValue(this.expenditure.elapsedDays);
     this.log('initial', {daily: 1});
     try {
-      for (let step = 0; step < 100000; step++) {
+      for (let step = 0; step < 100000 / WORK_INTERVAL; step++) {
         const completed = this.step();
         if (completed) {
           return completed;
@@ -355,6 +368,7 @@ class Simulation {
     } catch (error) {
       if (this.options.onPartial && error instanceof Error &&
         ['resource limit', 'step limit'].includes(error.message)) {
+        this.finishReport();
         this.options.onPartial(this.result(false), error.message);
       }
       throw error;
@@ -367,41 +381,73 @@ class Simulation {
     const atRelease = this.releasePolicy.readyForRelease(this.project.remainingWork, this.project.pendingWork);
     this.updateSchedule(atRelease);
     const needsDetection = !this.confidence.meetsConfidence(this.configuration.release.confidenceTarget);
-    const capacity = Math.max(0, Math.min(this.configuration.project.capacity,
-        this.expenditure.limit - this.expenditure.effort));
-    let allocations = this.queue.allocate(capacity, atRelease, needsDetection);
-    if (!allocations.length && !atRelease) {
-      this.closeDetectionPeriod();
-      allocations = this.queue.allocate(capacity, false, needsDetection);
+    const day = this.expenditure.elapsedDays;
+    if (this.people.some(person => !person.investment)) {
+      const assigned = this.queue.assignAvailable(this.people, day, atRelease, needsDetection);
+      if (!assigned && !atRelease && this.detectionPolicy.inPeriod && (this.people.every(person => !person.investment) ||
+          !this.detectionPolicy.allowsDetection())) {
+        this.closeDetectionPeriod();
+        this.queue.assignAvailable(this.people, day, false, needsDetection);
+      }
     }
-    if (!allocations.length && atRelease && !needsDetection) {
+
+    // The people themselves own commitments; group them only for executing
+    // an interval's simultaneous effort on the same investment.
+    const groups = new Map<Investment, Person[]>();
+    for (const person of this.people) {
+      const investment = person.investment;
+      if (investment) {
+        const participants = groups.get(investment) ?? [];
+        participants.push(person);
+        groups.set(investment, participants);
+      }
+    }
+    if (!groups.size && atRelease && !needsDetection) {
       this.checkAccounting();
+      check(Math.abs(sum(this.people.map(person => person.totalEffort)) -
+        this.initialParticipantEffort - this.expenditure.effortSinceStart) < 1e-6, 'participant effort accounting');
+      this.finishReport();
       return this.result(true);
     }
-    if (!allocations.length && capacity <= 1e-9) {
-      throw Error('resource limit');
-    }
-    if (!allocations.length && !this.queue.nextAvailability() &&
+    let budget = Math.max(0, this.expenditure.limit - this.expenditure.effort);
+    if (budget <= 1e-9) throw Error('resource limit');
+    if (!groups.size && !this.queue.nextAvailability() &&
         !Number.isFinite(this.detectionPolicy.nextTime)) {
       throw Error(atRelease ? 'resource limit' : 'building requires detected implementation work');
     }
-    this.detectionReport.observe(1, () => {
-      // Review submissions and all other completion timestamps refer to the end of the day.
-      this.expenditure.advanceDay();
-      this.reviewReport.observeDay(!allocations.length, () => {
-        for (const {investment, effort} of allocations) {
+    const allocations = Array.from(groups, ([investment, people]) => {
+      const effort = Math.min(budget, people.length * WORK_INTERVAL, investment.intervalCapacity());
+      budget -= effort;
+      return {investment, people, effort};
+    });
+    this.detectionReport.observe(WORK_INTERVAL, () => {
+      this.expenditure.advanceInterval();
+      this.reviewReport.observeInterval(WORK_INTERVAL, !allocations.length, () => {
+        for (const {investment, effort, people} of allocations) {
+          const before = this.expenditure.effort;
           investment.execute(this.investmentContext, effort);
+          const spent = this.expenditure.effort - before;
+          for (const person of people) person.record(spent / people.length);
         }
-        for (const complete of this.completedToday) {
-          complete();
-        }
-        this.completedToday.length = 0;
-        this.queue.updateEconomicValue(this.expenditure.elapsedDays);
+        for (const complete of this.completedThisInterval) complete();
+        this.completedThisInterval.length = 0;
+        const end = this.expenditure.elapsedDays;
+        for (const person of this.people) person.update(end);
+        this.queue.updateEconomicValue(end);
       });
     });
-    this.log('day_end', {allocated: sum(allocations.map(allocation => allocation.effort)),
-      ...this.expenditure.finishDay()});
+    this.reportDuration += WORK_INTERVAL;
+    this.reportAllocated += sum(allocations.map(allocation => allocation.effort));
+    if (this.reportDuration >= 1 - 1e-9) this.finishReport();
     return undefined;
+  }
+
+  private finishReport(): void {
+    if (this.reportDuration <= 0) return;
+    this.log('day_end', {allocated: this.reportAllocated, duration: this.reportDuration,
+      ...this.expenditure.finishDay()});
+    this.reportDuration = 0;
+    this.reportAllocated = 0;
   }
 
   private recordProgress(remainingWork: number): void {

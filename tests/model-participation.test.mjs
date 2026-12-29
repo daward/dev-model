@@ -1,0 +1,122 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {config, simulateProject, InvestmentQueue} from '../dist/model.js';
+import {Person} from '../dist/model/person.js';
+import {activityTrace, bucketActivity} from '../dist/ui/activity.js';
+
+test('free people receive marginal assignments; existing commitments are not reconsidered', () => {
+  const queue = new InvestmentQueue();
+  let evaluations = 0;
+  const investment = (kind, limit, values) => ({
+    kind, assignedPeople: [],
+    updateEconomicValue() {},
+    canAssign() { return this.assignedPeople.length < limit; },
+    assign(person) { this.assignedPeople.push(person); },
+    intervalCapacity: () => 1/32,
+    availability: () => 'optional',
+    economicValue() { evaluations++; return values[0]; },
+    marginalEconomicValue() { evaluations++; return values[this.assignedPeople.length] ?? 0; },
+    execute() {},
+  });
+  const detection=investment('detection',4,[10,6,3,0]);
+  const question=investment('question',1,[8]);
+  const second=investment('question',1,[5]);
+  for(const item of [detection,question,second]) queue.add(item);
+  const people=Array.from({length:3},(_,id)=>new Person(id,true));
+  assert.equal(queue.assignAvailable(people,0,false,true),3);
+  assert.deepEqual(detection.assignedPeople,[0,2]);
+  assert.deepEqual(question.assignedPeople,[1]);
+  const before=evaluations;
+  assert.equal(queue.assignAvailable(people,1/32,false,true),0);
+  assert.equal(evaluations,before);
+  assert.equal(people[1].investment,question);
+  question.assignedPeople.length=0;
+  queue.remove(question);
+  people[1].update(1/32);
+  assert.equal(queue.assignAvailable(people,1/32,false,true),1);
+  assert.equal(people[1].investment,second);
+  assert.deepEqual(detection.assignedPeople,[0,2]);
+});
+
+test('quarter-hour execution retains people, serial setup, independent review and partial work', () => {
+  const p = config({R:5,T0:60,reviewRequired:true,tDB:2,fDB:1,kDB:5,confidence_decay:.01});
+  let concurrent = 0, question = false, review = false, detection = false;
+  let resume, maxSetup=0,maxActive=0;
+  const result = simulateProject(p,42,{
+    trace:true, budget:1000, checkpoints:Array.from({length:600},(_,i)=>i/2),
+    onCheckpoint:(_,snapshot)=>{
+      const needs=snapshot.implementation?.implementations??[];
+      concurrent=Math.max(concurrent,needs.filter(n=>n.started).length);
+      question ||= snapshot.knownNeeds.some(n=>(n.spent??0)>0);
+      review ||= (snapshot.pendingReviews??[]).some(n=>(n.spent??0)>0);
+      detection ||= Object.values(snapshot.detectionProgress??{}).some(Boolean);
+      const assignees=[...needs.flatMap(need=>need.assignedPeople),
+        ...snapshot.knownNeeds.flatMap(q=>q.assignee===undefined?[]:[q.assignee]),
+        ...(snapshot.pendingReviews??[]).flatMap(r=>r.assignee===undefined?[]:[r.assignee])];
+      for(const progress of Object.values(snapshot.detectionProgress??{}))if(progress){
+        assignees.push(...(progress.assignees??[]));
+        if(progress.setupRemaining>1e-9)maxSetup=Math.max(maxSetup,progress.assignees?.length??0);
+        else maxActive=Math.max(maxActive,progress.assignees?.length??0);
+      }
+      assert.equal(new Set(assignees).size,assignees.length);
+      const pending=needs.reduce((n,k)=>n+k.unsubmittedReview.workUnits,0);
+      assert.ok(Math.abs(pending-(snapshot.unsubmittedWork??0))<1e-8);
+      if (concurrent>1 && question && review && detection) resume ??= snapshot;
+    }
+  });
+  assert.ok(concurrent>1 && question && review && detection && resume);
+  assert.equal(maxSetup,1);
+  assert.ok(maxActive>1);
+  assert.equal(result.days*32,Math.round(result.days*32));
+  assert.ok(result.events.filter(e=>e.action==='code_review').every(e=>e.author>=0&&e.reviewer>=0&&e.author!==e.reviewer));
+  const personEffort=result.people.reduce((sum,p)=>sum+Object.values(p.effort).reduce((a,b)=>a+b,0),0);
+  assert.ok(Math.abs(personEffort-result.expenditure.total)<1e-8);
+  for(const person of result.people){
+    for(const [i,item] of person.history.entries()){
+      assert.ok(item.effort<=item.end-item.start+1e-8);
+      if(i>0)assert.ok(item.start>=person.history[i-1].end);
+    }
+  }
+  const days=result.events.filter(e=>e.action==='day_end');
+  assert.equal(days.length,Math.ceil(result.days));
+  let previous=0;
+  for(const [i,day] of days.entries()){
+    assert.equal(day.day,Math.min(i+1,result.days));
+    const effort=day.expenditure-previous;
+    assert.ok(effort<=p.R*day.duration+1e-8 && effort<=day.allocated+1e-8);
+    assert.ok(Math.abs(effort-['building','resolution','review','existingWhat','futureWhat','existingHow','futureHow'].reduce((sum,k)=>sum+day[k],0))<1e-8);
+    previous=day.expenditure;
+  }
+  assert.ok(Math.abs(result.reviews.pendingWork)<1e-8);
+  const assigned=s=>[
+    ...s.implementation.implementations.flatMap(n=>n.assignedPeople),
+    ...s.knownNeeds.flatMap(q=>q.assignee===undefined?[]:[q.assignee]),
+    ...(s.pendingReviews??[]).flatMap(r=>r.assignee===undefined?[]:[r.assignee]),
+    ...Object.values(s.detectionProgress??{}).flatMap(v=>v?.assignees??[]),
+  ].sort((a,b)=>a-b);
+  const resumed=simulateProject(p,42,{snapshot:resume,budget:1000,checkpoints:[resume.expenditure],
+    onCheckpoint:(_,s)=>assert.deepEqual(assigned(s),assigned(resume))});
+  assert.ok(resumed.days>=resume.elapsedDays);
+  assert.ok(Math.abs(resumed.reviews.pendingWork)<1e-8);
+});
+
+test('activity chart accounts for concurrent work as shares of the same day', () => {
+  const trace=activityTrace(5);
+  trace.observe({action:'initial',daily:1,day:0});
+  trace.observe({action:'build',day:1,expenditure:1});
+  trace.observe({action:'day_end',day:1,building:2,resolution:1,futureWhat:1});
+  const [bucket]=bucketActivity([trace.finish(true)],1,1);
+  assert.deepEqual(bucket.map(Math.round),[40,20,20,0,0,0,0,20,0]);
+});
+
+test('teams consist of whole people',()=>{
+  assert.throws(()=>simulateProject(config({R:2.5}),1),/positive integer/);
+});
+
+test('the final partial day reports the capacity actually available',()=>{
+  const trace=activityTrace(2);
+  trace.observe({action:'initial',daily:1,day:0});
+  trace.observe({action:'day_end',day:.25,building:.25,resolution:.125});
+  const [bucket]=bucketActivity([trace.finish(true)],.25,1);
+  assert.deepEqual(bucket.map(Math.round),[50,25,0,0,0,0,0,25,0]);
+});

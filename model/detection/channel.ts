@@ -1,4 +1,4 @@
-import {Channel, DiscoverySource} from '../common/types.js';
+import {Channel, DiscoverySource, WORK_INTERVAL} from '../common/types.js';
 import {channelRecord, isExisting} from '../common/channels.js';
 import {check, complexityAdjustedSize, bestBy} from '../common/utils.js';
 import {PoissonProcess, Random, seedOf} from '../common/random.js';
@@ -55,6 +55,7 @@ export class DetectionChannel implements ChannelContract, Detection {
   readonly kind = 'detection';
   private execution?: DetectionExecution;
   private selectedQuote?: DetectionQuote;
+  private quoteDetermined = false;
   private lastUpdate?: number;
   private allocatedScope?: number;
   private allocatedScale?: number;
@@ -255,19 +256,20 @@ export class DetectionChannel implements ChannelContract, Detection {
     }
     this.lastUpdate = day;
     this.selectedQuote = undefined;
+    this.quoteDetermined = false;
     this.allocatedScope = undefined;
     this.allocatedScale = undefined;
   }
 
   restoreProgress(progress?: DetectionProgress): void {
-    this.progress = progress && {...progress};
+    this.progress = progress && {...progress, assignees: [...(progress.assignees ?? [])]};
   }
 
   snapshotProgress(): DetectionProgress | undefined {
-    return this.progress && {...this.progress};
+    return this.progress && {...this.progress, assignees: [...(this.progress.assignees ?? [])]};
   }
 
-  private effortScaleForDay(): number {
+  private effortScaleForInterval(): number {
     const confidence = this.execution!.confidence;
     const actual = confidence.actualScope(this.id);
     const scale = confidence.tracksActualScope && !isExisting(this.id)
@@ -275,16 +277,69 @@ export class DetectionChannel implements ChannelContract, Detection {
     return scale;
   }
 
-  dailyCapacity(): number {
-    const quote = this.selectedQuote ?? this.currentQuote();
-    // Selection uses observed effort, not the hidden actual scope. Freeze the
-    // actual exposure for settlement after all of today's decisions are made.
-    this.allocatedScope = this.execution?.confidence.actualScope(this.id);
-    this.allocatedScale = this.execution ? this.effortScaleForDay() : undefined;
-    if (this.progress) {
-      return Math.min(this.capacity, this.progress.setupRemaining + this.progress.effortRemaining);
+  get assignedPeople(): readonly number[] {
+    return this.progress?.assignees ?? [];
+  }
+
+  canAssign(person: number): boolean {
+    const progress = this.progress;
+    if (!progress) return true;
+    if (!this.assignedPeople.length) return true;
+    return !this.assignedPeople.includes(person) && progress.setupRemaining <= 1e-9 &&
+        progress.effortRemaining > this.assignedPeople.length * WORK_INTERVAL + 1e-9;
+  }
+
+  assign(person: number): void {
+    check(this.canAssign(person), 'detection cannot use another person');
+    if (!this.progress) {
+      const quote = this.selectedQuote ?? this.currentQuote();
+      if (!quote) throw Error('detection is unavailable');
+      this.progress = {
+        setupRemaining: this.setupCost,
+        effortRemaining: quote.effort,
+        implementationDiscovery: quote.implementationDiscovery,
+        assignees: [],
+      };
     }
-    return quote ? Math.min(this.capacity, this.setupCost + quote.effort) : 0;
+    (this.progress.assignees ??= []).push(person);
+  }
+
+  intervalCapacity(): number {
+    const progress = this.progress;
+    if (!progress) return 0;
+    this.allocatedScope = this.execution?.confidence.actualScope(this.id);
+    this.allocatedScale = this.effortScaleForInterval();
+    const capacity = this.assignedPeople.length * WORK_INTERVAL;
+    // Setup is serial; an active session can use all its participants.
+    return Math.min(capacity, progress.setupRemaining + progress.effortRemaining * this.allocatedScale);
+  }
+
+  marginalEconomicValue(): number {
+    const execution = this.execution;
+    const progress = this.progress;
+    if (!execution || !progress || !this.assignedPeople.length) {
+      return this.economicValue();
+    }
+    const effort = Math.min(progress.effortRemaining, this.assignedPeople.length * WORK_INTERVAL);
+    const next = Math.min(progress.effortRemaining, effort + WORK_INTERVAL);
+    if (next <= effort + 1e-9 || progress.setupRemaining > 1e-9) return -Infinity;
+    const {confidence, confidenceTarget, state} = execution;
+    const projection = this.projection(Math.max(0, confidence.scope(this.id)));
+    const estimates = [effort, next].map(effort => ({
+      effort, cost: effort,
+      expectedDiscoveries: projection.project(this.expectedHiddenNeeds, effort, false).expectedDiscoveries,
+    }));
+    const [before, after] = confidence.releaseSavings(this.id, confidenceTarget, estimates, WORK_INTERVAL);
+    const saved = after.releaseSavings - before.releaseSavings;
+    if (execution.readyForRelease()) return saved / (next - effort);
+    const value = this.valuePerDiscovery({
+      project: state.resolutionContext(), needs: execution.questionFactory,
+      codeReview: execution.codeReview, confidence, confidenceTarget,
+      requiredForRelease: false,
+    });
+    const priority = execution.policy.scheduled ? 1 : this.priority;
+    return value * (after.expectedDiscoveries - before.expectedDiscoveries) +
+        saved - priority * (next - effort);
   }
 
   private get needsImplementationDiscovery(): boolean {
@@ -300,6 +355,7 @@ export class DetectionChannel implements ChannelContract, Detection {
     if (execution.readyForRelease()) {
       return 'required';
     }
+    if (this.assignedPeople.length) return 'optional';
     if (execution.policy.scheduled) {
       if (this.needsImplementationDiscovery) {
         return this.implementationDiscoveryWeight > 0 ? 'required' : 'unavailable';
@@ -307,14 +363,17 @@ export class DetectionChannel implements ChannelContract, Detection {
       return execution.policy.allowsDetection() ? 'required' : 'unavailable';
     }
     if (this.needsImplementationDiscovery && this.implementationDiscoveryWeight > 0 &&
-        (this.ordinaryQuote(execution)?.value ?? -Infinity) <= 0) {
+        this.economicValue() <= 0) {
       return 'required';
     }
     return 'optional';
   }
 
   economicValue(): number {
-    this.selectedQuote = this.currentQuote();
+    if (!this.quoteDetermined) {
+      this.quoteDetermined = true;
+      this.selectedQuote = this.currentQuote();
+    }
     return this.selectedQuote?.value ?? -Infinity;
   }
 
@@ -352,23 +411,18 @@ export class DetectionChannel implements ChannelContract, Detection {
     }, execution.policy.scheduled);
   }
 
-  execute(project: InvestmentContext, allocation = this.dailyCapacity()): void {
+  execute(project: InvestmentContext, allocation = this.intervalCapacity()): void {
     const execution = this.execution;
-    const quote = this.selectedQuote ?? this.currentQuote();
-    if (!execution || (!quote && !this.progress)) {
+    if (!execution || !this.progress) {
       throw Error('detection is unavailable');
     }
     const {confidence, state} = execution;
-    const progress = this.progress ?? {
-      setupRemaining: this.setupCost,
-      effortRemaining: quote!.effort,
-      implementationDiscovery: quote!.implementationDiscovery,
-    };
-    const overhead = Math.min(allocation, progress.setupRemaining);
+    const progress = this.progress;
+    const overhead = Math.min(allocation, progress.setupRemaining, WORK_INTERVAL);
     progress.setupRemaining -= overhead;
     project.spend(overhead, () => {});
     this.notifySpent(overhead);
-    const scale = this.allocatedScale ?? this.effortScaleForDay();
+    const scale = this.allocatedScale ?? this.effortScaleForInterval();
     const effort = Math.min(allocation - overhead, progress.effortRemaining * scale);
     progress.effortRemaining = scale > 0 ? Math.max(0, progress.effortRemaining - effort / scale) : 0;
     const finished = progress.setupRemaining + progress.effortRemaining <= 1e-9;
@@ -376,18 +430,14 @@ export class DetectionChannel implements ChannelContract, Detection {
     const actualScope = this.allocatedScope ?? confidence.actualScope(this.id);
     project.spend(effort, () => {});
     this.notifySpent(effort);
+    progress.spent = (progress.spent ?? 0) + effort + overhead;
     this.selectedQuote = undefined;
     if (finished && (!progress.implementationDiscovery || execution.policy.inPeriod)) {
       execution.policy.recordDetection();
     }
-    if (effort <= 0) {
-      if (overhead > 0) {
-        project.log('review', {channel: this.id, found: 0, cost: overhead});
-      }
-      return;
-    }
+    if (effort <= 0 && !finished) return;
     project.complete(() => {
-      const expected = this.applyDetectionDuringEffort(actualScope, effort, false);
+      const expected = effort > 0 ? this.applyDetectionDuringEffort(actualScope, effort, false) : 0;
       const found = this.discoverQuestions(expected, random => {
         project.add(execution.questionFactory.discoverQuestion(
             this.id, random, state.discoveryContext()));
@@ -396,9 +446,14 @@ export class DetectionChannel implements ChannelContract, Detection {
           confidence.tracksActualScope && confidence.scopeKnown(1e-10)) {
         execution.reconcileScope();
       }
-      project.log('review', {channel: this.id, found, cost: effort + overhead});
+      progress.found = (progress.found ?? 0) + found;
+      if (finished) {
+        project.log('review', {channel: this.id, found: progress.found, cost: progress.spent ?? 0});
+      } else if (found) {
+        project.log('detection_discovery', {channel: this.id, newQuestions: found});
+      }
       const needs = this.discoverImplementation(state.unidentifiedWork,
-          this.discoveryProbability(actualScope, effort), execution.implementationFactory);
+          effort > 0 ? this.discoveryProbability(actualScope, effort) : 0, execution.implementationFactory);
       for (const need of needs) {
         const identified = state.limitImplementation(need);
         if (!identified) {

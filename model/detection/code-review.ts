@@ -1,5 +1,5 @@
 import {check, complexityAdjustedSize} from '../common/utils.js';
-import {Channel, DiscoverySource} from '../common/types.js';
+import {Channel, DiscoverySource, WORK_INTERVAL} from '../common/types.js';
 import type {ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedFactory, NeedComplexity, PendingReview, Project} from '../common/types.js';
 import type {CodeReviewConfig} from './types.js';
 import type {ProjectConfidence} from './confidence.js';
@@ -111,17 +111,29 @@ export class CodeReview implements ReviewInvestment {
     return this.configuration.minimumCost * Math.min(24.5, multiplier);
   }
 
+  get assignedPeople(): readonly number[] {
+    return this.batch?.assignee === undefined ? [] : [this.batch.assignee];
+  }
+  canAssign(person: number): boolean {
+    return !!this.batch && this.batch.assignee === undefined && this.batch.author !== person;
+  }
+  assign(person: number): void {
+    check(this.canAssign(person), 'ineligible reviewer');
+    this.batch!.assignee = person;
+    this.changed();
+  }
+
   updateEconomicValue(_day: number): void {}
 
-  dailyCapacity(): number {
-    return Math.min(1, this.remainingCost());
+  intervalCapacity(): number {
+    return Math.min(WORK_INTERVAL, this.remainingCost());
   }
 
   private remainingCost(): number {
     return this.batch ? Math.max(0, this.cost(this.batch.workUnits, this.complexity(this.batch)) - (this.batch.spent ?? 0)) : 0;
   }
 
-  execute(project: InvestmentContext, effort = this.dailyCapacity()): void {
+  execute(project: InvestmentContext, effort = this.intervalCapacity()): void {
     const batch = this.batch;
     if (!batch || this.availability() !== 'immediate') {
       throw Error('code review is unavailable');
@@ -139,6 +151,7 @@ export class CodeReview implements ReviewInvestment {
     if (this.remainingCost() > 1e-9) {
       return;
     }
+    const reviewer = batch.assignee;
     project.complete(() => {
       const channel = confidence.channel(Channel.ExistingHow);
       const expected = channel.applyDetection(reviewDiscoveryProbability(
@@ -148,6 +161,7 @@ export class CodeReview implements ReviewInvestment {
             DiscoverySource.Feedback, random, execution.state.discoveryContext()));
       });
       this.completed = true;
+      delete batch.assignee;
       this.unsubscribe?.();
       project.remove(this);
       const event: CodeReviewExecutedEvent = {
@@ -157,7 +171,7 @@ export class CodeReview implements ReviewInvestment {
       for (const listener of execution.listeners) {
         listener.onExecuted?.(event, project);
       }
-      project.log('code_review', {accepted: batch.workUnits, found, cost: batch.spent ?? cost, ...complexity});
+      project.log('code_review', {author: batch.author ?? -1, reviewer: reviewer ?? -1, accepted: batch.workUnits, found, cost: batch.spent ?? cost, ...complexity});
     });
   }
 

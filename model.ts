@@ -53,6 +53,8 @@ export {buildMultiplier} from './model/alignment-needs/index.js';
 export {InvestmentQueue} from './model/investment-queue.js';
 export type {
   PendingReview,
+  Participation,
+  PersonSnapshot,
   Snapshot,
   ResearchCheckpoint,
   Event,
