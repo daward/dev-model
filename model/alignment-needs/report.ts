@@ -6,30 +6,29 @@ import type {
   Project,
 } from '../types.js';
 import type {ImplementationWork} from './implementation-work.js';
-import type {QuestionCollection} from './question-collection.js';
+import type {DetectionReport} from '../detection/index.js';
 
 /** Read-only accounting of alignment needs relative to the starting state. */
 export class AlignmentReport {
   private readonly initialIdentified: number;
-  readonly initialUnderstoodScope: number;
   private readonly initialActualRemaining?: number;
 
   constructor(
     private readonly project: Project,
     private readonly implementation: ImplementationWork,
-    private readonly questions: QuestionCollection,
+    private readonly detection: DetectionReport,
     initial: {fixedScope: boolean; restoredImplementation: boolean},
   ) {
-    this.initialIdentified = questions.questions.length +
+    this.initialIdentified = project.openQuestionCount +
         (initial.restoredImplementation ? 0 : implementation.pendingCount);
-    this.initialUnderstoodScope = project.understoodScope;
     if (initial.fixedScope) {
-      this.initialActualRemaining = questions.actualRemaining;
+      this.initialActualRemaining = project.actualRemaining;
     }
   }
 
   summarizeNeeds(): AlignmentNeedsSummary {
-    const {discovered, openQuestions, ...discoverySummary} = this.questions.summary;
+    const {discovered, ...discoverySummary} = this.detection.discoverySummary;
+    const openQuestions = this.project.openQuestionCount;
     const implementationOpen = this.implementation.openCount;
     return {
       identified: this.initialIdentified + this.implementation.storiesAdded + discovered,
@@ -50,11 +49,11 @@ export class AlignmentReport {
     return {
       acceptedWork,
       understoodScope: this.project.understoodScope,
-      builtUnits: this.implementation.builtUnits,
+      builtUnits: this.project.builtUnits,
       invalidatedWork: this.project.invalidatedWork,
       scopeCorrection: this.project.correctedScope,
       ...this.implementation.storySummary,
-      ...(actual ? {initialUnderstoodScope: this.initialUnderstoodScope, actual} : {}),
+      ...(actual ? {initialUnderstoodScope: this.project.initialUnderstoodScope, actual} : {}),
       ...(trace ? {resolvedStories: this.implementation.resolvedStories} : {}),
     };
   }
@@ -67,7 +66,7 @@ export class AlignmentReport {
       return undefined;
     }
     const {actualScope, actualRemainingWork, actual_useful_work,
-      actual_unnecessary_work} = this.questions.actualState;
+      actual_unnecessary_work} = this.project.actualState;
     const initial = {
       scope: actualScope,
       remainingWork: audit ? audit.combined.repair : actualRemainingWork,

@@ -11,7 +11,8 @@ import type {
   DetectionChannel,
   EstimatedQuestion,
   InvestmentContext,
-  InvestmentExecutionEvent,
+  QuestionIdentifiedEvent,
+  QuestionResolvedEvent,
   InvestmentListener,
   InvestmentAvailability,
   NeedFactory,
@@ -24,18 +25,10 @@ import type {
   ReleaseRule,
 } from '../types.js';
 
-export interface QuestionResolvedEvent extends InvestmentExecutionEvent {
-  readonly kind: 'question';
-  readonly completed: true;
-  readonly channel: Channel;
-  readonly invalidatedWork: number;
-  readonly scopeCorrection: number;
-}
-
 export interface QuestionExecution {
   readonly tracksActualScope: boolean;
   duringResolution(effort: number): void;
-  readonly listeners: readonly InvestmentListener<QuestionResolvedEvent>[];
+  readonly listeners: readonly InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent>[];
   readonly state: Project;
   readonly acceptance: WorkAcceptance;
   resizeImplementation(previousRemaining: number, needs: ImplementationNeed[]): void;
@@ -172,7 +165,7 @@ class Question implements EstimatedQuestion {
   private readonly buildingRate: number;
   private readonly resolutionPriority: number;
   private readonly execution?: QuestionExecution;
-  private readonly listeners: readonly InvestmentListener<QuestionResolvedEvent>[];
+  private readonly listeners: readonly InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent>[];
 
   constructor(
     configuration: ResolutionConfig,
@@ -185,7 +178,7 @@ class Question implements EstimatedQuestion {
       execution?: QuestionExecution;
     },
   ) {
-    this.data = {...data};
+    this.data = Object.freeze({...data});
     this.channel = data.channel;
     this.resolutionCost =
         configuration.setupCost + data.resolutionWork / configuration.resolutionRate;
@@ -197,6 +190,22 @@ class Question implements EstimatedQuestion {
     this.resolutionPriority = configuration.priority;
     this.execution = project.execution;
     this.listeners = project.execution?.listeners.slice() ?? [];
+  }
+
+  identified(): void {
+    const complexity = this.complexity;
+    const {severity} = this.data;
+    const event: QuestionIdentifiedEvent = {
+      investment: this, kind: this.kind, question: this.data,
+      invalidationAt: work => affectedWork(work, complexity, severity),
+    };
+    for (const listener of this.listeners) {
+      listener.onIdentified?.(event);
+    }
+  }
+
+  releaseValue(): number | undefined {
+    return this.releasePolicy.releaseValue?.(this, this.readContext());
   }
 
   cost(): number {
@@ -219,6 +228,9 @@ class Question implements EstimatedQuestion {
     }
     const cost = this.cost();
     project.spend(cost, () => execution.duringResolution(cost));
+    for (const listener of this.listeners) {
+      listener.onSpent?.({investment: this, kind: this.kind, channel: this.channel, effort: cost});
+    }
     project.remove(this);
     const resolution = this.resolve(this.readContext());
     const appliedCorrection = this.applyResolution(resolution, execution);
@@ -228,11 +240,12 @@ class Question implements EstimatedQuestion {
       completed: true,
       effort: cost,
       channel: this.channel,
+      question: this.data,
       invalidatedWork: resolution.implementationInvalidated,
       scopeCorrection: appliedCorrection,
     };
     for (const listener of this.listeners) {
-      listener.onExecuted(event);
+      listener.onExecuted?.(event, project);
     }
     project.log('resolve', {
       channel: this.channel,

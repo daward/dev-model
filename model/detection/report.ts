@@ -1,17 +1,15 @@
-import {Channel, channelRecord, isExisting} from '../types.js';
+import {Channel, channelRecord} from '../types.js';
+import {sum} from '../common.js';
 import type {ConfidenceSummary} from '../types.js';
 import type {ProjectConfidence} from './confidence.js';
 
-/** Observations of confidence and detection expenditure, not detection decisions. */
+/** Observations of confidence and discoveries, not detection decisions. */
 export class DetectionReport {
   private existingConfidenceIntegral = 0;
   private futureConfidenceIntegral = 0;
   private existingGapIntegral = 0;
   private futureGapIntegral = 0;
   private firstBuildConfidence?: number;
-  private readonly effortByChannel = channelRecord(() => 0);
-  private existingEffort = 0;
-  private futureEffort = 0;
 
   constructor(
     private readonly confidence: ProjectConfidence,
@@ -38,14 +36,18 @@ export class DetectionReport {
     };
   }
 
-  get expenditureSummary() {
+  get discoverySummary() {
+    const discoveries = channelRecord(channel => this.confidence.channel(channel).discoveredQuestions);
     return {
-      existingDetection: this.existingEffort,
-      futureDetection: this.futureEffort,
-      existingWhatDetection: this.effortByChannel[Channel.ExistingWhat],
-      futureWhatDetection: this.effortByChannel[Channel.FutureWhat],
-      existingHowDetection: this.effortByChannel[Channel.ExistingHow],
-      futureHowDetection: this.effortByChannel[Channel.FutureHow],
+      discovered: sum(Object.values(discoveries)),
+      existingQuestions: discoveries[Channel.ExistingWhat] + discoveries[Channel.CodeReview] +
+          discoveries[Channel.ExistingHow],
+      futureQuestions: discoveries[Channel.FutureWhat] + discoveries[Channel.FutureHow],
+      codeReviewQuestions: discoveries[Channel.CodeReview],
+      existingWhat: discoveries[Channel.ExistingWhat],
+      futureWhat: discoveries[Channel.FutureWhat],
+      existingHow: discoveries[Channel.ExistingHow],
+      futureHow: discoveries[Channel.FutureHow],
     };
   }
 
@@ -63,12 +65,4 @@ export class DetectionReport {
     return result;
   }
 
-  recordEffort(channel: Channel, effort: number): void {
-    this.effortByChannel[channel] += effort;
-    if (isExisting(channel)) {
-      this.existingEffort += effort;
-    } else {
-      this.futureEffort += effort;
-    }
-  }
 }

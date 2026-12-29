@@ -1,5 +1,6 @@
 import {check} from './common.js';
-import type {ExpenditureSummary, InvestmentExecutionEvent, InvestmentListener, SimulationOptions} from './types.js';
+import {Channel, channelRecord, isExisting} from './types.js';
+import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentListener, SimulationOptions} from './types.js';
 
 /** Tracks paid effort and elapsed time, including unpaid waiting. */
 export class Expenditure implements InvestmentListener {
@@ -11,6 +12,11 @@ export class Expenditure implements InvestmentListener {
   private day: number;
   private firstBuild?: number;
   private resolutionSpent = 0;
+  private buildingSpent = 0;
+  private reviewSpent = 0;
+  private readonly detectionByChannel = channelRecord(() => 0);
+  private existingDetectionSpent = 0;
+  private futureDetectionSpent = 0;
 
   constructor(
     configuration: {
@@ -32,10 +38,56 @@ export class Expenditure implements InvestmentListener {
     this.initialDay = this.day;
   }
 
-  onExecuted(event: InvestmentExecutionEvent): void {
-    if (event.kind === 'question') {
-      this.resolutionSpent += event.effort;
+  onSpent(event: InvestmentSpendEvent): void {
+    switch (event.kind) {
+      case 'question':
+        this.resolutionSpent += event.effort;
+        break;
+      case 'implementation':
+        this.buildingSpent += event.effort;
+        break;
+      case 'codeReview':
+        this.reviewSpent += event.effort;
+        break;
+      case 'detection': {
+        const channel = event.channel;
+        if (channel === undefined) {
+          throw new Error('missing detection channel');
+        }
+        this.detectionByChannel[channel] += event.effort;
+        if (isExisting(channel)) {
+          this.existingDetectionSpent += event.effort;
+        } else {
+          this.futureDetectionSpent += event.effort;
+        }
+        break;
+      }
     }
+  }
+
+  get buildingEffort(): number {
+    return this.buildingSpent;
+  }
+
+  get reviewEffort(): number {
+    return this.reviewSpent;
+  }
+
+  get detectionEffort() {
+    return {
+      existingDetection: this.existingDetectionSpent,
+      futureDetection: this.futureDetectionSpent,
+      existingWhatDetection: this.detectionByChannel[Channel.ExistingWhat],
+      futureWhatDetection: this.detectionByChannel[Channel.FutureWhat],
+      existingHowDetection: this.detectionByChannel[Channel.ExistingHow],
+      futureHowDetection: this.detectionByChannel[Channel.FutureHow],
+    };
+  }
+
+  checkAccounting(): void {
+    check(Math.abs(this.effortSinceStart - this.buildingSpent -
+        this.existingDetectionSpent - this.futureDetectionSpent -
+        this.resolutionSpent - this.reviewSpent) < 1e-6, 'accounting');
   }
 
   get resolutionEffort(): number {
@@ -70,15 +122,13 @@ export class Expenditure implements InvestmentListener {
     this.firstBuild ??= this.spent;
   }
 
-  summarize(
-    breakdown: Omit<ExpenditureSummary,
-      'total' | 'limit' | 'beforeFirstBuild' | 'includingRemainingBuild'>,
-    remainingBuildEffort?: number,
-  ): ExpenditureSummary {
+  summarize(remainingBuildEffort?: number): ExpenditureSummary {
     return {
       total: this.spent,
       limit: this.limit,
-      ...breakdown,
+      building: this.buildingSpent,
+      resolution: this.resolutionSpent,
+      ...this.detectionEffort,
       beforeFirstBuild: this.firstBuild ?? 0,
       ...(remainingBuildEffort !== undefined ? {
         includingRemainingBuild: this.spent + remainingBuildEffort,

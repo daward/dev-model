@@ -38,6 +38,7 @@ export class DetectionChannel implements ChannelContract {
   // What and how share the initial and newly accumulated hidden needs.
   private readonly share = 0.5;
   private hiddenNeedExpectation: number;
+  private discoveries = 0;
   private readonly discoveryProcess: PoissonProcess;
   private readonly consequenceRandom: Random;
 
@@ -89,8 +90,13 @@ export class DetectionChannel implements ChannelContract {
     const count = this.discoveryProcess.count(Math.max(0, expected));
     for (let i = 0; i < count; i++) {
       addQuestion(this.consequenceRandom);
+      this.discoveries++;
     }
     return count;
+  }
+
+  get discoveredQuestions(): number {
+    return this.discoveries;
   }
 
   private initialNeeds(confidence: number | null, scope: number): number {

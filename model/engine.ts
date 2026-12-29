@@ -5,6 +5,7 @@ import type {
   Event,
   Snapshot,
   Project,
+  Investment,
 } from './types.js';
 import {check} from './common.js';
 import {Channel} from './types.js';
@@ -22,7 +23,8 @@ import {CheckpointRecorder} from './checkpoint-recorder.js';
 import {
   AlignmentReport,
   ImplementationWork,
-  QuestionCollection,
+  createQuestionFactory,
+  auditDelivery,
   questionStatistics,
 } from './alignment-needs/index.js';
 import type {InvestmentContext} from './types.js';
@@ -53,10 +55,9 @@ class Simulation {
   private readonly expenditure: Expenditure;
   private readonly queue = new InvestmentQueue();
   private readonly implementation: ImplementationWork;
-  private readonly questions: QuestionCollection;
+  private readonly questionFactory: ReturnType<typeof createQuestionFactory>;
   private readonly alignmentReport: AlignmentReport;
   private readonly investmentContext: InvestmentContext;
-  private readonly startingExposedWork: number;
   private readonly events: Event[] = [];
   private readonly checkpoints: CheckpointRecorder;
   constructor(
@@ -65,6 +66,7 @@ class Simulation {
     private readonly options: SimulationOptions
   ) {
     const snapshot = options.snapshot;
+    const simulation = this;
     this.fixedScope = configuration.project.fixedScope;
     this.detectionPolicy = new DetectionPolicy(
       configuration.detectionPolicy, !!snapshot, snapshot?.examinationPolicyState);
@@ -84,15 +86,19 @@ class Simulation {
       initialAccepted,
       snapshot,
       context: () => this.implementation.context(),
-      actualRemaining: () => this.questions.actualRemaining,
+      actualRemaining: () => this.project.actualRemaining,
     }, seed);
+    this.expenditure = new Expenditure({
+      project: configuration.project, implementation: configuration.implementation,
+    }, options);
     this.acceptance = createWorkAcceptance(configuration.codeReview, snapshot, {
       confidence: this.confidence,
       restoreComplexity: amount => this.implementation.restoreComplexity(amount),
       elapsed: () => this.expenditure.elapsedDays,
       remainingWork: () => this.implementation.remainingWork,
-      addDiscoveredQuestion: (channel, random) =>
-        this.questions.addDiscoveredQuestion(channel, random),
+      get questionFactory() { return simulation.questionFactory; },
+      discoveryContext: () => this.project.discoveryContext(),
+      listeners: [this.expenditure],
     }, seed);
     this.detectionReport = new DetectionReport(
         this.confidence, () => this.project.understoodScope);
@@ -100,15 +106,14 @@ class Simulation {
       actualScope: configuration.project.actualScope,
       understoodScope: initialScope,
       completedWork: initialAccepted + this.acceptance.pendingWork,
+      fixedScope: this.fixedScope,
     });
-    this.expenditure = new Expenditure({
-      project: configuration.project, implementation: configuration.implementation,
-    }, options);
     this.implementation = new ImplementationWork(configuration.implementation, seed, {
       queue: this.queue,
       state: this.project,
       canBuild: () => !this.detectionPolicy.inPeriod,
       acceptance: this.acceptance,
+      listeners: [this.expenditure],
       start: () => {
         this.expenditure.recordFirstBuild();
         this.detectionReport.recordFirstBuild();
@@ -117,27 +122,37 @@ class Simulation {
         this.confidence.duringImplementation(effort, amount),
       log: (action, details) => this.log(action, details),
     });
-    this.questions = new QuestionCollection({
-      project: configuration.project, resolution: configuration.resolution,
-    }, seed, {
-      queue: this.queue,
-      state: this.project,
-      releasePolicy: this.releasePolicy,
-      channels: this.confidence.questionChannels,
-      acceptance: this.acceptance,
-      listeners: [this.expenditure],
-      addScope: amount => this.confidence.addScope(amount),
-      duringResolution: effort => this.confidence.duringResolution(effort),
-    }, this.implementation);
+    this.questionFactory = createQuestionFactory(
+        configuration.resolution, work => this.implementation.planImplementation(work), {
+          fixedScope: this.fixedScope,
+          releasePolicy: this.releasePolicy,
+          channels: this.confidence.questionChannels,
+          readContext: () => this.implementation.context(),
+          execution: {
+            tracksActualScope: this.fixedScope,
+            state: this.project,
+            acceptance: this.acceptance,
+            duringResolution: effort => this.confidence.duringResolution(effort),
+            listeners: [this.expenditure, this.project],
+            resizeImplementation: (previous, needs) => this.implementation.resize(previous, needs),
+            addScope: amount => this.confidence.addScope(amount),
+          },
+        });
     this.detectionFactory = new DetectionFactory({
       confidence: this.confidence,
-      recordEffort: (channel, effort) => this.detectionReport.recordEffort(channel, effort),
-      addDiscoveredQuestion: (channel, random) => this.questions.addDiscoveredQuestion(channel, random),
-      reconcileScope: () => this.questions.reconcileScope(),
+      questionFactory: this.questionFactory,
+      discoveryContext: () => this.project.discoveryContext(),
+      listeners: [this.expenditure],
+      reconcileScope: () => {
+        const previous = this.implementation.remainingWork;
+        if (this.project.reconcileScope()) {
+          this.implementation.resize(previous);
+        }
+      },
       discoverImplementation: probability => this.implementation.discoverImplementation(probability),
     }, {
       context: () => this.implementation.context(),
-      needs: this.questions,
+      needs: this.questionFactory,
       acceptance: this.acceptance,
       requiresImplementationDiscovery: () => this.implementation.requiresImplementationDiscovery,
     }, this.detectionPolicy);
@@ -146,15 +161,18 @@ class Simulation {
       this.queue.add(investment);
     }
     if (snapshot) {
-      this.questions.restore(snapshot);
+      const scopeGap = this.fixedScope
+          ? this.project.actualScope - snapshot.understoodScope : undefined;
+      for (const question of this.questionFactory.restoreQuestions(snapshot.knownNeeds ?? [], scopeGap)) {
+        this.addInvestment(question);
+      }
       this.implementation.restore(snapshot);
     }
     this.reconcileInitialScope();
     this.acceptance.validateSnapshot(snapshot);
     this.investmentContext = this.createInvestmentContext();
-    this.startingExposedWork = this.project.completedWork;
     this.alignmentReport = new AlignmentReport(
-        this.project, this.implementation, this.questions, {
+        this.project, this.implementation, this.detectionReport, {
           fixedScope: this.fixedScope,
           restoredImplementation: !!snapshot?.implementation,
         });
@@ -199,7 +217,7 @@ class Simulation {
         understoodScope: this.project.understoodScope,
         ...this.acceptance.acceptanceState(this.expenditure.elapsedDays),
         ...this.confidence.confidenceState,
-        ...(this.fixedScope ? this.questions.actualState : {}),
+        ...(this.fixedScope ? this.project.actualState : {}),
         open_alignment_needs: needs.open,
         open_implementation_needs: needs.implementationOpen,
         open_question_needs: needs.openQuestions,
@@ -239,10 +257,15 @@ class Simulation {
     this.log(waitEvent, {duration});
   }
 
+  private addInvestment(investment: Investment): void {
+    this.queue.add(investment);
+    investment.identified?.();
+  }
+
   private createInvestmentContext(): InvestmentContext {
     return {
       spend: (effort, work) => this.spend(effort, work),
-      add: investment => this.queue.add(investment),
+      add: investment => this.addInvestment(investment),
       remove: investment => this.queue.remove(investment),
       log: (action, details) => this.log(action, details),
     };
@@ -254,7 +277,7 @@ class Simulation {
       understoodScope: this.project.understoodScope,
       hiddenNeeds: this.confidence.snapshotHiddenNeeds(),
       expenditure: this.expenditure.effort,
-      ...this.questions.snapshot(),
+      knownNeeds: this.project.questionSnapshots(),
       ...this.implementation.snapshot(),
       remainingImplementation: this.implementation.remainingWork,
       ...this.acceptance.snapshot(),
@@ -267,7 +290,14 @@ class Simulation {
 
   private result(complete: boolean): SimulationResult {
     const audit = complete
-        ? this.questions.audit(this.confidence.hiddenNeeds)
+        ? auditDelivery({
+          project: this.configuration.project, resolution: this.configuration.resolution,
+        }, {
+          acceptedWork: this.implementation.acceptedWork,
+          understoodScope: this.project.understoodScope,
+          knownNeeds: this.questionFactory.restoreQuestions(this.project.questionSnapshots()),
+          hiddenNeeds: this.confidence.hiddenNeeds,
+        }, this.questionFactory, this.seed)
         : undefined;
     const release = this.releaseReport.summarize(this.expenditure);
     const timing = this.detectionPolicy.summarizeTiming();
@@ -278,11 +308,7 @@ class Simulation {
         ? elapsed : this.expenditure.workingDaysSinceStart;
     return {
       days: reviews ? this.expenditure.elapsedDays : this.expenditure.workingDays,
-      expenditure: this.expenditure.summarize({
-        building: this.implementation.buildingEffort,
-        resolution: this.expenditure.resolutionEffort,
-        ...this.detectionReport.expenditureSummary,
-      }, this.fixedScope ? audit?.repairEffort : undefined),
+      expenditure: this.expenditure.summarize(this.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
           audit, this.options.trace ?? false),
       confidence: this.detectionReport.summarizeConfidence(confidenceDays, elapsed > 0),
@@ -331,8 +357,8 @@ class Simulation {
     if (atRelease) {
       if (this.releasePolicy.prepareRelease(
           {
-            questions: () => this.questions.questions,
-            context: this.implementation.context(),
+            nextRequiredInvestment: () => this.queue.bestForRelease(),
+            openQuestions: () => this.project.openQuestionCount,
             confidence: this.confidence,
             detection: this.detectionFactory,
           }, this.investmentContext)) {
@@ -370,18 +396,18 @@ class Simulation {
 
   }
   private checkpointState() {
-    const detection = this.detectionReport.expenditureSummary;
+    const detection = this.expenditure.detectionEffort;
     return {
       expenditure: this.expenditure.effort,
-      buildingEffort: this.implementation.buildingEffort,
+      buildingEffort: this.expenditure.buildingEffort,
       existingDetectionEffort: detection.existingDetection,
       futureDetectionEffort: detection.futureDetection,
       resolutionEffort: this.expenditure.resolutionEffort,
-      reviewEffort: this.acceptance.effort,
+      reviewEffort: this.expenditure.reviewEffort,
       acceptedWork: this.implementation.acceptedWork,
       understoodScope: this.project.understoodScope,
       pendingWork: this.implementation.pendingWork,
-      ...(this.fixedScope ? this.questions.actualState : {}),
+      ...(this.fixedScope ? this.project.actualState : {}),
     };
   }
 
@@ -393,18 +419,8 @@ class Simulation {
   }
 
   private checkAccounting(): void {
-    const detection = this.detectionReport.expenditureSummary;
-    check(
-      Math.abs(
-        this.expenditure.effortSinceStart - this.implementation.buildingEffort -
-        detection.existingDetection - detection.futureDetection - this.expenditure.resolutionEffort - this.acceptance.effort
-      ) < 1e-6 &&
-      Math.abs(this.project.completedWork - this.startingExposedWork - this.implementation.builtUnits
-        + this.project.invalidatedWork) < 1e-6 &&
-      Math.abs(this.project.understoodScope - this.alignmentReport.initialUnderstoodScope
-        - this.project.correctedScope) < 1e-6,
-      'accounting'
-    );
+    this.expenditure.checkAccounting();
+    this.project.checkAccounting();
 
   }
 }

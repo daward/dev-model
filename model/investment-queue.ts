@@ -48,6 +48,25 @@ export class InvestmentQueue {
         this.bestAvailable('fallback');
   }
 
+  /** Select required release work using the investments’ own release values. */
+  bestForRelease(): Investment | undefined {
+    let firstEligible: Investment | undefined;
+    let selected: Investment | undefined;
+    let highest = -Infinity;
+    for (const investment of this.investments) {
+      const value = investment.releaseValue?.();
+      if (value === undefined) {
+        continue;
+      }
+      firstEligible ??= investment;
+      if (value > highest) {
+        selected = investment;
+        highest = value;
+      }
+    }
+    return selected ?? firstEligible;
+  }
+
   private bestAvailable(
     availability: InvestmentAvailability,
     minimumValue = -Infinity,

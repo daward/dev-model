@@ -38,17 +38,31 @@ export function isExisting(channel: Channel): boolean {
 }
 
 /** The scope and completed implementation of a single project. */
-export interface Project {
+export interface Project extends InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent> {
   readonly actualScope: number;
   readonly understoodScope: number;
   readonly completedWork: number;
   readonly invalidatedWork: number;
   readonly correctedScope: number;
+  readonly builtUnits: number;
+  readonly initialUnderstoodScope: number;
+  readonly openQuestionCount: number;
+  readonly actualRemaining: number;
+  readonly actualState: {
+    actualScope: number;
+    actualRemainingWork: number;
+    actual_useful_work: number;
+    actual_unnecessary_work: number;
+  };
 
   initializeUnderstoodScope(scope: number): void;
   correctUnderstoodScope(amount: number): number;
   completeWork(amount: number): void;
   invalidateWork(amount: number): void;
+  checkAccounting(): void;
+  discoveryContext(): DiscoveryContext;
+  questionSnapshots(): QuestionSnapshot[];
+  reconcileScope(): boolean;
 }
 
 /** Whether an investment can compete in the current decision. */
@@ -58,23 +72,53 @@ export type InvestmentAvailability = 'immediate' | 'optional' | 'required' | 'fa
 export interface Investment {
   /** Time-dependent investments may update their readiness before selection. */
   prepare?(): void;
+  identified?(): void;
+  releaseValue?(): number | undefined;
   nextAvailability?(): {day: number; waitEvent: string} | undefined;
   availability(): InvestmentAvailability;
   economicValue(): number;
   execute(project: InvestmentContext): void;
 }
 
-/** Facts emitted after an investment executes, including partial progress. */
-export interface InvestmentExecutionEvent {
+/** Paid effort, emitted immediately after a successful spend. */
+export interface InvestmentSpendEvent {
   readonly investment: Investment;
   readonly kind: 'question' | 'implementation' | 'detection' | 'codeReview';
+  readonly channel?: Channel;
   readonly effort: number;
+}
+
+/** Facts emitted after an investment executes, including partial progress. */
+export interface InvestmentExecutionEvent extends InvestmentSpendEvent {
   readonly completed: boolean;
 }
 
+/** Identification makes an investment a live part of the simulation. */
+export type InvestmentIdentifiedEvent = Pick<InvestmentSpendEvent, 'investment' | 'kind'>;
+
+export interface QuestionIdentifiedEvent extends InvestmentIdentifiedEvent {
+  readonly kind: 'question';
+  readonly question: Readonly<QuestionSnapshot>;
+  invalidationAt(exposedWork: number): number;
+}
+
+export interface QuestionResolvedEvent extends InvestmentExecutionEvent {
+  readonly kind: 'question';
+  readonly completed: true;
+  readonly channel: Channel;
+  readonly question: Readonly<QuestionSnapshot>;
+  readonly invalidatedWork: number;
+  readonly scopeCorrection: number;
+}
+
 /** Observers attach directly to an investment and are notified synchronously. */
-export interface InvestmentListener<E extends InvestmentExecutionEvent = InvestmentExecutionEvent> {
-  onExecuted(event: E): void;
+export interface InvestmentListener<
+  E extends InvestmentExecutionEvent = InvestmentExecutionEvent,
+  I extends InvestmentIdentifiedEvent = InvestmentIdentifiedEvent,
+> {
+  onIdentified?(event: I): void;
+  onSpent?(event: InvestmentSpendEvent): void;
+  onExecuted?(event: E, context: InvestmentContext): void;
 }
 
 /** Project state changes available to investments during execution. */
@@ -130,11 +174,7 @@ export interface ImplementationExecution {
   start(): void;
   duringImplementation(effort: number, amount: number): void;
   recordProgress(amount: number): void;
-  complete(
-    need: ImplementationNeed,
-    progress: ImplementationProgress,
-    context: InvestmentContext,
-  ): void;
+  readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent>[];
 }
 
 /** Acceptance and feedback for completed implementation. */
@@ -148,9 +188,10 @@ export interface WorkAcceptance {
 }
 
 /** Progress made by one execution of an implementation need. */
-export interface ImplementationProgress {
+export interface ImplementationExecutedEvent extends InvestmentExecutionEvent {
+  readonly kind: 'implementation';
+  readonly investment: ImplementationNeed;
   readonly amount: number;
-  readonly effort: number;
   readonly resolution?: StoryResolution;
 }
 
@@ -224,6 +265,7 @@ export interface QuestionSnapshot {
 /** Whether a discovered need must be resolved before release. */
 export interface ReleaseRule {
   requiresResolution(need: AlignmentNeed, context: ResolutionContext): boolean;
+  releaseValue?(need: AlignmentNeed, context: ResolutionContext): number | undefined;
 }
 
 /** Population statistics shared by forecasts and the simulation. */

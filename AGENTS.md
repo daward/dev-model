@@ -19,7 +19,7 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 - Keep the flat saved configuration at the public boundary. Each domain owns its configuration types; the root configuration imports and assembles them. Only model-wide orchestration and continuation simulations consume the aggregate configuration.
 - Encapsulate each concept: expose only what its callers need. Keep implementation details private and export only the public boundary of a directory through its `index.ts`. Do not import another domain's internal files. Put genuinely shared contracts in `model/types.ts`; do not create unnecessary files for isolated helpers.
 - Use the model's vocabulary consistently: alignment need, question, implementation, detection channel, detection investment, investment queue, resolution, confidence, uncertainty and expenditure. Use detection rather than examination in new domain code; retain legacy configuration names where compatibility requires it.
-- The engine coordinates execution. An investment determines its own economic value and executes its own behavior. The investment queue handles investments, not specific investment types. Keep domain operations and result observations with their natural owners.
+- The engine coordinates execution. An investment determines its own economic value and executes its own behavior. The investment queue handles investments, not specific investment types. Keep domain operations and result observations with their natural owners. Investments notify their attached listeners synchronously; the queue selects investments and does not expose domain state. Keep project consequences distinct from the investments that reveal them.
 - Comment non-obvious model assumptions, units, constants and decisions. Do not invent hardcoded probabilities, priorities or unrelated forecasts to force a desired outcome.
 
 ## Model invariants
@@ -60,14 +60,14 @@ Paths in the check column are relative to `tests/`. These are starting points, n
 | Simulation orchestration | `model/engine.ts` (specific method) | Named behavior in `model.test.mjs` |
 | Checkpoint observation | `model/checkpoint-recorder.ts` | `model-forecast.test.mjs` (checkpoint/observation) |
 | Question economics, execution and creation | `model/alignment-needs/question.ts`, `question-distribution.ts` | `model.test.mjs` (resolution, complexity) |
-| Discovered questions, scope reconciliation and audit | `model/alignment-needs/question-collection.ts`, `audit.ts` | `model.test.mjs` (scope, accounting) |
+| Unresolved project consequences, scope reconciliation and audit | `model/project.ts`, `model/alignment-needs/audit.ts` | `model.test.mjs` (scope, accounting) |
 | Implementation economics, sizing and progress | `model/alignment-needs/implementation.ts`, `implementation-work.ts` | `model-review.test.mjs` (need ledger, sizing), `model.test.mjs` (scope) |
 | Need factory and summaries | `model/alignment-needs/factory.ts`, `report.ts` | `model.test.mjs` (accounting), `model-review.test.mjs` (need ledger) |
 | Detection channels and investments | `model/detection/channel.ts`, `detection.ts`, `projection.ts` | `model-detection-loop.test.mjs`, `examination-economics.test.mjs` (only relevant case) |
 | Confidence, decay and risk transfer | `model/detection/confidence.ts` | `model-confidence.test.mjs` |
 | Detection creation and timing policy | `model/detection/factory.ts`, `policy.ts` | `model-scheduling.test.mjs`; `economic-timing.test.mjs` only for timing economics |
 | Code review and work acceptance | `model/detection/code-review.ts` | `model-review.test.mjs` |
-| Confidence and detection expenditure reporting | `model/detection/report.ts` | `model-confidence.test.mjs`, named accounting case in `model.test.mjs` |
+| Confidence and discovery reporting | `model/detection/report.ts` | `model-confidence.test.mjs`, named accounting case in `model.test.mjs` |
 | Release requirements and detection planning | `model/release/index.ts`, `model/detection/acceptance.ts` | `model-acceptance.test.mjs`, `economic-release.test.mjs` |
 | Release completion and panic reporting | `model/release/report.ts` | `model.test.mjs` (release panic) |
 | Forecasts and continuation simulations | `model/forecast/forecast.ts`, `simulation.ts` | `model-forecast.test.mjs` |

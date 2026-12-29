@@ -5,7 +5,8 @@ import type {InvestmentQueue} from '../investment-queue.js';
 import type {
   ImplementationExecution,
   ImplementationNeed,
-  ImplementationProgress,
+  ImplementationExecutedEvent,
+  InvestmentListener,
   InvestmentContext,
   Project,
   ResolutionContext,
@@ -19,6 +20,7 @@ interface WorkContext {
   readonly queue: InvestmentQueue;
   readonly state: Project;
   readonly acceptance: WorkAcceptance;
+  readonly listeners: readonly InvestmentListener[];
   canBuild(): boolean;
   start(): void;
   duringImplementation(effort: number, amount: number): void;
@@ -26,7 +28,7 @@ interface WorkContext {
 }
 
 /** Coordinates identified implementation and progress shared across needs. */
-export class ImplementationWork {
+export class ImplementationWork implements InvestmentListener<ImplementationExecutedEvent> {
   private readonly factory;
   private readonly implementationExecution: ImplementationExecution;
   private readonly discovery: Random;
@@ -38,8 +40,6 @@ export class ImplementationWork {
   private nextBuildUnit = 1;
   private carriedRate: number | null = null;
   private activeImplementation?: ImplementationNeed;
-  private built = 0;
-  private effort = 0;
 
   constructor(
     private readonly configuration: ImplementationConfig,
@@ -56,7 +56,7 @@ export class ImplementationWork {
         project.state.completeWork(amount);
         project.acceptance.recordWork(amount);
       },
-      complete: (need, progress, context) => this.complete(need, progress, context),
+      listeners: [...project.listeners, this],
     };
     this.factory = createImplementationFactory(configuration, seed, {
       nextImplementationIndex: () => this.addedCount,
@@ -123,14 +123,6 @@ export class ImplementationWork {
 
   get resolvedStories(): StoryResolution[] {
     return this.resolved.map(story => ({...story}));
-  }
-
-  get builtUnits(): number {
-    return this.built;
-  }
-
-  get buildingEffort(): number {
-    return this.effort;
   }
 
   snapshot() {
@@ -268,14 +260,8 @@ export class ImplementationWork {
         this.seed, Math.trunc(this.nextBuildUnit), this.configuration.buildVariability);
   }
 
-  private complete(
-    need: ImplementationNeed,
-    progress: ImplementationProgress,
-    context: InvestmentContext,
-  ): void {
-    const {amount, effort, resolution} = progress;
-    this.effort += effort;
-    this.built += amount;
+  onExecuted(event: ImplementationExecutedEvent, context: InvestmentContext): void {
+    const {investment: need, amount, resolution} = event;
     this.totalBuiltUnits += amount;
     this.activeImplementation = resolution ? undefined : need;
     if (resolution) {

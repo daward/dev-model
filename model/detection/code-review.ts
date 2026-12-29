@@ -1,10 +1,16 @@
 import {check, complexityAdjustedSize, sum} from '../common.js';
 import {Channel} from '../types.js';
-import type {Investment, InvestmentAvailability, InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
+import type {Investment, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener, DiscoveryContext, NeedFactory, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
 import {Random, seedOf} from '../random.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';
+
+interface CodeReviewExecutedEvent extends InvestmentExecutionEvent {
+  readonly kind: 'codeReview';
+  readonly accepted: number;
+  readonly found: number;
+}
 
 interface ReviewDependencies {
   readonly confidence: ProjectConfidence;
@@ -12,10 +18,12 @@ interface ReviewDependencies {
   elapsed(): number;
   remainingWork(): number;
   readonly random?: Random;
+  readonly listeners?: readonly InvestmentListener<CodeReviewExecutedEvent>[];
 }
 
 /** Custom review execution can retain its original discovery callback. */
 export type ReviewExecution = ReviewDependencies & (
+  {questionFactory: Pick<NeedFactory, 'discoverQuestion'>; discoveryContext(): DiscoveryContext} |
   {addDiscoveredQuestion(channel: Channel, random: Random): void} |
   {discoverQuestions(channel: Channel, expected: number): number}
 );
@@ -39,6 +47,7 @@ export class CodeReview implements Investment, WorkAcceptance {
   private pendingArea = 0;
   private readonly feedbackProbability: number;
   private readonly feedbackRandom: Random;
+  private readonly listeners: readonly InvestmentListener<CodeReviewExecutedEvent>[];
   // Observed team-61 gross review-session P90/P10 = 147.2/6, rounded.
   private readonly maxCostMultiplier = 24.5;
 
@@ -49,6 +58,7 @@ export class CodeReview implements Investment, WorkAcceptance {
     seed = 0,
   ) {
     this.feedbackRandom = execution?.random ?? new Random(seedOf(seed, 16, 1));
+    this.listeners = execution?.listeners?.slice() ?? [];
     this.minimumCost = configuration.minimumCost;
     this.rate = configuration.discoveryRate;
     this.buildingRate = configuration.buildingRate;
@@ -213,14 +223,24 @@ export class CodeReview implements Investment, WorkAcceptance {
     const cost = this.cost(batch.workUnits, complexity);
     project.spend(cost, () => this.dependencies.confidence.elapse(cost));
     this.spentEffort += cost;
+    for (const listener of this.listeners) {
+      listener.onSpent?.({investment: this, kind: 'codeReview', effort: cost});
+    }
     const {confidence} = this.dependencies;
     const expected = this.applyDetection(
         confidence.channel(Channel.ExistingHow),
         confidence.scope(Channel.ExistingHow),
         batch.feedbackOpportunities);
-    const found = this.discoverQuestions(expected);
+    const found = this.discoverQuestions(expected, project);
     this.pendingReviews.shift();
     this.reviewedBatches++;
+    const event: CodeReviewExecutedEvent = {
+      investment: this, kind: 'codeReview', completed: false, effort: cost,
+      accepted: batch.workUnits, found,
+    };
+    for (const listener of this.listeners) {
+      listener.onExecuted?.(event, project);
+    }
     project.log('code_review', {accepted: batch.workUnits, found, cost, ...complexity});
   }
 
@@ -260,18 +280,25 @@ export class CodeReview implements Investment, WorkAcceptance {
           opportunities / this.buildingRate, confidence.scope(Channel.ExistingHow));
       project.log('incidental', {
         channel: Channel.ExistingHow,
-        found: this.discoverQuestions(expected),
+        found: this.discoverQuestions(expected, project),
       });
     }
   }
 
-  private discoverQuestions(expected: number): number {
+  private discoverQuestions(expected: number, project: InvestmentContext): number {
     const execution = this.dependencies;
     if ('discoverQuestions' in execution) {
       return execution.discoverQuestions(Channel.CodeReview, expected);
     }
     return execution.confidence.channel(Channel.CodeReview).discoverQuestions(
-        expected, random => execution.addDiscoveredQuestion(Channel.CodeReview, random));
+        expected, random => {
+          if ('addDiscoveredQuestion' in execution) {
+            execution.addDiscoveredQuestion(Channel.CodeReview, random);
+          } else {
+            project.add(execution.questionFactory.discoverQuestion(
+                Channel.CodeReview, random, execution.discoveryContext()));
+          }
+        });
   }
 
   /** Probability of discovering an existing-how hidden need during review. */

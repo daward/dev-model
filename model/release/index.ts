@@ -1,4 +1,3 @@
-import {bestBy} from '../common.js';
 import type {AlignmentNeed, Investment, InvestmentContext, ReleaseRule, ResolutionContext} from '../types.js';
 
 export {ReleaseReport} from './report.js';
@@ -30,34 +29,39 @@ export class ReleasePolicy implements ReleaseRule {
   /** Perform work required for release, or confirm the project can be released. */
   prepareRelease(
     state: {
-      questions(): readonly AlignmentNeed[];
-      context: ResolutionContext;
+      nextRequiredInvestment(): Investment | undefined;
+      openQuestions(): number;
       confidence: {meetsConfidence(target: number): boolean};
       detection: {releaseInvestments(target: number): Investment[]};
     },
     project: InvestmentContext,
   ): boolean {
-    const {questions, context, confidence, detection} = state;
-    const eligible = questions().filter(need => this.requiresResolution(need, context));
-    if (eligible.length) {
-      const investment = bestBy(eligible, need => this.legacyDecision
-          ? -need.cost()
-          : this.consequenceValue(need, context) - this.resolutionPriority * need.cost())
-          ?? eligible[0];
+    const {nextRequiredInvestment, openQuestions, confidence, detection} = state;
+    const investment = nextRequiredInvestment();
+    if (investment) {
       investment.execute(project);
       return false;
     }
     if (confidence.meetsConfidence(this.confidenceTarget)) {
       return true;
     }
-    const count = questions().length;
+    const count = openQuestions();
     for (const investment of detection.releaseInvestments(this.confidenceTarget)) {
       investment.execute(project);
-      if (questions().length !== count) {
+      if (openQuestions() !== count) {
         break;
       }
     }
     return false;
+  }
+
+  releaseValue(need: AlignmentNeed, context: ResolutionContext): number | undefined {
+    if (!this.requiresResolution(need, context)) {
+      return undefined;
+    }
+    return this.legacyDecision
+        ? -need.cost()
+        : this.consequenceValue(need, context) - this.resolutionPriority * need.cost();
   }
 
   consequenceValue(need: AlignmentNeed, context: ResolutionContext): number {

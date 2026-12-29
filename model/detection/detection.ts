@@ -1,13 +1,19 @@
 import {Channel, isExisting} from '../types.js';
-import type {Random} from '../random.js';
-import type {Detection, InvestmentAvailability, InvestmentContext} from '../types.js';
+import type {Detection, DiscoveryContext, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener, NeedFactory} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';
 
+export interface DetectionExecutedEvent extends InvestmentExecutionEvent {
+  readonly kind: 'detection';
+  readonly channel: Channel;
+  readonly found: number;
+}
+
 export interface DetectionExecution {
   readonly confidence: ProjectConfidence;
-  addDiscoveredQuestion(channel: Channel, random: Random): void;
-  recordEffort(channel: Channel, effort: number): void;
+  readonly questionFactory: Pick<NeedFactory, 'discoverQuestion'>;
+  discoveryContext(): DiscoveryContext;
+  readonly listeners: readonly InvestmentListener<DetectionExecutedEvent>[];
   reconcileScope(): void;
   discoverImplementation(probability: number): void;
 }
@@ -28,6 +34,7 @@ export class DetectionInvestment implements Detection {
   readonly kind = 'detection';
   readonly channel: Channel;
   private quote?: DetectionQuote;
+  private readonly listeners: readonly InvestmentListener<DetectionExecutedEvent>[];
 
   constructor(
     private readonly source: DetectionChannel,
@@ -36,6 +43,7 @@ export class DetectionInvestment implements Detection {
     private readonly opportunity: DetectionOpportunity = {availability: () => 'optional'},
   ) {
     this.channel = source.id;
+    this.listeners = detection.listeners.slice();
   }
 
   availability(): InvestmentAvailability {
@@ -56,7 +64,7 @@ export class DetectionInvestment implements Detection {
     const {confidence} = detection;
     const overhead = this.source.setupCost;
     project.spend(overhead, () => confidence.elapse(overhead));
-    detection.recordEffort(this.channel, overhead);
+    this.notifySpent(overhead);
 
     const actualScope = confidence.actualScope(this.channel);
     const scale = confidence.tracksActualScope && !isExisting(this.channel)
@@ -65,9 +73,11 @@ export class DetectionInvestment implements Detection {
     const estimated = this.opportunity.physicalEffort ? quote.effort / scale : quote.effort;
     const expected = project.spend(effort, () =>
       confidence.detectDuringEffort(this.channel, effort));
-    detection.recordEffort(this.channel, effort);
-    const found = this.source.discoverQuestions(expected, random =>
-      detection.addDiscoveredQuestion(this.channel, random));
+    this.notifySpent(effort);
+    const found = this.source.discoverQuestions(expected, random => {
+      project.add(detection.questionFactory.discoverQuestion(
+          this.channel, random, detection.discoveryContext()));
+    });
     if ((this.channel === Channel.ExistingWhat || this.channel === Channel.FutureWhat) &&
         confidence.tracksActualScope && confidence.scopeKnown(1e-10)) {
       detection.reconcileScope();
@@ -85,5 +95,18 @@ export class DetectionInvestment implements Detection {
     }
     this.quote = undefined;
     this.opportunity.afterExecution?.();
+    const event: DetectionExecutedEvent = {
+      investment: this, kind: this.kind, completed: false,
+      channel: this.channel, effort: effort + overhead, found,
+    };
+    for (const listener of this.listeners) {
+      listener.onExecuted?.(event, project);
+    }
+  }
+
+  private notifySpent(effort: number): void {
+    for (const listener of this.listeners) {
+      listener.onSpent?.({investment: this, kind: this.kind, channel: this.channel, effort});
+    }
   }
 }

@@ -2,7 +2,7 @@ import {Channel} from '../types.js';
 import type {ImplementationConfig} from './types.js';
 import {check} from '../common.js';
 import {Random, seedOf} from '../random.js';
-import type {ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
+import type {ImplementationExecutedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -109,6 +109,7 @@ class Implementation implements ImplementationNeed {
   private effort = 0;
   readonly complexity: NeedComplexity;
   readonly #execution?: ImplementationExecution;
+  readonly #listeners: readonly InvestmentListener<ImplementationExecutedEvent>[];
 
   constructor(
     amount: number,
@@ -121,6 +122,7 @@ class Implementation implements ImplementationNeed {
     execution?: ImplementationExecution,
   ) {
     this.#execution = execution;
+    this.#listeners = execution?.listeners.slice() ?? [];
     this.amount = amount;
     this.remainingAmount = amount;
     this.buildingCost = amount / project.buildingRate;
@@ -184,8 +186,17 @@ class Implementation implements ImplementationNeed {
       execution.duringImplementation(cost, amount);
       execution.recordProgress(amount);
     });
+    for (const listener of this.#listeners) {
+      listener.onSpent?.({investment: this, kind: this.kind, effort: cost});
+    }
     const resolution = this.recordProgress(amount, cost);
-    execution.complete(this, {amount, effort: cost, resolution}, project);
+    const event: ImplementationExecutedEvent = {
+      investment: this, kind: this.kind, effort: cost, amount,
+      completed: !!resolution, resolution,
+    };
+    for (const listener of this.#listeners) {
+      listener.onExecuted?.(event, project);
+    }
   }
 
   private recordProgress(amount: number, effort: number): StoryResolution | undefined {
