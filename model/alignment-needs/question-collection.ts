@@ -1,5 +1,5 @@
 import {sum} from '../common.js';
-import type {ModelConfiguration} from '../config.js';
+import type {QuestionConfig} from './types.js';
 import type {DiscoveryStreams, Random} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
 import {Channel, channelRecord} from '../types.js';
@@ -38,7 +38,7 @@ export class QuestionCollection {
   private readonly discoveries = channelRecord(() => 0);
 
   constructor(
-    private readonly configuration: Pick<ModelConfiguration, 'project' | 'resolution'>,
+    private readonly configuration: QuestionConfig,
     private readonly seed: number,
     private readonly project: QuestionContext,
     private readonly implementation: ImplementationWork,

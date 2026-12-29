@@ -2,21 +2,6 @@ import type {ChannelValues} from '../types.js';
 
 export type DetectionTrigger = 'economic' | 'progress' | 'time';
 
-export interface ProjectConfig {
-  readonly actualScope: number;
-  readonly initialAcceptedWork: number;
-  readonly initialUnderstoodScope?: number;
-  readonly fixedScope: boolean;
-  readonly capacity: number;
-}
-
-export interface ImplementationConfig {
-  readonly buildingRate: number;
-  readonly buildVariability: number;
-  readonly requirementsComplexity: number;
-  readonly codeComplexity: number;
-}
-
 export interface ConfidenceConfig {
   readonly initialExistingConfidence: number | null;
   readonly initialFutureConfidence: number | null;
@@ -26,7 +11,6 @@ export interface ConfidenceConfig {
   readonly riskTransferOnBuild: boolean;
 }
 
-/** Resolved settings needed by a single channel, including its economic inputs. */
 export interface DetectionChannelConfig {
   readonly setupCost: number;
   readonly effectiveness: number;
@@ -48,14 +32,6 @@ export interface DetectionConfig {
   readonly channels: Readonly<ChannelValues<DetectionChannelConfig>>;
 }
 
-export interface ResolutionConfig {
-  readonly setupCost: number;
-  readonly resolutionRate: number;
-  readonly priority: number;
-  readonly scopeChangeMagnitude: number;
-  readonly buildingRate: number;
-}
-
 export interface CodeReviewConfig {
   readonly required: boolean;
   readonly minimumCost: number;
@@ -67,27 +43,7 @@ export interface CodeReviewConfig {
   readonly feedbackProbability: number;
 }
 
-export interface ReleaseConfig {
-  readonly strict: boolean;
-  readonly confidenceTarget: number;
-  readonly legacyDecision: boolean;
-  readonly buildingRate: number;
-  readonly resolutionPriority: number;
-}
-
 export interface DetectionPolicyConfig {
   readonly trigger: DetectionTrigger;
   readonly interval?: number;
-}
-
-/** Immutable settings grouped by the domain that consumes them. */
-export interface ModelConfiguration {
-  readonly project: ProjectConfig;
-  readonly implementation: ImplementationConfig;
-  readonly confidence: ConfidenceConfig;
-  readonly detection: DetectionConfig;
-  readonly resolution: ResolutionConfig;
-  readonly codeReview: CodeReviewConfig;
-  readonly release: ReleaseConfig;
-  readonly detectionPolicy: DetectionPolicyConfig;
 }

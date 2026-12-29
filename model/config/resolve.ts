@@ -2,7 +2,27 @@ import {check} from '../common.js';
 import {Channel, channelRecord, isExisting} from '../types.js';
 import {hasFixedScope} from './legacy.js';
 import type {Config} from './legacy.js';
-import type {ModelConfiguration} from './domains.js';
+import type {ProjectConfig} from '../project.js';
+import type {ImplementationConfig, ResolutionConfig} from '../alignment-needs/index.js';
+import type {
+  CodeReviewConfig,
+  ConfidenceConfig,
+  DetectionConfig,
+  DetectionPolicyConfig,
+} from '../detection/index.js';
+import type {ReleaseConfig} from '../release/index.js';
+
+/** Immutable settings grouped by the domain that consumes them. */
+export interface ModelConfiguration {
+  readonly project: ProjectConfig;
+  readonly implementation: ImplementationConfig;
+  readonly confidence: ConfidenceConfig;
+  readonly detection: DetectionConfig;
+  readonly resolution: ResolutionConfig;
+  readonly codeReview: CodeReviewConfig;
+  readonly release: ReleaseConfig;
+  readonly detectionPolicy: DetectionPolicyConfig;
+}
 
 /** The confidence decay parameter is referenced to a ten-person team. */
 export function effectiveConfidenceDecay(

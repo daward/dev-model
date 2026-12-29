@@ -1,5 +1,4 @@
 import {check} from './common.js';
-import type {ModelConfiguration} from './config.js';
 import type {SimulationOptions} from './types.js';
 
 /** Tracks paid effort and elapsed time, including unpaid waiting. */
@@ -12,7 +11,15 @@ export class Expenditure {
   private day: number;
 
   constructor(
-    configuration: Pick<ModelConfiguration, 'project' | 'implementation'>,
+    configuration: {
+      readonly project: {
+        readonly capacity: number;
+        readonly actualScope: number;
+      };
+      readonly implementation: {
+        readonly buildingRate: number;
+      };
+    },
     options: Pick<SimulationOptions, 'snapshot' | 'budget'>,
   ) {
     this.capacity = configuration.project.capacity;

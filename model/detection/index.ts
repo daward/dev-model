@@ -1,4 +1,12 @@
 /** Public boundary of detection. */
+export type {
+  CodeReviewConfig,
+  ConfidenceConfig,
+  DetectionChannelConfig,
+  DetectionConfig,
+  DetectionPolicyConfig,
+  DetectionTrigger,
+} from './types.js';
 export {CodeReview, createWorkAcceptance} from './code-review.js';
 export type {ReviewExecution} from './code-review.js';
 export {DetectionChannel, createDetectionChannels} from './channel.js';

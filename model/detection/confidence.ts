@@ -1,4 +1,5 @@
-import type {ModelConfiguration} from '../config.js';
+import type {ProjectConfig} from '../project.js';
+import type {ConfidenceConfig, DetectionConfig} from './types.js';
 import {Channel, channelRecord, detectionChannels, isExisting} from '../types.js';
 import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../types.js';
 import {createDetectionChannels} from './channel.js';
@@ -18,7 +19,11 @@ export class ProjectConfidence {
   readonly tracksActualScope: boolean;
 
   constructor(
-    private readonly configuration: Pick<ModelConfiguration, 'project' | 'confidence' | 'detection'>,
+    private readonly configuration: {
+      readonly project: Pick<ProjectConfig, 'actualScope' | 'fixedScope'>;
+      readonly confidence: ConfidenceConfig;
+      readonly detection: DetectionConfig;
+    },
     private readonly project: ProjectExposure,
   ) {
     this.tracksActualScope = configuration.project.fixedScope;

@@ -1,7 +1,7 @@
 import {Channel} from '../types.js';
 import type {QuestionStatistics} from '../types.js';
 import {sum} from '../common.js';
-import type {ResolutionConfig} from '../config.js';
+import type {ResolutionConfig} from './types.js';
 import type {Random} from '../random.js';
 
 interface ScopeChange {

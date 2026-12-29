@@ -1,4 +1,4 @@
-import type {ModelConfiguration} from '../config.js';
+import type {QuestionConfig} from './types.js';
 import {Streams, seedOf} from '../random.js';
 import {detectionChannels} from '../types.js';
 import type {
@@ -12,7 +12,7 @@ import {questionStatistics} from './question-distribution.js';
 
 /** Audit delivery quality using the observed needs and sampled latent needs. */
 export function auditDelivery(
-  configuration: Pick<ModelConfiguration, 'project' | 'resolution'>,
+  configuration: QuestionConfig,
   state: {
     acceptedWork: number;
     understoodScope: number;

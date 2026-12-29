@@ -1,10 +1,7 @@
 import {check} from '../common.js';
 import type {DetectionOpportunity} from './detection.js';
-import type {
-  DetectionPolicyConfig,
-  ExaminationPolicyState,
-  DetectionTrigger,
-} from '../config.js';
+import type {DetectionPolicyState} from '../types.js';
+import type {DetectionPolicyConfig, DetectionTrigger} from './types.js';
 interface DetectionPeriodEvent {
   readonly action: 'examination_period_start' | 'examination_period_end';
   readonly details: Record<string, number>;
@@ -22,7 +19,7 @@ export class DetectionPolicy {
   constructor(
     configuration: DetectionPolicyConfig,
     hasSnapshot: boolean,
-    restored?: ExaminationPolicyState,
+    restored?: DetectionPolicyState,
   ) {
     this.trigger = configuration.trigger;
     const interval = configuration.interval;
@@ -52,7 +49,7 @@ export class DetectionPolicy {
   private validate(
     interval: number | undefined,
     hasSnapshot: boolean,
-    restored?: ExaminationPolicyState,
+    restored?: DetectionPolicyState,
   ): void {
     check(
         ['economic', 'progress', 'time'].includes(this.trigger) &&
@@ -170,7 +167,7 @@ export class DetectionPolicy {
     };
   }
 
-  snapshot(): ExaminationPolicyState | undefined {
+  snapshot(): DetectionPolicyState | undefined {
     return this.scheduled
         ? {
           next: this.next,

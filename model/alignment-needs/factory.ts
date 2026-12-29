@@ -1,4 +1,5 @@
-import type {ModelConfiguration} from '../config.js';
+import type {ProjectConfig} from '../project.js';
+import type {ImplementationConfig, ResolutionConfig} from './types.js';
 import type {ImplementationExecution, ChannelValues, DetectionChannel, NeedFactory, NeedFactoryContext, ReleaseRule} from '../types.js';
 import {createImplementationFactory} from './implementation.js';
 import {createQuestionFactory} from './question.js';
@@ -6,7 +7,11 @@ import type {QuestionExecution} from './question.js';
 
 /** Construct complete needs using the model's discovery and sizing rules. */
 export function createNeedFactory(
-  configuration: Pick<ModelConfiguration, 'project' | 'implementation' | 'resolution'>,
+  configuration: {
+    readonly project: Pick<ProjectConfig, 'initialAcceptedWork' | 'actualScope' | 'fixedScope'>;
+    readonly implementation: ImplementationConfig;
+    readonly resolution: ResolutionConfig;
+  },
   seed: number,
   project: NeedFactoryContext & {
     releasePolicy: ReleaseRule;

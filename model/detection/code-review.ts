@@ -2,7 +2,7 @@ import {check, complexityAdjustedSize, sum} from '../common.js';
 import {Channel} from '../types.js';
 import type {Investment, InvestmentAvailability, InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
 import type {Random} from '../random.js';
-import type {CodeReviewConfig} from '../config.js';
+import type {CodeReviewConfig} from './types.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';
 

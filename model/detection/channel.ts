@@ -1,6 +1,6 @@
 import {Channel, channelRecord, isExisting} from '../types.js';
 import {check, complexityAdjustedSize, bestBy} from '../common.js';
-import type {DetectionChannelConfig, DetectionConfig} from '../config.js';
+import type {DetectionChannelConfig, DetectionConfig} from './types.js';
 import {DETECTION_REFERENCE_SIZE} from './configuration.js';
 import {DetectionInvestment} from './detection.js';
 import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './detection.js';

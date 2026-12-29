@@ -4,16 +4,4 @@ export type {Config, Policy, ExaminationTrigger, ExaminationPolicyState} from '.
 export {
   effectiveConfidenceDecay, resolveConfiguration, validateConfiguration,
 } from './config/resolve.js';
-export type {
-  CodeReviewConfig,
-  ConfidenceConfig,
-  DetectionChannelConfig,
-  DetectionConfig,
-  DetectionPolicyConfig,
-  DetectionTrigger,
-  ImplementationConfig,
-  ModelConfiguration,
-  ProjectConfig,
-  ReleaseConfig,
-  ResolutionConfig,
-} from './config/domains.js';
+export type {ModelConfiguration} from './config/resolve.js';

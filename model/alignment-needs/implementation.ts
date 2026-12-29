@@ -1,5 +1,5 @@
 import {Channel} from '../types.js';
-import type {ImplementationConfig} from '../config.js';
+import type {ImplementationConfig} from './types.js';
 import {check} from '../common.js';
 import {Random, seedOf} from '../random.js';
 import type {ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';

@@ -1,6 +1,13 @@
 import {bestBy} from '../common.js';
 import type {AlignmentNeed, Investment, InvestmentContext, ReleaseRule, ResolutionContext} from '../types.js';
-import type {ReleaseConfig} from '../config.js';
+
+export interface ReleaseConfig {
+  readonly strict: boolean;
+  readonly confidenceTarget: number;
+  readonly legacyDecision: boolean;
+  readonly buildingRate: number;
+  readonly resolutionPriority: number;
+}
 
 /** Determines which known needs must be resolved before release. */
 export class ReleasePolicy implements ReleaseRule {

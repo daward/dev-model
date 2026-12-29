@@ -1,11 +1,8 @@
-import type {DetectionTrigger} from './domains.js';
+import type {DetectionTrigger} from '../detection/index.js';
+import type {DetectionPolicyState} from '../types.js';
 
 export type ExaminationTrigger = DetectionTrigger;
-export interface ExaminationPolicyState {
-  next: number;
-  active: boolean;
-  reviewed?: boolean;
-}
+export type ExaminationPolicyState = DetectionPolicyState;
 export type Policy = 'legacy' | 'net_value';
 /** Historical field names are retained for existing saved scenarios and reports. */
 export interface Config {

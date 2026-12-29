@@ -1,5 +1,13 @@
 import type {Project} from './types.js';
 
+export interface ProjectConfig {
+  readonly actualScope: number;
+  readonly initialAcceptedWork: number;
+  readonly initialUnderstoodScope?: number;
+  readonly fixedScope: boolean;
+  readonly capacity: number;
+}
+
 /** A project owns its fixed target, current understanding and completed work. */
 export function createProject(initial: {
   actualScope: number;

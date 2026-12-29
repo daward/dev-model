@@ -1,5 +1,5 @@
 import {check, sum} from '../common.js';
-import type {ImplementationConfig} from '../config.js';
+import type {ImplementationConfig} from './types.js';
 import {buildMultiplier, Random, seedOf} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
 import type {

@@ -1,4 +1,3 @@
-import type {ExaminationPolicyState} from './config.js';
 import type {Random} from './random.js';
 
 /** Stable channel indices used by saved configurations, snapshots and results. */
@@ -258,6 +257,12 @@ export interface ReviewSnapshot {
   unsubmittedReviewOpportunities?: number;
 }
 
+export interface DetectionPolicyState {
+  next: number;
+  active: boolean;
+  reviewed?: boolean;
+}
+
 /**
  * State from which a simulation can resume, independent of the format
  * used by external APIs or saved data.
@@ -284,7 +289,7 @@ export interface Snapshot extends ReviewSnapshot {
   implementation?: ImplementationSnapshot;
   /** Building-rate multiplier carried over from a partially built unit. */
   carriedBuildRate?: number | null;
-  examinationPolicyState?: ExaminationPolicyState;
+  examinationPolicyState?: DetectionPolicyState;
 }
 
 /** Observed state when expenditure first reaches a requested threshold. */
