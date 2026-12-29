@@ -1,52 +1,49 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config} from '../dist/model.js';
-import {resolveConfiguration} from '../dist/model/config.js';
-import {Channel, detectionChannels} from '../dist/model/common/types.js';
-import {DetectionChannel} from '../dist/model/detection/index.js';
-import {acceptancePlan} from '../dist/model/detection/acceptance.js';
+import {config,simulateProject} from '../dist/model.js';
+import {DetectionProjection} from '../dist/model/detection/projection.js';
+import {defaultJob} from '../dist/ui/presets.js';
+import {scenarioConfig} from '../dist/ui/configuration.js';
 
 const goal=-Math.log(.9);
-function detections(p,sizes,h){
- // The original fixtures supply detection sizes directly, not scope.
- const configuration=resolveConfiguration({...p,requirements_complexity:1,code_complexity:1});
- return sizes.map((scope,id)=>new DetectionChannel(
-  configuration.detection.channels[id],id,{scope,expectedHiddenNeeds:h[id]}).projection(scope));
-}
-function checkPlan(exams,h,plan){
- assert.ok(plan,'expected feasible plan');
- const state=h.slice();
- for(const {channel,totalCost} of plan){
-  const setup=exams[channel].setupCost;
-  assert.ok(totalCost>=setup);
-  for(const id of detectionChannels){
-   const exam=exams[id];
-   state[id]=id===channel
-    ? exam.project(exam.hiddenNeedsAfterWaiting(state[id],setup),totalCost-setup).remainingHiddenNeeds
-    : exam.hiddenNeedsAfterWaiting(state[id],totalCost);
+const projection=(rate,setupCost=0,dailyDecay=0)=>new DetectionProjection({
+  size:1,rate,setupCost,dailyDecay,capacity:10,
+});
+
+test('release effort does not force equal confidence targets on an expensive and cheap channel',()=>{
+  const expensive=projection(.001),cheap=projection(.5);
+  const estimate=expensive.combinedEffortToReach(.07,cheap,.07,goal);
+  const cheaperChannelOnly=Math.log(.07/(goal-.07))/.5;
+  assert.ok(Math.abs(estimate-cheaperChannelOnly)<1e-10);
+});
+
+test('there is no outstanding detection effort for a pair already meeting its combined target',()=>{
+  assert.equal(projection(1).combinedEffortToReach(.09,projection(1),.01,goal),0);
+});
+
+test('release effort estimate can use both channels without inventing equal individual targets',()=>{
+  const a=projection(1,.25),b=projection(.5,.25);
+  const estimated=a.combinedEffortToReach(.4,b,.3,goal);
+  const remaining=goal/3;
+  const expected=.5+Math.log(.4/remaining)+Math.log(.3/(goal-remaining))/.5;
+  assert.ok(Math.abs(estimated-expected)<1e-10);
+});
+
+test('the ordinary investment queue completes required detection even after implementation is finished',()=>{
+  const p=config({T0:50,R:5});
+  const result=simulateProject(p,1,{budget:p.T0*5,trace:true});
+  assert.ok(result.confidence.existing>=p.CG-1e-10);
+  assert.ok(result.confidence.future>=p.CG-1e-10);
+  assert.equal(result.alignmentNeeds.openQuestions,0);
+  assert.ok(result.release.panicEffort>0);
+});
+
+test('release detection remains available for economic and scheduled processes',()=>{
+  const job=defaultJob();
+  for(const scenario of job.scenarios){
+    const p=scenarioConfig(job,scenario);
+    const result=simulateProject(p,65,{budget:p.T0*5});
+    assert.ok(result.confidence.existing>=p.CG-1e-10,scenario.name);
+    assert.ok(result.confidence.future>=p.CG-1e-10,scenario.name);
   }
- }
- assert.ok(state[Channel.ExistingWhat]+state[Channel.ExistingHow]<=goal+1e-10);
- assert.ok(state[Channel.FutureWhat]+state[Channel.FutureHow]<=goal+1e-10);
- return plan.reduce((s,{totalCost})=>s+totalCost,0);
-}
-test('release acceptance can leave an expensive uncertainty channel above half the combined target',()=>{
- const p=config({CG:.9,confidence_decay:0,channels:[{cost:0,rate:.001},{cost:0,rate:1},{cost:0,rate:.5},{cost:0,rate:1}]});
- const h=[.07,0,0,.07,0],sizes=[1,1,1,1,1];
- const exams=detections(p,sizes,h);
- const plan=acceptancePlan(exams,h,p.CG);
- assert.deepEqual(plan.map(({channel})=>channel),[3]);
- const effort=checkPlan(exams,h,plan);
- assert.ok(effort<1.37, 'can meet the combined target cheaply');
-});
-test('release acceptance leaves a pair alone when combined confidence already meets target',()=>{
- const p=config({CG:.9,confidence_decay:0});
- const h=[.09,0,0,.01,0];
- assert.deepEqual(acceptancePlan(detections(p,[1,1,1,1,1],h),h,p.CG),[]);
-});
-test('release acceptance satisfies both pairs with decay and setup costs',()=>{
- const p=config({CG:.9,confidence_decay:.025,R:10,channels:[{cost:.25,rate:50},{cost:.25,rate:50},{cost:.25,rate:50},{cost:.25,rate:50}]});
- const h=[.3,.1,0,.4,.1],sizes=[20,1,1,20,1];
- const exams=detections(p,sizes,h);
- checkPlan(exams,h,acceptancePlan(exams,h,p.CG));
 });

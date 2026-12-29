@@ -135,12 +135,6 @@ export interface Detection extends Investment {
   readonly channel: Channel;
 }
 
-/** Detection effort selected for meeting release confidence. */
-export interface ReleaseDetection {
-  readonly channel: Channel;
-  readonly activeEffort: number;
-}
-
 /** A discovered piece of work, whether implementation or a question. */
 export interface AlignmentNeed extends Investment {
   readonly kind: 'implementation' | 'question';

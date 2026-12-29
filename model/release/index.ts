@@ -34,13 +34,12 @@ export class ReleasePolicy implements ReleaseRule {
   prepareRelease(
     state: {
       nextRequiredInvestment(): Investment | undefined;
-      openQuestions(): number;
+      nextInvestment(): Investment | undefined;
       confidence: {meetsConfidence(target: number): boolean};
-      detection: {releaseInvestments(target: number): Investment[]};
     },
     project: InvestmentContext,
   ): boolean {
-    const {nextRequiredInvestment, openQuestions, confidence, detection} = state;
+    const {nextRequiredInvestment, nextInvestment, confidence} = state;
     const investment = nextRequiredInvestment();
     if (investment) {
       investment.execute(project);
@@ -49,13 +48,11 @@ export class ReleasePolicy implements ReleaseRule {
     if (confidence.meetsConfidence(this.confidenceTarget)) {
       return true;
     }
-    const count = openQuestions();
-    for (const investment of detection.releaseInvestments(this.confidenceTarget)) {
-      investment.execute(project);
-      if (openQuestions() !== count) {
-        break;
-      }
+    const next = nextInvestment();
+    if (!next) {
+      throw Error('resource limit');
     }
+    next.execute(project);
     return false;
   }
 

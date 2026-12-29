@@ -1,10 +1,8 @@
 import {Channel, detectionChannels} from '../common/types.js';
-import {channelRecord} from '../common/channels.js';
 import type {NeedFactory} from '../common/types.js';
 import type {CodeReview} from './code-review.js';
 import type {DetectionExecution} from './detection.js';
 import type {DetectionPolicy} from './policy.js';
-import {planReleaseDetection} from './acceptance.js';
 
 interface InvestmentSources {
   readonly needs: Pick<NeedFactory, 'estimateQuestion'>;
@@ -17,6 +15,7 @@ export class DetectionFactory {
     private readonly execution: DetectionExecution,
     private readonly project: InvestmentSources,
     private readonly policy: DetectionPolicy,
+    private readonly release: {confidenceTarget: number; readyForRelease(): boolean},
   ) {}
 
   investments() {
@@ -25,6 +24,9 @@ export class DetectionFactory {
       project: this.execution.state.resolutionContext(),
       needs: this.project.needs,
       codeReview: this.project.acceptance,
+      confidence,
+      confidenceTarget: this.release.confidenceTarget,
+      requiredForRelease: this.release.readyForRelease(),
     });
     const state = this.execution.state;
     const requiresDiscovery = () => state.remainingWork > 1e-9 && state.identifiedWork <= 1e-9;
@@ -33,21 +35,7 @@ export class DetectionFactory {
         this.policy.implementationDiscoveryOpportunity(requiresDiscovery));
     const opportunities = detectionChannels.map(channel =>
       confidence.channel(channel).investment(
-          context, this.execution, this.policy.opportunity(requiresDiscovery)));
+          context, this.execution, this.policy.opportunity(requiresDiscovery, () => this.release.readyForRelease())));
     return [...opportunities, ...(implementationDiscovery ? [implementationDiscovery] : [])];
-  }
-
-  releaseInvestments(target: number) {
-    const {confidence} = this.execution;
-    const plan = planReleaseDetection(channelRecord(id => ({
-      channel: confidence.channel(id),
-      scope: confidence.actualScope(id),
-    })), target);
-    return plan.map(({channel, activeEffort}) =>
-      confidence.channel(channel).investmentForEffort(
-          activeEffort, this.execution, {
-            availability: () => 'optional',
-            physicalEffort: true,
-          }));
   }
 }

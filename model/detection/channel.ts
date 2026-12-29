@@ -8,12 +8,16 @@ import {DetectionInvestment} from './detection.js';
 import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
+import type {ProjectConfidence} from './confidence.js';
 import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ImplementationNeed, ResolutionContext} from '../common/types.js';
 
 interface DetectionContext {
   readonly project: ResolutionContext;
   readonly needs: Pick<NeedFactory, 'estimateQuestion'>;
   readonly codeReview: Pick<CodeReview, 'discoveryProbability'>;
+  readonly confidence: ProjectConfidence;
+  readonly confidenceTarget: number;
+  readonly requiredForRelease: boolean;
 }
 
 interface InitialExposure {
@@ -184,29 +188,32 @@ export class DetectionChannel implements ChannelContract {
     }, execution, opportunity);
   }
 
-  investmentForEffort(
-    effort: number,
-    execution: DetectionExecution,
-    opportunity: DetectionOpportunity,
-  ): Detection {
-    return new DetectionInvestment(this, () => ({effort, value: 0}), execution, opportunity);
-  }
-
   private quote(context: DetectionContext, checkpoint: boolean): DetectionQuote | undefined {
-    const {exposedWork, understoodScope} = context.project;
-    const scope = isExisting(this.id) ? exposedWork : understoodScope - exposedWork;
+    const {confidence, confidenceTarget, requiredForRelease} = context;
+    const scope = Math.max(0, confidence.scope(this.id));
     const projection = this.projection(scope);
-    if (scope <= 1e-9 || !projection.possible ||
-        (!checkpoint && this.expectedHiddenNeeds <= 0)) {
+    if ((!requiredForRelease && scope <= 1e-9) || !projection.possible) {
       return undefined;
     }
     const value = this.valuePerDiscovery(context);
     const priority = checkpoint ? 1 : this.priority;
-    const investments = projection.opportunities(this.expectedHiddenNeeds).map(
-        option => ({
-          effort: option.effort,
-          value: option.expectedDiscoveries * value - priority * option.cost,
-        }));
+    const estimates = projection.opportunities(this.expectedHiddenNeeds);
+    // The exact local confidence target is also a candidate, when attainable.
+    const total = projection.effortToReach(
+        this.expectedHiddenNeeds, confidence.detectionTarget(this.id, confidenceTarget));
+    if (Number.isFinite(total) && total > projection.setupCost) {
+      const effort = total - projection.setupCost;
+      estimates.push({effort, cost: total, expectedDiscoveries:
+          projection.project(this.expectedHiddenNeeds, effort, false).expectedDiscoveries});
+    }
+    const investments = confidence.releaseSavings(this.id, confidenceTarget, estimates).map(option => ({
+      effort: option.effort,
+      // Before release, value avoided rework and detection expenditure in
+      // person-days. Once detection is mandatory, favor savings per effort,
+      // even if none of the options has a positive net return.
+      value: requiredForRelease ? option.releaseSavings / option.cost
+        : option.expectedDiscoveries * value + option.releaseSavings - priority * option.cost,
+    }));
     return bestBy(investments, investment => investment.value);
   }
 

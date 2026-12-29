@@ -157,7 +157,11 @@ class Simulation {
     }, {
       needs: this.questionFactory,
       acceptance: this.acceptance,
-    }, this.detectionPolicy);
+    }, this.detectionPolicy, {
+      confidenceTarget: configuration.release.confidenceTarget,
+      readyForRelease: () => this.releasePolicy.readyForRelease(
+          this.project.remainingWork, this.acceptance.pendingWork),
+    });
     this.queue.add(this.acceptance);
     for (const investment of this.detectionFactory.investments()) {
       this.queue.add(investment);
@@ -362,9 +366,8 @@ class Simulation {
       if (this.releasePolicy.prepareRelease(
           {
             nextRequiredInvestment: () => this.queue.bestForRelease(),
-            openQuestions: () => this.project.openQuestionCount,
+            nextInvestment: () => this.queue.best(),
             confidence: this.confidence,
-            detection: this.detectionFactory,
           }, this.investmentContext)) {
         this.checkAccounting();
         return this.result(true);

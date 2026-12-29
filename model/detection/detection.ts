@@ -22,7 +22,6 @@ export interface DetectionExecution {
 export interface DetectionOpportunity {
   availability(): InvestmentAvailability;
   afterExecution?(): void;
-  readonly physicalEffort?: boolean;
 }
 
 export interface DetectionQuote {
@@ -70,8 +69,8 @@ export class DetectionInvestment implements Detection {
     const actualScope = confidence.actualScope(this.channel);
     const scale = confidence.tracksActualScope && !isExisting(this.channel)
         ? this.source.effortScale(confidence.scope(this.channel), actualScope) : 1;
-    const effort = this.opportunity.physicalEffort ? quote.effort : quote.effort * scale;
-    const estimated = this.opportunity.physicalEffort ? quote.effort / scale : quote.effort;
+    const effort = quote.effort * scale;
+    const estimated = quote.effort;
     const expected = project.spend(effort, () =>
       confidence.detectDuringEffort(this.channel, effort));
     this.notifySpent(effort);

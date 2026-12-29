@@ -4,6 +4,7 @@ import {channelRecord, isExisting} from '../common/channels.js';
 import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../common/types.js';
 import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';
+import type {DetectionEstimate, DetectionProjection} from './projection.js';
 
 interface ProjectExposure {
   readonly initialScope: number;
@@ -105,6 +106,62 @@ export class ProjectConfidence {
     const future = this.futureWhatHiddenNeeds
         + this.channels[Channel.FutureHow].expectedHiddenNeeds;
     return Math.max(existing, future) <= -Math.log(target) + 1e-10;
+  }
+
+  /** Target for this channel if its companion's uncertainty stays unchanged. */
+  detectionTarget(channel: Channel, confidenceTarget: number): number {
+    if (channel === Channel.CodeReview) {
+      throw Error('code review has no detection confidence target');
+    }
+    const companion = {
+      [Channel.ExistingWhat]: Channel.ExistingHow,
+      [Channel.ExistingHow]: Channel.ExistingWhat,
+      [Channel.FutureWhat]: Channel.FutureHow,
+      [Channel.FutureHow]: Channel.FutureWhat,
+    } as const;
+    return -Math.log(confidenceTarget) - this.channels[companion[channel]].expectedHiddenNeeds;
+  }
+
+  /** Value of the detection obligation removed by each offered investment. */
+  releaseSavings(
+    channel: Channel,
+    confidenceTarget: number,
+    estimates: readonly DetectionEstimate[],
+  ): (DetectionEstimate & {releaseSavings: number})[] {
+    const target = -Math.log(confidenceTarget);
+    // Use observed scope, not the unobserved actual remaining implementation.
+    const projections = channelRecord(id => this.channels[id].projection(Math.max(0, this.scope(id))));
+    const hidden = this.hiddenNeeds;
+    const before = this.releaseDetectionEffort(hidden, projections, target);
+    const setupCost = projections[channel].setupCost;
+    return estimates.map(estimate => {
+      const after = channelRecord(id => {
+        const projection = projections[id];
+        const decay = this.decayEnabled(id);
+        if (id === channel) {
+          return projection.project(
+              decay ? projection.hiddenNeedsAfterWaiting(hidden[id], setupCost) : hidden[id],
+              estimate.effort, decay).remainingHiddenNeeds;
+        }
+        return decay ? projection.hiddenNeedsAfterWaiting(hidden[id], estimate.cost) : hidden[id];
+      });
+      const remaining = this.releaseDetectionEffort(after, projections, target);
+      return {...estimate, releaseSavings: Number.isFinite(before) && Number.isFinite(remaining)
+        ? before - remaining : 0};
+    });
+  }
+
+  private releaseDetectionEffort(
+    hidden: ChannelValues<number>,
+    projections: ChannelValues<DetectionProjection>,
+    target: number,
+  ): number {
+    return projections[Channel.ExistingWhat].combinedEffortToReach(
+        hidden[Channel.ExistingWhat], projections[Channel.ExistingHow],
+        hidden[Channel.ExistingHow], target) +
+      projections[Channel.FutureWhat].combinedEffortToReach(
+        hidden[Channel.FutureWhat], projections[Channel.FutureHow],
+        hidden[Channel.FutureHow], target);
   }
 
   get understoodScope(): number {

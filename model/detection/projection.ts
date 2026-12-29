@@ -11,7 +11,7 @@ interface DiscoveryProjection {
   readonly expectedDiscoveries: number;
 }
 
-interface DetectionOpportunity {
+export interface DetectionEstimate {
   readonly effort: number;
   readonly cost: number;
   readonly expectedDiscoveries: number;
@@ -82,7 +82,7 @@ export class DetectionProjection {
   }
 
   /** Remaining expected hidden needs under indefinitely sustained detection. */
-  minimumHiddenNeeds(): number {
+  private minimumHiddenNeeds(): number {
     return this.possible ? this.decayPerEffort / this.ratePerEffort : Infinity;
   }
 
@@ -105,18 +105,41 @@ export class DetectionProjection {
         + 1e-8;
   }
 
-  /** Share of the remaining target that equalizes marginal effort in a pair. */
-  balancedShare(other: DetectionProjection, spare: number): number {
-    return spare * other.ratePerEffort
-        / (this.ratePerEffort + other.ratePerEffort);
+  /** Estimate outstanding effort against a combined confidence target.
+   * Ignore future decay in the obligation itself; projected investments account
+   * for decay during their expenditure. No detection order is selected here.
+   */
+  combinedEffortToReach(
+    hiddenNeeds: number,
+    other: DetectionProjection,
+    otherHiddenNeeds: number,
+    target: number,
+  ): number {
+    if (hiddenNeeds + otherHiddenNeeds <= target + 1e-12) {
+      return 0;
+    }
+    const candidates = [
+      this.effortWithoutDecay(hiddenNeeds, target - otherHiddenNeeds),
+      other.effortWithoutDecay(otherHiddenNeeds, target - hiddenNeeds),
+    ];
+    if (this.possible && other.possible) {
+      // Equal marginal costs when both channels are used, bounded by their
+      // current uncertainty. Also consider paying setup on only one channel.
+      const remaining = Math.max(Math.max(0, target - otherHiddenNeeds),
+          Math.min(hiddenNeeds, target * other.ratePerEffort /
+            (this.ratePerEffort + other.ratePerEffort)));
+      candidates.push(this.effortWithoutDecay(hiddenNeeds, remaining) +
+          other.effortWithoutDecay(otherHiddenNeeds, target - remaining));
+    }
+    return Math.min(...candidates);
   }
 
-  /** An incremental detection when the exact target cannot yet be met. */
-  incrementalEffort(expectedHiddenNeeds: number, target: number): number {
-    const total = this.effortToReach(expectedHiddenNeeds, target);
-    return Number.isFinite(total) && total > this.setupCost
-        ? total - this.setupCost
-        : 1 / this.ratePerEffort;
+  private effortWithoutDecay(hiddenNeeds: number, target: number): number {
+    if (hiddenNeeds <= target + 1e-12) {
+      return 0;
+    }
+    return target <= 0 || !this.possible ? Infinity
+      : this.setupCost + Math.log(hiddenNeeds / target) / this.ratePerEffort;
   }
 
   private durations(): number[] {
@@ -125,7 +148,7 @@ export class DetectionProjection {
   }
 
   /** Compare investments using only the currently expected hidden needs. */
-  opportunities(expectedHiddenNeeds: number): DetectionOpportunity[] {
+  opportunities(expectedHiddenNeeds: number): DetectionEstimate[] {
     return this.durations().map(effort => ({
       effort,
       cost: this.setupCost + effort,

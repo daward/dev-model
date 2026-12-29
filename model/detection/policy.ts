@@ -101,10 +101,14 @@ export class DetectionPolicy {
 
   opportunity(
     requiresDiscovery: () => boolean,
+    requiresReleaseDetection: () => boolean,
   ): DetectionOpportunity & {checkpoint: boolean} {
     return {
       checkpoint: this.scheduled,
       availability: () => {
+        if (requiresReleaseDetection()) {
+          return 'required';
+        }
         if (!this.scheduled) {
           return 'optional';
         }
