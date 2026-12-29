@@ -1,5 +1,5 @@
 import {check} from './common.js';
-import type {SimulationOptions} from './types.js';
+import type {ExpenditureSummary, SimulationOptions} from './types.js';
 
 /** Tracks paid effort and elapsed time, including unpaid waiting. */
 export class Expenditure {
@@ -9,6 +9,7 @@ export class Expenditure {
   private readonly initialDay: number;
   private spent: number;
   private day: number;
+  private firstBuild?: number;
 
   constructor(
     configuration: {
@@ -52,6 +53,26 @@ export class Expenditure {
 
   get workingDaysSinceStart(): number {
     return this.effortSinceStart / this.capacity;
+  }
+
+  recordFirstBuild(): void {
+    this.firstBuild ??= this.spent;
+  }
+
+  summarize(
+    breakdown: Omit<ExpenditureSummary,
+      'total' | 'limit' | 'beforeFirstBuild' | 'includingRemainingBuild'>,
+    remainingBuildEffort?: number,
+  ): ExpenditureSummary {
+    return {
+      total: this.spent,
+      limit: this.limit,
+      ...breakdown,
+      beforeFirstBuild: this.firstBuild ?? 0,
+      ...(remainingBuildEffort !== undefined ? {
+        includingRemainingBuild: this.spent + remainingBuildEffort,
+      } : {}),
+    };
   }
 
   spend<T>(effort: number, work: (days: number) => T): T {

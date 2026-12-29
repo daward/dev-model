@@ -5,10 +5,6 @@ import type {
   Event,
   Snapshot,
   Project,
-  DeliveryAudit,
-  ExpenditureSummary,
-  ReleaseSummary,
-  TimingSummary,
 } from './types.js';
 import {check} from './common.js';
 import {Channel} from './types.js';
@@ -19,7 +15,7 @@ import {
   createWorkAcceptance,
   DetectionPolicy,
 } from './detection/index.js';
-import {ReleasePolicy} from './release/index.js';
+import {ReleasePolicy, ReleaseReport} from './release/index.js';
 import {
   DiscoveryStreams,
 } from './random.js';
@@ -50,6 +46,7 @@ export function simulateProject(
 class Simulation {
   private readonly detectionPolicy: DetectionPolicy;
   private readonly releasePolicy: ReleasePolicy;
+  private readonly releaseReport: ReleaseReport;
   private readonly fixedScope: boolean;
   private readonly project: Project;
   private readonly confidence: ProjectConfidence;
@@ -63,11 +60,6 @@ class Simulation {
   private readonly alignmentReport: AlignmentReport;
   private readonly investmentContext: InvestmentContext;
   private readonly startingExposedWork: number;
-  private firstBuild: number | undefined = undefined;
-  private implementationCompletion?: Pick<
-    ReleaseSummary, 'implementationEffort' | 'implementationDay' |
-    'existingConfidenceAtImplementation' | 'futureConfidenceAtImplementation'
-  >;
   private readonly events: Event[] = [];
   private readonly checkpoints: CheckpointRecorder;
   constructor(
@@ -80,6 +72,8 @@ class Simulation {
     this.detectionPolicy = new DetectionPolicy(
       configuration.detectionPolicy, !!snapshot, snapshot?.examinationPolicyState);
     this.releasePolicy = new ReleasePolicy(configuration.release);
+    this.releaseReport = new ReleaseReport(
+        configuration.project.actualScope, configuration.implementation.buildingRate);
     const discoveryStreams = new DiscoveryStreams(seed);
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
@@ -120,7 +114,10 @@ class Simulation {
       state: this.project,
       canBuild: () => !this.detectionPolicy.inPeriod,
       acceptance: this.acceptance,
-      start: () => this.recordFirstBuild(),
+      start: () => {
+        this.expenditure.recordFirstBuild();
+        this.detectionReport.recordFirstBuild();
+      },
       duringImplementation: (effort, amount) =>
         this.confidence.duringImplementation(effort, amount),
       log: (action, details) => this.log(action, details),
@@ -247,13 +244,6 @@ class Simulation {
     this.log(waitEvent, {duration});
   }
 
-  private recordFirstBuild(): void {
-    if (this.firstBuild === undefined) {
-      this.firstBuild = this.expenditure.effort;
-      this.detectionReport.recordFirstBuild();
-    }
-  }
-
   private createInvestmentContext(): InvestmentContext {
     return {
       spend: (effort, work) => this.spend(effort, work),
@@ -280,46 +270,12 @@ class Simulation {
     });
   }
 
-  private summarizeExpenditure(audit?: DeliveryAudit): ExpenditureSummary {
-    return {
-      total: this.expenditure.effort,
-      limit: this.expenditure.limit,
-      building: this.implementation.buildingEffort,
-      resolution: this.questions.resolutionEffort,
-      ...this.detectionReport.expenditureSummary,
-      beforeFirstBuild: this.firstBuild ?? 0,
-      ...(this.fixedScope && audit ? {
-        includingRemainingBuild: this.expenditure.effort + audit.repairEffort,
-      } : {}),
-    };
-  }
-
-  private summarizeRelease(): ReleaseSummary | undefined {
-    const completion = this.implementationCompletion;
-    if (!completion) {
-      return undefined;
-    }
-    const panicEffort = this.expenditure.effort - completion.implementationEffort;
-    return {
-      ...completion,
-      panicEffort,
-      panicPercentage: 100 * panicEffort / (this.configuration.project.actualScope / this.configuration.implementation.buildingRate),
-      panicDays: this.expenditure.elapsedDays - completion.implementationDay,
-    };
-  }
-
-  private summarizeTiming(): TimingSummary | undefined {
-    return this.detectionPolicy.scheduled
-        ? {examinationPeriods: this.detectionPolicy.periods}
-        : undefined;
-  }
-
   private result(complete: boolean): SimulationResult {
     const audit = complete
         ? this.questions.audit(this.confidence.hiddenNeeds)
         : undefined;
-    const release = this.summarizeRelease();
-    const timing = this.summarizeTiming();
+    const release = this.releaseReport.summarize(this.expenditure);
+    const timing = this.detectionPolicy.summarizeTiming();
     const elapsed = this.expenditure.elapsedSinceStart;
     const reviews = this.acceptance.summarizeReviews(elapsed);
     const checkpoints = this.checkpoints.results;
@@ -327,7 +283,11 @@ class Simulation {
         ? elapsed : this.expenditure.workingDaysSinceStart;
     return {
       days: reviews ? this.expenditure.elapsedDays : this.expenditure.workingDays,
-      expenditure: this.summarizeExpenditure(audit),
+      expenditure: this.expenditure.summarize({
+        building: this.implementation.buildingEffort,
+        resolution: this.questions.resolutionEffort,
+        ...this.detectionReport.expenditureSummary,
+      }, this.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
           audit, this.options.trace ?? false),
       confidence: this.detectionReport.summarizeConfidence(confidenceDays, elapsed > 0),
@@ -407,14 +367,7 @@ class Simulation {
   }
 
   private recordProgress(remainingWork: number): void {
-    if (remainingWork <= 1e-9 && !this.implementationCompletion) {
-      this.implementationCompletion = {
-        implementationEffort: this.expenditure.effort,
-        implementationDay: this.expenditure.elapsedDays,
-        existingConfidenceAtImplementation: this.confidence.existingConfidence,
-        futureConfidenceAtImplementation: this.confidence.futureConfidence,
-      };
-    }
+    this.releaseReport.observe(remainingWork, this.expenditure, this.confidence);
     check(
       this.implementation.identifiedWork <= remainingWork + 1e-6,
       'queue balance'

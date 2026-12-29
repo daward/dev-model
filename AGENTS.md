@@ -55,6 +55,7 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 | Code review and work acceptance | `model/detection/code-review.ts` |
 | Confidence and detection expenditure reporting | `model/detection/report.ts` |
 | Release requirements and detection planning | `model/release/index.ts`, `model/detection/acceptance.ts` |
+| Release completion and panic reporting | `model/release/report.ts` |
 | Forecasts and continuation simulations | `model/forecast/` |
 | Random streams | `model/random.ts` |
 | Common helpers | `model/common.ts` |

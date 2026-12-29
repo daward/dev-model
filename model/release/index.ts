@@ -1,6 +1,8 @@
 import {bestBy} from '../common.js';
 import type {AlignmentNeed, Investment, InvestmentContext, ReleaseRule, ResolutionContext} from '../types.js';
 
+export {ReleaseReport} from './report.js';
+
 export interface ReleaseConfig {
   readonly strict: boolean;
   readonly confidenceTarget: number;
