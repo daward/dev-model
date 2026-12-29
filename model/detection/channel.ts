@@ -1,5 +1,5 @@
 import {Channel, channelRecord, isExisting} from '../types.js';
-import {complexityAdjustedSize} from '../common.js';
+import {check, complexityAdjustedSize, bestBy} from '../common.js';
 import type {Config} from '../config.js';
 import {
   DETECTION_REFERENCE_SIZE,
@@ -10,7 +10,6 @@ import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './d
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
 import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ResolutionContext} from '../types.js';
-import {bestBy} from '../common.js';
 
 interface DetectionContext {
   readonly project: ResolutionContext;
@@ -28,7 +27,6 @@ export class DetectionChannel implements ChannelContract {
   readonly id: Channel;
   readonly setupCost: number;
   readonly questionComplexity: number;
-  private readonly effectiveness: number;
   private readonly priority: number;
   private readonly rate: number;
   private readonly dailyDecay: number;
@@ -70,10 +68,19 @@ export class DetectionChannel implements ChannelContract {
     this.setupCost = settings?.cost
         ?? (existing ? configuration.fDI : configuration.fDF)
         ?? configuration.fD;
-    this.effectiveness = settings?.rate
+    const effectiveness = settings?.rate
         ?? (existing ? configuration.kDI : configuration.kDF)
         ?? configuration.kD;
-    this.rate = -Math.log1p(-Math.min(1 - Number.EPSILON, this.effectiveness))
+    if (id !== Channel.CodeReview) {
+      const name = Object.entries(Channel).find(([, channel]) => channel === id)?.[0];
+      check(Number.isFinite(effectiveness) && effectiveness >= 0 && effectiveness <= 1,
+          `invalid configuration: ${name} detection effectiveness must be between 0 and 1`);
+      check(Number.isFinite(this.setupCost) && this.setupCost >= 0,
+          `invalid configuration: ${name} detection setup cost must be finite and nonnegative`);
+      check(Number.isFinite(this.priority) && this.priority > 0,
+          `invalid configuration: ${name} detection priority must be finite and positive`);
+    }
+    this.rate = -Math.log1p(-Math.min(1 - Number.EPSILON, effectiveness))
         * DETECTION_REFERENCE_SIZE;
     this.dailyDecay = id === Channel.CodeReview
         ? 0
@@ -97,13 +104,6 @@ export class DetectionChannel implements ChannelContract {
     return confidence === null
         ? this.share * (this.density * scope)
         : this.share * -Math.log(confidence);
-  }
-
-  get valid(): boolean {
-    return Number.isFinite(this.effectiveness) &&
-        this.effectiveness >= 0 && this.effectiveness <= 1 &&
-        this.setupCost >= 0 &&
-        Number.isFinite(this.priority) && this.priority > 0;
   }
 
   get expectedHiddenNeeds(): number {

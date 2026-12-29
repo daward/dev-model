@@ -45,10 +45,6 @@ export class ProjectConfidence {
     return this.channels;
   }
 
-  get valid(): boolean {
-    return detectionChannels.every(channel => this.channels[channel].valid);
-  }
-
   get hiddenNeeds(): ChannelValues<number> {
     return channelRecord(channel => this.channels[channel].expectedHiddenNeeds);
   }

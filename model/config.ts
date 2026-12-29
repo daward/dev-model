@@ -1,3 +1,5 @@
+import {check} from './common.js';
+
 export type ExaminationTrigger = 'economic' | 'progress' | 'time';
 export interface ExaminationPolicyState {
   next: number;
@@ -133,4 +135,42 @@ export const config = (overrides: Partial<Config> = {}): Config => {
 export function hasFixedScope(configuration: Config): boolean {
   return configuration.world_model === 'fixed_scope' ||
       configuration.world_model === 'actual_scope';
+}
+
+/** Validate model inputs before constructing a simulation. */
+export function validateConfiguration(configuration: Config): void {
+  const {
+    world_model, decision_policy, scope_change_magnitude, confidence_decay,
+    R, kB, kR, thetaI, thetaF, CG, build_variability,
+    requirements_complexity, code_complexity,
+  } = configuration;
+  check(
+      world_model === undefined || world_model === 'legacy' || hasFixedScope(configuration),
+      'invalid world model');
+  check(
+      decision_policy === 'legacy' || decision_policy === 'net_value',
+      'unsupported decision policy');
+  check(Number.isFinite(scope_change_magnitude) && scope_change_magnitude >= 0,
+      'invalid configuration: scope_change_magnitude must be finite and nonnegative');
+  check(Number.isFinite(confidence_decay) && confidence_decay >= 0,
+      'invalid configuration: confidence_decay must be finite and nonnegative');
+  check(Number.isFinite(R) && R > 0,
+      'invalid configuration: R must be finite and positive');
+  check(Number.isFinite(kB) && kB > 0,
+      'invalid configuration: kB must be finite and positive');
+  check(Number.isFinite(kR) && kR > 0,
+      'invalid configuration: kR must be finite and positive');
+  check(Number.isFinite(thetaI) && thetaI > 0,
+      'invalid configuration: thetaI must be finite and positive');
+  check(Number.isFinite(thetaF) && thetaF > 0,
+      'invalid configuration: thetaF must be finite and positive');
+  check(Number.isFinite(CG) && CG > 0 && CG < 1,
+      'invalid configuration: CG must be between 0 and 1, exclusive');
+  check(Number.isFinite(build_variability) && build_variability >= 0 && build_variability < 1,
+      'invalid configuration: build_variability must be at least 0 and below 1');
+  check(Number.isFinite(requirements_complexity) &&
+      requirements_complexity >= 0 && requirements_complexity <= 1,
+      'invalid complexity: requirements_complexity must be between 0 and 1');
+  check(Number.isFinite(code_complexity) && code_complexity >= 0 && code_complexity <= 1,
+      'invalid complexity: code_complexity must be between 0 and 1');
 }

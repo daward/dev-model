@@ -1,4 +1,4 @@
-import {hasFixedScope} from './config.js';
+import {hasFixedScope, validateConfiguration} from './config.js';
 import type { Config } from './config.js';
 import type {
   SimulationOptions,
@@ -11,7 +11,7 @@ import type {
   ReleaseSummary,
   TimingSummary,
 } from './types.js';
-import {check, complexityAdjustedSize} from './common.js';
+import {check} from './common.js';
 import {Channel} from './types.js';
 import {
   ProjectConfidence,
@@ -42,6 +42,7 @@ export function simulateProject(
   seed: number,
   options: SimulationOptions = {}
 ): SimulationResult {
+  validateConfiguration(configuration);
   return new Simulation(configuration, seed, options).run();
 }
 
@@ -78,19 +79,8 @@ class Simulation {
   ) {
     const snapshot = options.snapshot;
     this.fixedScope = hasFixedScope(configuration);
-    check(
-      configuration.world_model === undefined
-      || configuration.world_model === 'legacy'
-      || this.fixedScope,
-      'invalid world model'
-    );
     this.detectionPolicy = new DetectionPolicy(
       configuration, !!snapshot, snapshot?.examinationPolicyState);
-    check(
-      configuration.decision_policy === 'legacy' ||
-      configuration.decision_policy === 'net_value',
-      'unsupported decision policy'
-    );
     this.releasePolicy = new ReleasePolicy(configuration);
     const discoveryStreams = new DiscoveryStreams(seed);
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
@@ -120,7 +110,6 @@ class Simulation {
       understoodScope: initialScope,
       completedWork: initialAccepted + this.acceptance.pendingWork,
     });
-    this.validateEconomicConfiguration();
     this.expenditure = new Expenditure(configuration, options);
     this.implementation = new ImplementationWork(configuration, seed, {
       queue: this.queue,
@@ -164,8 +153,6 @@ class Simulation {
     }
     this.reconcileInitialScope();
     this.acceptance.validateSnapshot(snapshot);
-    complexityAdjustedSize(1, configuration.requirements_complexity);
-    complexityAdjustedSize(1, configuration.code_complexity);
     this.investmentContext = this.createInvestmentContext();
     this.startingExposedWork = this.project.completedWork;
     this.alignmentReport = new AlignmentReport(
@@ -175,26 +162,6 @@ class Simulation {
         });
     this.checkpoints = new CheckpointRecorder(
         options, () => this.checkpointState(), () => this.snapshot());
-  }
-
-  private validateEconomicConfiguration(): void {
-    check(
-      Number.isFinite(this.configuration.scope_change_magnitude) &&
-      this.configuration.scope_change_magnitude >= 0 &&
-      Number.isFinite(this.configuration.confidence_decay) &&
-      this.configuration.confidence_decay >= 0 &&
-      this.configuration.R > 0 &&
-      this.configuration.kB > 0 &&
-      this.confidence.valid &&
-      this.configuration.kR > 0 &&
-      this.configuration.thetaI > 0 &&
-      this.configuration.thetaF > 0 &&
-      this.configuration.CG > 0 &&
-      this.configuration.CG < 1 &&
-      this.configuration.build_variability >= 0 &&
-      this.configuration.build_variability < 1,
-      'invalid configuration'
-    );
   }
 
   private reconcileInitialScope(): void {
