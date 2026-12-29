@@ -4,7 +4,6 @@ import type {
   SimulationOptions,
   SimulationResult,
   Event,
-  ResearchCheckpoint,
   Snapshot,
   Project,
   DeliveryAudit,
@@ -27,6 +26,7 @@ import {
 } from './random.js';
 import {InvestmentQueue} from './investment-queue.js';
 import {Expenditure} from './expenditure.js';
+import {CheckpointRecorder} from './checkpoint-recorder.js';
 import {
   AlignmentReport,
   ImplementationWork,
@@ -70,9 +70,7 @@ class Simulation {
     'existingConfidenceAtImplementation' | 'futureConfidenceAtImplementation'
   >;
   private readonly events: Event[] = [];
-  private readonly checkpointTargets: number[];
-  private readonly checkpoints: ResearchCheckpoint[] = [];
-  private nextCheckpointIndex: number = 0;
+  private readonly checkpoints: CheckpointRecorder;
   constructor(
     private readonly configuration: Config,
     private readonly seed: number,
@@ -175,7 +173,8 @@ class Simulation {
           fixedScope: this.fixedScope,
           restoredImplementation: !!snapshot?.implementation,
         });
-    this.checkpointTargets = options.checkpoints ?? [];
+    this.checkpoints = new CheckpointRecorder(
+        options, () => this.checkpointState(), () => this.snapshot());
   }
 
   private validateEconomicConfiguration(): void {
@@ -350,6 +349,7 @@ class Simulation {
     const timing = this.summarizeTiming();
     const elapsed = this.expenditure.elapsedSinceStart;
     const reviews = this.acceptance.summarizeReviews(elapsed);
+    const checkpoints = this.checkpoints.results;
     const confidenceDays = reviews
         ? elapsed : this.expenditure.workingDaysSinceStart;
     return {
@@ -363,7 +363,7 @@ class Simulation {
       ...(release ? {release} : {}),
       ...(reviews ? {reviews} : {}),
       ...(timing ? {timing} : {}),
-      ...(this.checkpointTargets.length ? {checkpoints: this.checkpoints.slice()} : {}),
+      ...(checkpoints ? {checkpoints} : {}),
       ...(this.options.trace ? {events: this.events} : {}),
     };
   }
@@ -390,7 +390,7 @@ class Simulation {
   private step(): SimulationResult | undefined {
     const remainingWork = this.implementation.remainingWork;
     this.recordProgress(remainingWork);
-    this.recordCheckpoints();
+    this.checkpoints.observe(this.expenditure.effort);
     this.queue.prepare();
     const immediate = this.queue.immediate();
     if (immediate) {
@@ -448,29 +448,22 @@ class Simulation {
     );
 
   }
-  private recordCheckpoints(): void {
+  private checkpointState() {
     const detection = this.detectionReport.expenditureSummary;
-    while (this.nextCheckpointIndex < this.checkpointTargets.length
-      && this.expenditure.effort >= this.checkpointTargets[this.nextCheckpointIndex] - 1e-9) {
-      const checkpoint: ResearchCheckpoint = {
-        checkpoint: this.checkpointTargets[this.nextCheckpointIndex],
-        expenditure: this.expenditure.effort,
-        buildingEffort: this.implementation.buildingEffort,
-        existingDetectionEffort: detection.existingDetection,
-        futureDetectionEffort: detection.futureDetection,
-        resolutionEffort: this.questions.resolutionEffort,
-        reviewEffort: this.acceptance.effort,
-        acceptedWork: this.implementation.acceptedWork,
-        understoodScope: this.project.understoodScope,
-        pendingWork: this.implementation.pendingWork,
-        ...(this.fixedScope ? this.questions.actualState : {})
-      };
-      this.checkpoints.push(checkpoint);
-      this.options.onCheckpoint?.({...checkpoint}, this.snapshot());
-      this.nextCheckpointIndex++;
-    }
-
+    return {
+      expenditure: this.expenditure.effort,
+      buildingEffort: this.implementation.buildingEffort,
+      existingDetectionEffort: detection.existingDetection,
+      futureDetectionEffort: detection.futureDetection,
+      resolutionEffort: this.questions.resolutionEffort,
+      reviewEffort: this.acceptance.effort,
+      acceptedWork: this.implementation.acceptedWork,
+      understoodScope: this.project.understoodScope,
+      pendingWork: this.implementation.pendingWork,
+      ...(this.fixedScope ? this.questions.actualState : {}),
+    };
   }
+
   private updateSchedule(atRelease: boolean): void {
     const event = this.detectionPolicy.update(this.schedulePosition(), atRelease);
     if (event) {

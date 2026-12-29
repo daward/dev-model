@@ -41,6 +41,7 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 | Effort, budget and elapsed time | `model/expenditure.ts` |
 | Investment selection | `model/investment-queue.ts` |
 | Simulation orchestration | `model/engine.ts` |
+| Checkpoint observation | `model/checkpoint-recorder.ts` |
 | Question economics, execution and creation | `model/alignment-needs/question.ts`, `question-distribution.ts` |
 | Discovered questions, scope reconciliation and audit | `model/alignment-needs/question-collection.ts`, `audit.ts` |
 | Implementation economics, sizing and progress | `model/alignment-needs/implementation.ts`, `implementation-work.ts` |
