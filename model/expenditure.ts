@@ -1,8 +1,8 @@
 import {check} from './common.js';
-import type {ExpenditureSummary, SimulationOptions} from './types.js';
+import type {ExpenditureSummary, InvestmentExecutionEvent, InvestmentListener, SimulationOptions} from './types.js';
 
 /** Tracks paid effort and elapsed time, including unpaid waiting. */
-export class Expenditure {
+export class Expenditure implements InvestmentListener {
   readonly limit: number;
   private readonly capacity: number;
   private readonly initialEffort: number;
@@ -10,6 +10,7 @@ export class Expenditure {
   private spent: number;
   private day: number;
   private firstBuild?: number;
+  private resolutionSpent = 0;
 
   constructor(
     configuration: {
@@ -29,6 +30,16 @@ export class Expenditure {
     this.day = options.snapshot?.elapsedDays ?? this.spent / this.capacity;
     this.initialEffort = this.spent;
     this.initialDay = this.day;
+  }
+
+  onExecuted(event: InvestmentExecutionEvent): void {
+    if (event.kind === 'question') {
+      this.resolutionSpent += event.effort;
+    }
+  }
+
+  get resolutionEffort(): number {
+    return this.resolutionSpent;
   }
 
   get effort(): number {

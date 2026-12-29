@@ -8,6 +8,7 @@ import type {
   ChannelValues,
   DetectionChannel,
   DiscoveryContext,
+  InvestmentListener,
   DeliveryAudit,
   Project,
   ReleaseRule,
@@ -16,6 +17,7 @@ import type {
 } from '../types.js';
 import {auditDelivery} from './audit.js';
 import {createQuestionFactory, snapshotQuestion} from './question.js';
+import type {QuestionResolvedEvent} from './question.js';
 import type {ImplementationWork} from './implementation-work.js';
 
 interface QuestionContext {
@@ -24,6 +26,7 @@ interface QuestionContext {
   readonly releasePolicy: ReleaseRule;
   readonly channels: Readonly<ChannelValues<DetectionChannel>>;
   readonly acceptance: WorkAcceptance;
+  readonly listeners: readonly InvestmentListener<QuestionResolvedEvent>[];
   duringResolution(effort: number): void;
   addScope(amount: number): void;
 }
@@ -31,9 +34,6 @@ interface QuestionContext {
 /** Discovered questions and the consequences they reveal about the project. */
 export class QuestionCollection {
   private readonly factory;
-  private invalidated = 0;
-  private scopeCorrection = 0;
-  private resolutionSpent = 0;
   private readonly discoveries = channelRecord(() => 0);
 
   constructor(
@@ -53,11 +53,7 @@ export class QuestionCollection {
             state: project.state,
             acceptance: project.acceptance,
             duringResolution: effort => project.duringResolution(effort),
-            recordEffort: effort => { this.resolutionSpent += effort; },
-            recordResolution: (loss, correction) => {
-              this.invalidated += loss;
-              this.scopeCorrection += correction;
-            },
+            listeners: project.listeners,
             resizeImplementation: (previous, needs) => implementation.resize(previous, needs),
             addScope: amount => project.addScope(amount),
           },
@@ -97,14 +93,6 @@ export class QuestionCollection {
     }, this.factory, this.seed);
   }
 
-  get invalidatedWork(): number {
-    return this.invalidated;
-  }
-
-  get correctedScope(): number {
-    return this.scopeCorrection;
-  }
-
   reconcileScope(): void {
     const state = this.project.state;
     const correction = state.actualScope - state.understoodScope -
@@ -113,7 +101,7 @@ export class QuestionCollection {
       return;
     }
     const previousRemaining = this.implementation.remainingWork;
-    this.scopeCorrection += state.correctUnderstoodScope(correction);
+    state.correctUnderstoodScope(correction);
     this.implementation.resize(previousRemaining);
   }
 
@@ -135,10 +123,6 @@ export class QuestionCollection {
       actual_useful_work: Math.max(0, usefulWork),
       actual_unnecessary_work: Math.max(0, completedWork - usefulWork),
     };
-  }
-
-  get resolutionEffort(): number {
-    return this.resolutionSpent;
   }
 
   get summary() {

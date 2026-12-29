@@ -17,6 +17,14 @@ export function createProject(initial: {
   const actualScope = initial.actualScope;
   let understoodScope = initial.understoodScope;
   let completedWork = initial.completedWork;
+  let invalidatedWork = 0;
+  let correctedScope = 0;
+
+  function correctScope(amount: number): number {
+    const correction = Math.max(-understoodScope, amount);
+    understoodScope += correction;
+    return correction;
+  }
 
   return {
     get actualScope() {
@@ -28,9 +36,18 @@ export function createProject(initial: {
     get completedWork() {
       return completedWork;
     },
+    get invalidatedWork() {
+      return invalidatedWork;
+    },
+    get correctedScope() {
+      return correctedScope;
+    },
+    initializeUnderstoodScope(scope: number): void {
+      correctScope(scope - understoodScope);
+    },
     correctUnderstoodScope(amount: number): number {
-      const correction = Math.max(-understoodScope, amount);
-      understoodScope += correction;
+      const correction = correctScope(amount);
+      correctedScope += correction;
       return correction;
     },
     completeWork(amount: number): void {
@@ -38,6 +55,7 @@ export function createProject(initial: {
     },
     invalidateWork(amount: number): void {
       completedWork -= amount;
+      invalidatedWork += amount;
     },
   };
 }

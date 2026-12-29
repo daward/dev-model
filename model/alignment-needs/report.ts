@@ -51,8 +51,8 @@ export class AlignmentReport {
       acceptedWork,
       understoodScope: this.project.understoodScope,
       builtUnits: this.implementation.builtUnits,
-      invalidatedWork: this.questions.invalidatedWork,
-      scopeCorrection: this.questions.correctedScope,
+      invalidatedWork: this.project.invalidatedWork,
+      scopeCorrection: this.project.correctedScope,
       ...this.implementation.storySummary,
       ...(actual ? {initialUnderstoodScope: this.initialUnderstoodScope, actual} : {}),
       ...(trace ? {resolvedStories: this.implementation.resolvedStories} : {}),
@@ -88,7 +88,7 @@ export class AlignmentReport {
       ...initial,
       usefulWork,
       unnecessaryWork,
-      wasteUnits: this.questions.invalidatedWork + unnecessaryWork,
+      wasteUnits: this.project.invalidatedWork + unnecessaryWork,
       completionFraction: actualScope > 0 ? usefulWork / actualScope : 1,
     };
   }

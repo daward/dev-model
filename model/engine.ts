@@ -125,6 +125,7 @@ class Simulation {
       releasePolicy: this.releasePolicy,
       channels: this.confidence.questionChannels,
       acceptance: this.acceptance,
+      listeners: [this.expenditure],
       addScope: amount => this.confidence.addScope(amount),
       duringResolution: effort => this.confidence.duringResolution(effort),
     }, this.implementation);
@@ -177,7 +178,7 @@ class Simulation {
         && initialScope >= this.implementation.acceptedWork,
         'invalid initial understood scope'
       );
-      this.project.correctUnderstoodScope(initialScope - this.project.understoodScope);
+      this.project.initializeUnderstoodScope(initialScope);
       if (this.confidence.scopeKnown(1e-12)) {
         check(
           Math.abs(this.project.understoodScope - this.project.actualScope) < 1e-8,
@@ -279,7 +280,7 @@ class Simulation {
       days: reviews ? this.expenditure.elapsedDays : this.expenditure.workingDays,
       expenditure: this.expenditure.summarize({
         building: this.implementation.buildingEffort,
-        resolution: this.questions.resolutionEffort,
+        resolution: this.expenditure.resolutionEffort,
         ...this.detectionReport.expenditureSummary,
       }, this.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
@@ -375,7 +376,7 @@ class Simulation {
       buildingEffort: this.implementation.buildingEffort,
       existingDetectionEffort: detection.existingDetection,
       futureDetectionEffort: detection.futureDetection,
-      resolutionEffort: this.questions.resolutionEffort,
+      resolutionEffort: this.expenditure.resolutionEffort,
       reviewEffort: this.acceptance.effort,
       acceptedWork: this.implementation.acceptedWork,
       understoodScope: this.project.understoodScope,
@@ -396,12 +397,12 @@ class Simulation {
     check(
       Math.abs(
         this.expenditure.effortSinceStart - this.implementation.buildingEffort -
-        detection.existingDetection - detection.futureDetection - this.questions.resolutionEffort - this.acceptance.effort
+        detection.existingDetection - detection.futureDetection - this.expenditure.resolutionEffort - this.acceptance.effort
       ) < 1e-6 &&
       Math.abs(this.project.completedWork - this.startingExposedWork - this.implementation.builtUnits
-        + this.questions.invalidatedWork) < 1e-6 &&
+        + this.project.invalidatedWork) < 1e-6 &&
       Math.abs(this.project.understoodScope - this.alignmentReport.initialUnderstoodScope
-        - this.questions.correctedScope) < 1e-6,
+        - this.project.correctedScope) < 1e-6,
       'accounting'
     );
 

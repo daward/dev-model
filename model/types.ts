@@ -42,7 +42,10 @@ export interface Project {
   readonly actualScope: number;
   readonly understoodScope: number;
   readonly completedWork: number;
+  readonly invalidatedWork: number;
+  readonly correctedScope: number;
 
+  initializeUnderstoodScope(scope: number): void;
   correctUnderstoodScope(amount: number): number;
   completeWork(amount: number): void;
   invalidateWork(amount: number): void;
@@ -59,6 +62,19 @@ export interface Investment {
   availability(): InvestmentAvailability;
   economicValue(): number;
   execute(project: InvestmentContext): void;
+}
+
+/** Facts emitted after an investment executes, including partial progress. */
+export interface InvestmentExecutionEvent {
+  readonly investment: Investment;
+  readonly kind: 'question' | 'implementation' | 'detection' | 'codeReview';
+  readonly effort: number;
+  readonly completed: boolean;
+}
+
+/** Observers attach directly to an investment and are notified synchronously. */
+export interface InvestmentListener<E extends InvestmentExecutionEvent = InvestmentExecutionEvent> {
+  onExecuted(event: E): void;
 }
 
 /** Project state changes available to investments during execution. */

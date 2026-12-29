@@ -11,6 +11,8 @@ import type {
   DetectionChannel,
   EstimatedQuestion,
   InvestmentContext,
+  InvestmentExecutionEvent,
+  InvestmentListener,
   InvestmentAvailability,
   NeedFactory,
   ImplementationNeed,
@@ -22,13 +24,20 @@ import type {
   ReleaseRule,
 } from '../types.js';
 
+export interface QuestionResolvedEvent extends InvestmentExecutionEvent {
+  readonly kind: 'question';
+  readonly completed: true;
+  readonly channel: Channel;
+  readonly invalidatedWork: number;
+  readonly scopeCorrection: number;
+}
+
 export interface QuestionExecution {
   readonly tracksActualScope: boolean;
   duringResolution(effort: number): void;
-  recordEffort(effort: number): void;
+  readonly listeners: readonly InvestmentListener<QuestionResolvedEvent>[];
   readonly state: Project;
   readonly acceptance: WorkAcceptance;
-  recordResolution(loss: number, correction: number): void;
   resizeImplementation(previousRemaining: number, needs: ImplementationNeed[]): void;
   addScope(amount: number): void;
 }
@@ -163,6 +172,7 @@ class Question implements EstimatedQuestion {
   private readonly buildingRate: number;
   private readonly resolutionPriority: number;
   private readonly execution?: QuestionExecution;
+  private readonly listeners: readonly InvestmentListener<QuestionResolvedEvent>[];
 
   constructor(
     configuration: ResolutionConfig,
@@ -186,6 +196,7 @@ class Question implements EstimatedQuestion {
     this.buildingRate = configuration.buildingRate;
     this.resolutionPriority = configuration.priority;
     this.execution = project.execution;
+    this.listeners = project.execution?.listeners.slice() ?? [];
   }
 
   cost(): number {
@@ -208,10 +219,21 @@ class Question implements EstimatedQuestion {
     }
     const cost = this.cost();
     project.spend(cost, () => execution.duringResolution(cost));
-    execution.recordEffort(cost);
     project.remove(this);
     const resolution = this.resolve(this.readContext());
     const appliedCorrection = this.applyResolution(resolution, execution);
+    const event: QuestionResolvedEvent = {
+      investment: this,
+      kind: this.kind,
+      completed: true,
+      effort: cost,
+      channel: this.channel,
+      invalidatedWork: resolution.implementationInvalidated,
+      scopeCorrection: appliedCorrection,
+    };
+    for (const listener of this.listeners) {
+      listener.onExecuted(event);
+    }
     project.log('resolve', {
       channel: this.channel,
       n: appliedCorrection,
@@ -228,7 +250,6 @@ class Question implements EstimatedQuestion {
     state.invalidateWork(loss);
     acceptance.invalidate(fraction);
     const correction = state.correctUnderstoodScope(resolution.scopeCorrection);
-    execution.recordResolution(loss, correction);
     execution.resizeImplementation(previousRemaining, resolution.createNeeds());
     if (correction > 0 && !execution.tracksActualScope) {
       execution.addScope(correction);
