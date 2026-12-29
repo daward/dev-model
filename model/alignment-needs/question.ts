@@ -1,4 +1,5 @@
 import {Channel} from '../common/types.js';
+import {channelOf} from '../common/channels.js';
 import {check, complexityAdjustedSize} from '../common/utils.js';
 import type {ResolutionConfig} from './types.js';
 import type {Random} from '../common/random.js';
@@ -7,6 +8,7 @@ import {QuestionDistribution} from './question-distribution.js';
 import type {
   AlignmentNeed,
   DiscoveryContext,
+  DiscoverySource,
   ChannelValues,
   DetectionChannel,
   EstimatedQuestion,
@@ -18,7 +20,6 @@ import type {
   NeedFactory,
   ImplementationNeed,
   Project,
-  WorkAcceptance,
   QuestionSnapshot,
   Resolution,
   ResolutionContext,
@@ -30,7 +31,6 @@ export interface QuestionExecution {
   duringResolution(effort: number): void;
   readonly listeners: readonly InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent>[];
   readonly state: Project;
-  readonly acceptance: WorkAcceptance;
   resizeImplementation(previousRemaining: number, needs: ImplementationNeed[]): void;
   addScope(amount: number): void;
 }
@@ -81,7 +81,7 @@ export function createQuestionFactory(
           planImplementation,
           readContext: project.readContext,
           releasePolicy: project.releasePolicy,
-          complexity: project.channels[snapshot.channel].questionComplexity,
+          complexity: project.channels[channelOf(snapshot.channel)].questionComplexity,
           execution: project.execution,
         }));
   }
@@ -89,11 +89,12 @@ export function createQuestionFactory(
   return {
     /** Determine resolution difficulty once, at discovery. */
     discoverQuestion(
-      channel: Channel,
+      source: DiscoverySource,
       rng: Random,
       context: DiscoveryContext,
     ): AlignmentNeed {
-      const consequences = distribution.draw(channel, rng);
+      const channel = channelOf(source);
+      const consequences = distribution.draw(source, rng);
       const {severity} = consequences;
       const {exposedWork, understoodScope, actual, scopeGap} = context;
       const scopeCorrection = scopeGap === undefined
@@ -116,20 +117,20 @@ export function createQuestionFactory(
       }
 
       return question({
-        channel,
+        channel: source,
         severity,
         scopeCorrection,
         resolutionWork: affectedWork(size, complexity),
       });
     },
 
-    estimateQuestion(channel: Channel, size: number): EstimatedQuestion {
+    estimateQuestion(source: DiscoverySource, size: number): EstimatedQuestion {
       return question({
-        channel,
-        severity: distribution.meanSeverity(channel),
+        channel: source,
+        severity: distribution.meanSeverity(source),
         scopeCorrection: 0,
         resolutionWork: affectedWork(
-            size, project.channels[channel].questionComplexity),
+            size, project.channels[channelOf(source)].questionComplexity),
       });
     },
 
@@ -141,7 +142,7 @@ export function createQuestionFactory(
       return snapshots.map(snapshot => {
         if (remainingScopeGap !== undefined) {
           const bounded = boundedScopeCorrection(
-              snapshot.channel, snapshot.scopeCorrection, remainingScopeGap);
+              channelOf(snapshot.channel), snapshot.scopeCorrection, remainingScopeGap);
           check(Math.abs(snapshot.scopeCorrection - bounded) < 1e-8,
               'snapshot scope correction exceeds fixed target');
           remainingScopeGap -= snapshot.scopeCorrection;
@@ -156,6 +157,7 @@ export function createQuestionFactory(
 class Question implements EstimatedQuestion {
   readonly kind = 'question';
   readonly channel: Channel;
+  readonly source: DiscoverySource;
   private readonly data: QuestionSnapshot;
   private readonly resolutionCost: number;
   private readonly complexity: number;
@@ -179,7 +181,8 @@ class Question implements EstimatedQuestion {
     },
   ) {
     this.data = Object.freeze({...data});
-    this.channel = data.channel;
+    this.source = data.channel;
+    this.channel = channelOf(this.source);
     this.resolutionCost =
         configuration.setupCost + data.resolutionWork / configuration.resolutionRate;
     this.complexity = project.complexity;
@@ -248,7 +251,7 @@ class Question implements EstimatedQuestion {
       listener.onExecuted?.(event, project);
     }
     project.log('resolve', {
-      channel: this.channel,
+      channel: this.source,
       n: appliedCorrection,
       invalidatedWork: resolution.implementationInvalidated,
       ...(execution.tracksActualScope ? {cost} : {}),
@@ -256,12 +259,10 @@ class Question implements EstimatedQuestion {
   }
 
   private applyResolution(resolution: Resolution, execution: QuestionExecution): number {
-    const {state, acceptance} = execution;
+    const {state} = execution;
     const previousRemaining = Math.max(0, state.understoodScope - state.completedWork);
     const loss = resolution.implementationInvalidated;
-    const fraction = state.completedWork > 0 ? loss / state.completedWork : 0;
     state.invalidateWork(loss);
-    acceptance.invalidate(fraction);
     const correction = state.correctUnderstoodScope(resolution.scopeCorrection);
     execution.resizeImplementation(previousRemaining, resolution.createNeeds());
     if (correction > 0 && !execution.tracksActualScope) {

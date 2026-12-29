@@ -1,7 +1,7 @@
 import {Channel} from '../common/types.js';
 import {channelRecord} from '../common/channels.js';
 import {sum} from '../common/utils.js';
-import type {ConfidenceSummary} from '../common/types.js';
+import type {ConfidenceSummary, ReviewSummary, InvestmentListener, CodeReviewExecutedEvent, Project} from '../common/types.js';
 import type {ProjectConfidence} from './confidence.js';
 
 /** Observations of confidence and discoveries, not detection decisions. */
@@ -39,12 +39,13 @@ export class DetectionReport {
 
   get discoverySummary() {
     const discoveries = channelRecord(channel => this.confidence.channel(channel).discoveredQuestions);
+    const feedback = this.confidence.channel(Channel.ExistingHow).discoveredFeedbackQuestions;
     return {
-      discovered: sum(Object.values(discoveries)),
-      existingQuestions: discoveries[Channel.ExistingWhat] + discoveries[Channel.CodeReview] +
+      discovered: sum(Object.values(discoveries)) + feedback,
+      existingQuestions: discoveries[Channel.ExistingWhat] + feedback +
           discoveries[Channel.ExistingHow],
       futureQuestions: discoveries[Channel.FutureWhat] + discoveries[Channel.FutureHow],
-      codeReviewQuestions: discoveries[Channel.CodeReview],
+      codeReviewQuestions: feedback,
       existingWhat: discoveries[Channel.ExistingWhat],
       futureWhat: discoveries[Channel.FutureWhat],
       existingHow: discoveries[Channel.ExistingHow],
@@ -66,4 +67,43 @@ export class DetectionReport {
     return result;
   }
 
+}
+
+/** Observes review completion and unaccepted work over time. */
+export class ReviewReport implements InvestmentListener<CodeReviewExecutedEvent> {
+  private batches = 0;
+  private idleDays = 0;
+  private peakPending: number;
+  private pendingArea = 0;
+
+  constructor(private readonly project: Project, private readonly capacity: number, initialPending: number) {
+    this.peakPending = initialPending;
+  }
+
+  onExecuted(): void {
+    this.batches++;
+  }
+
+  observeEffort<T>(effort: number, action: () => T): T {
+    this.pendingArea += this.project.pendingWork * effort / this.capacity;
+    const result = action();
+    this.peakPending = Math.max(this.peakPending, this.project.pendingWork);
+    return result;
+  }
+
+  recordIdle(days: number): void {
+    this.pendingArea += this.project.pendingWork * days;
+    this.idleDays += days;
+  }
+
+  summarize(elapsedDays: number, effort: number): ReviewSummary {
+    return {
+      effort,
+      idleDays: this.idleDays,
+      batches: this.batches,
+      peakPending: this.peakPending,
+      meanPending: this.pendingArea / Math.max(1e-12, elapsedDays),
+      pendingWork: this.project.pendingWork,
+    };
+  }
 }

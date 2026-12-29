@@ -51,7 +51,7 @@ export function auditDelivery(
       - knownNeeds.reduce(
         (confidence, need) => {
           const {consequenceProbability: probability} =
-              questionStatistics(configuration.resolution, need.channel);
+              questionStatistics(configuration.resolution, need.source ?? need.channel);
           return confidence * (1 - probability);
         },
         1

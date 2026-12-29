@@ -8,7 +8,6 @@ import type {
   ImplementationResizedEvent,
   InvestmentListener,
   StoryResolution,
-  WorkAcceptance,
   Project,
 } from '../common/types.js';
 
@@ -22,7 +21,6 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
 
   constructor(
     private readonly project: Project,
-    private readonly acceptance: WorkAcceptance,
     snapshot?: ImplementationSnapshot,
   ) {
     this.completed = snapshot?.completed ?? 0;
@@ -32,7 +30,7 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
 
   initialize(fixedScope: boolean, restoredImplementation: boolean): void {
     this.initialIdentified = this.project.openQuestionCount +
-        (restoredImplementation ? 0 : this.acceptance.pendingCount);
+        (restoredImplementation ? 0 : this.project.pendingReviewCount);
     if (fixedScope) {
       this.initialActualRemaining = this.project.actualRemaining;
     }
@@ -62,7 +60,7 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
 
   summarizeNeeds(discovered: number) {
     const openQuestions = this.project.openQuestionCount;
-    const implementationOpen = this.project.openImplementationCount + this.acceptance.pendingCount;
+    const implementationOpen = this.project.openImplementationCount + this.project.pendingReviewCount;
     return {
       identified: this.initialIdentified + this.project.implementationIdentified + discovered,
       open: implementationOpen + openQuestions,

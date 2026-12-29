@@ -12,7 +12,7 @@ import {simulateProject as runProject} from './model/engine.js';
 import {
   forecast as projectForecast, simulateWithForecasts,
 } from './model/forecast.js';
-import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, ReviewSnapshot, SimulationOptions, Snapshot} from './model/common/types.js';
+import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, PendingReview, SimulationOptions, Snapshot} from './model/common/types.js';
 
 export { config, defaults } from './model/config.js';
 export type {
@@ -24,10 +24,10 @@ export type {
 export {legacyDetectionEffectiveness} from './model/detection/index.js';
 export {effectiveConfidenceDecay} from './model/config.js';
 
-/** Keep the public review constructor compatible with saved configurations. */
+/** A review uses the public saved configuration format. */
 export class CodeReview extends Review {
-  constructor(configuration: Config, snapshot?: ReviewSnapshot, execution?: ReviewExecution) {
-    super(resolveConfiguration(configuration).codeReview, snapshot, execution);
+  constructor(configuration: Config, batch?: PendingReview, execution?: ReviewExecution) {
+    super(resolveConfiguration(configuration).codeReview, batch, execution);
   }
 }
 
@@ -68,7 +68,7 @@ export function simulateProject(
   validateConfiguration(configuration);
   return runProject(resolveConfiguration(configuration), seed, options);
 }
-export {Channel} from './model/common/types.js';
+export {Channel, DiscoverySource} from './model/common/types.js';
 
 /** Compose a need factory with the project's release rule. */
 export function createNeedFactory(

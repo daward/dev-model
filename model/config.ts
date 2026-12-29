@@ -78,7 +78,6 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
   const priorities = {
     [Channel.ExistingWhat]: configuration.thetaIW ?? configuration.thetaI,
     [Channel.FutureWhat]: configuration.thetaFW ?? configuration.thetaF,
-    [Channel.CodeReview]: 1,
     [Channel.ExistingHow]: configuration.thetaIH ?? configuration.thetaI,
     [Channel.FutureHow]: configuration.thetaFH ?? configuration.thetaF,
   };
@@ -87,7 +86,6 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
   const settings = {
     [Channel.ExistingWhat]: existingWhat,
     [Channel.FutureWhat]: futureWhat,
-    [Channel.CodeReview]: undefined,
     [Channel.ExistingHow]: existingHow,
     [Channel.FutureHow]: futureHow,
   };

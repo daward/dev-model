@@ -4,11 +4,16 @@ import type {Random} from './random.js';
 export const Channel = {
   ExistingWhat: 0,
   FutureWhat: 1,
-  CodeReview: 2,
   ExistingHow: 3,
   FutureHow: 4,
 } as const;
 export type Channel = typeof Channel[keyof typeof Channel];
+
+/** Discovery provenance uses the historical serialized indices. Feedback
+ * (review or incidental) discovers ExistingHow needs, not a fifth uncertainty.
+ */
+export const DiscoverySource = {...Channel, Feedback: 2} as const;
+export type DiscoverySource = typeof DiscoverySource[keyof typeof DiscoverySource];
 
 /** Channel-indexed state is a record, not a positional array. */
 export type ChannelValues<T> = Record<Channel, T>;
@@ -22,11 +27,14 @@ export const detectionChannels = [
 ] as const;
 
 /** The scope and completed implementation of a single project. */
-export interface Project extends InvestmentListener<QuestionResolvedEvent | ImplementationExecutedEvent, QuestionIdentifiedEvent | ImplementationIdentifiedEvent> {
+export interface Project extends InvestmentListener<QuestionResolvedEvent | ImplementationExecutedEvent | CodeReviewExecutedEvent, QuestionIdentifiedEvent | ImplementationIdentifiedEvent | CodeReviewIdentifiedEvent> {
   readonly actualScope: number;
   readonly understoodScope: number;
   readonly completedWork: number;
   readonly acceptedWork: number;
+  readonly pendingWork: number;
+  readonly pendingReviewCount: number;
+  readonly unsubmittedWork: number;
   readonly remainingWork: number;
   readonly identifiedWork: number;
   readonly unidentifiedWork: number;
@@ -49,6 +57,10 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   correctUnderstoodScope(amount: number): number;
   completeWork(amount: number): void;
   invalidateWork(amount: number): void;
+  submitWork(): number;
+  reviewChanged(identity: symbol, review: Readonly<PendingReview>): void;
+  onInvalidation(listener: (fraction: number) => void): () => void;
+  reviewSnapshot(): Pick<ReviewSnapshot, 'pendingReviews' | 'unsubmittedWork'>;
   checkAccounting(): void;
   checkImplementationBalance(): void;
   resolutionContext(): ResolutionContext;
@@ -139,6 +151,7 @@ export interface Detection extends Investment {
 export interface AlignmentNeed extends Investment {
   readonly kind: 'implementation' | 'question';
   readonly channel: Channel;
+  readonly source?: DiscoverySource;
   cost(): number;
   resolve(context: ResolutionContext): Resolution;
 }
@@ -165,14 +178,23 @@ export interface ImplementationExecution {
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
 }
 
-/** Acceptance and feedback for completed implementation. */
-export interface WorkAcceptance {
-  readonly pendingWork: number;
-  readonly pendingCount: number;
-  recordWork(amount: number): void;
-  submit(complexity?: NeedComplexity): void;
-  invalidate(fraction: number): void;
-  feedback(context: InvestmentContext, completed: boolean): void;
+/** A submitted review is a finite investment awaiting its ready time. */
+export interface ReviewInvestment extends Investment {
+  addFeedback(opportunities: number): void;
+}
+
+export interface CodeReviewIdentifiedEvent extends InvestmentIdentifiedEvent {
+  readonly kind: 'codeReview';
+  readonly identity: symbol;
+  readonly review: Readonly<PendingReview>;
+}
+
+export interface CodeReviewExecutedEvent extends InvestmentExecutionEvent {
+  readonly kind: 'codeReview';
+  readonly completed: true;
+  readonly identity: symbol;
+  readonly accepted: number;
+  readonly found: number;
 }
 
 /** Facts about identified and resized implementation, independent of the queue. */
@@ -242,11 +264,11 @@ export interface EstimatedQuestion extends AlignmentNeed {
 /** Discover or reconstruct the alignment needs available to a project. */
 export interface NeedFactory {
   discoverQuestion(
-    channel: Channel,
+    source: DiscoverySource,
     rng: Random,
     context: DiscoveryContext,
   ): AlignmentNeed;
-  estimateQuestion(channel: Channel, size: number): EstimatedQuestion;
+  estimateQuestion(source: DiscoverySource, size: number): EstimatedQuestion;
   restoreQuestions(
     snapshots: readonly QuestionSnapshot[],
     scopeGap?: number,
@@ -262,7 +284,8 @@ export interface NeedFactory {
 
 /** Serialized question data. Only the snapshot boundary needs these fields. */
 export interface QuestionSnapshot {
-  channel: Channel;
+  /** Historical wire field: discovery source, not necessarily a channel. */
+  channel: DiscoverySource;
   resolutionWork: number;
   scopeCorrection: number;
   severity: number;

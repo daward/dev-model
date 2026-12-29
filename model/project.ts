@@ -1,4 +1,4 @@
-import type {DiscoveryContext, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationNeed, ImplementationResizedEvent, Project, QuestionIdentifiedEvent, QuestionResolvedEvent, QuestionSnapshot, ResolutionContext, WorkAcceptance} from './common/types.js';
+import type {DiscoveryContext, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationNeed, ImplementationResizedEvent, Project, QuestionIdentifiedEvent, QuestionResolvedEvent, QuestionSnapshot, ResolutionContext, PendingReview, CodeReviewIdentifiedEvent, CodeReviewExecutedEvent} from './common/types.js';
 import {check, sum} from './common/utils.js';
 
 export interface ProjectConfig {
@@ -16,11 +16,19 @@ export function createProject(initial: {
   completedWork: number;
   fixedScope: boolean;
   implementationIdentified: number;
-  acceptance: Pick<WorkAcceptance, 'pendingWork'>;
+  reviewsRequired: boolean;
+  unsubmittedWork: number;
 }): Project {
   const actualScope = initial.actualScope;
   let understoodScope = initial.understoodScope;
   let completedWork = initial.completedWork;
+  let unsubmittedWork = initial.unsubmittedWork;
+  // Observed acceptance facts, not a second collection of investments.
+  const pendingReviews = new Map<symbol, PendingReview>();
+  const invalidationListeners = new Set<(fraction: number) => void>();
+  function pendingWork(): number {
+    return unsubmittedWork + sum(Array.from(pendingReviews.values(), review => review.workUnits));
+  }
   let invalidatedWork = 0;
   let correctedScope = 0;
   let builtUnits = 0;
@@ -72,9 +80,11 @@ export function createProject(initial: {
   }
 
   return {
-    onIdentified(event: QuestionIdentifiedEvent | ImplementationIdentifiedEvent): void {
+    onIdentified(event: QuestionIdentifiedEvent | ImplementationIdentifiedEvent | CodeReviewIdentifiedEvent): void {
       if (event.kind === 'question') {
         unresolvedConsequences.set(event.question, event.invalidationAt);
+      } else if (event.kind === 'codeReview') {
+        pendingReviews.set(event.identity, {...event.review});
       } else {
         identifiedImplementation.set(event.identity, {
           remaining: event.remaining, started: event.started,
@@ -84,9 +94,11 @@ export function createProject(initial: {
         }
       }
     },
-    onExecuted(event: QuestionResolvedEvent | ImplementationExecutedEvent): void {
+    onExecuted(event: QuestionResolvedEvent | ImplementationExecutedEvent | CodeReviewExecutedEvent): void {
       if (event.kind === 'question') {
         check(unresolvedConsequences.delete(event.question), 'untracked question resolution');
+      } else if (event.kind === 'codeReview') {
+        check(pendingReviews.delete(event.identity), 'untracked review completion');
       } else if (event.completed) {
         check(identifiedImplementation.delete(event.identity), 'untracked implementation completion');
       } else {
@@ -110,7 +122,35 @@ export function createProject(initial: {
       }
     },
     get acceptedWork() {
-      return completedWork - initial.acceptance.pendingWork;
+      return completedWork - pendingWork();
+    },
+    get pendingWork() {
+      return pendingWork();
+    },
+    get pendingReviewCount() {
+      return pendingReviews.size;
+    },
+    get unsubmittedWork() {
+      return unsubmittedWork;
+    },
+    submitWork(): number {
+      const amount = unsubmittedWork;
+      unsubmittedWork = 0;
+      return amount;
+    },
+    reviewChanged(identity: symbol, review: Readonly<PendingReview>): void {
+      check(pendingReviews.has(identity), 'untracked review change');
+      pendingReviews.set(identity, {...review});
+    },
+    onInvalidation(listener: (fraction: number) => void): () => void {
+      invalidationListeners.add(listener);
+      return () => { invalidationListeners.delete(listener); };
+    },
+    reviewSnapshot() {
+      return {
+        pendingReviews: Array.from(pendingReviews.values(), review => ({...review})),
+        unsubmittedWork,
+      };
     },
     get remainingWork() {
       return remainingWork();
@@ -205,10 +245,20 @@ export function createProject(initial: {
     completeWork(amount: number): void {
       completedWork += amount;
       builtUnits += amount;
+      if (initial.reviewsRequired) {
+        unsubmittedWork += amount;
+      }
     },
     invalidateWork(amount: number): void {
+      const fraction = completedWork > 0 ? amount / completedWork : 0;
       completedWork -= amount;
       invalidatedWork += amount;
+      if (initial.reviewsRequired) {
+        unsubmittedWork *= 1 - fraction;
+        for (const listener of invalidationListeners) {
+          listener(fraction);
+        }
+      }
     },
     checkAccounting(): void {
       check(

@@ -64,7 +64,7 @@ export class ProjectConfidence {
     return [
       hidden[Channel.ExistingWhat],
       hidden[Channel.FutureWhat],
-      hidden[Channel.CodeReview],
+      0, // Preserve the retired feedback slot in serialized snapshots.
       hidden[Channel.ExistingHow],
       hidden[Channel.FutureHow],
     ];
@@ -110,9 +110,6 @@ export class ProjectConfidence {
 
   /** Target for this channel if its companion's uncertainty stays unchanged. */
   detectionTarget(channel: Channel, confidenceTarget: number): number {
-    if (channel === Channel.CodeReview) {
-      throw Error('code review has no detection confidence target');
-    }
     const companion = {
       [Channel.ExistingWhat]: Channel.ExistingHow,
       [Channel.ExistingHow]: Channel.ExistingWhat,

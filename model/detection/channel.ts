@@ -1,11 +1,12 @@
-import {Channel} from '../common/types.js';
+import {Channel, DiscoverySource} from '../common/types.js';
 import {channelRecord, isExisting} from '../common/channels.js';
 import {check, complexityAdjustedSize, bestBy} from '../common/utils.js';
 import {PoissonProcess, Random, seedOf} from '../common/random.js';
 import type {DetectionChannelConfig, DetectionConfig} from './types.js';
 import {DETECTION_REFERENCE_SIZE} from './configuration.js';
 import {DetectionProjection} from './projection.js';
-import type {CodeReview} from './code-review.js';
+import {reviewDiscoveryProbability} from './code-review.js';
+import type {CodeReviewConfig} from './types.js';
 import type {ProjectConfidence} from './confidence.js';
 import type {DetectionPolicy} from './policy.js';
 import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ImplementationNeed, ResolutionContext, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener} from '../common/types.js';
@@ -21,7 +22,7 @@ export interface DetectionExecution {
   readonly questionFactory: Pick<NeedFactory, 'discoverQuestion' | 'estimateQuestion'>;
   readonly state: Project;
   readonly implementationFactory: Pick<NeedFactory, 'discoverImplementation'>;
-  readonly codeReview: Pick<CodeReview, 'discoveryProbability'>;
+  readonly codeReview: CodeReviewConfig;
   readonly policy: DetectionPolicy;
   readonly confidenceTarget: number;
   readyForRelease(): boolean;
@@ -38,7 +39,7 @@ interface DetectionQuote {
 interface DetectionContext {
   readonly project: ResolutionContext;
   readonly needs: Pick<NeedFactory, 'estimateQuestion'>;
-  readonly codeReview: Pick<CodeReview, 'discoveryProbability'>;
+  readonly codeReview: CodeReviewConfig;
   readonly confidence: ProjectConfidence;
   readonly confidenceTarget: number;
   readonly requiredForRelease: boolean;
@@ -74,21 +75,28 @@ export class DetectionChannel implements ChannelContract, Detection {
   private discoveries = 0;
   private readonly discoveryProcess: PoissonProcess;
   private readonly consequenceRandom: Random;
+  private readonly feedbackProcess?: PoissonProcess;
+  private readonly feedbackRandom?: Random;
+  private feedbackDiscoveries = 0;
   private readonly implementationRandom?: Random;
   private readonly implementationDiscoveryWeight: number;
 
   constructor(configuration: DetectionChannelConfig, id: Channel, initial: InitialExposure, seed = 0) {
     // Preserve the historical, independent discovery and consequence sequences.
-    const offsets = {
+    const offsets: Record<Channel, {discovery: number; consequence: number; implementation: number; feedback?: number}> = {
       [Channel.ExistingWhat]: {discovery: 2, consequence: 4, implementation: 711},
       [Channel.FutureWhat]: {discovery: 3, consequence: 5, implementation: 712},
-      [Channel.CodeReview]: {discovery: 6, consequence: 7, implementation: 713},
-      [Channel.ExistingHow]: {discovery: 8, consequence: 10, implementation: 714},
+      [Channel.ExistingHow]: {discovery: 8, consequence: 10, implementation: 714, feedback: 6},
       [Channel.FutureHow]: {discovery: 9, consequence: 11, implementation: 715},
     };
-    const {discovery, consequence, implementation} = offsets[id];
+    const {discovery, consequence, implementation, feedback} = offsets[id];
     this.discoveryProcess = new PoissonProcess(new Random(seedOf(seed, 16, discovery)));
     this.consequenceRandom = new Random(seedOf(seed, 16, consequence));
+    // Keep the old feedback clock/marks independent from ordinary detection.
+    if (feedback !== undefined) {
+      this.feedbackProcess = new PoissonProcess(new Random(seedOf(seed, 16, feedback)));
+      this.feedbackRandom = new Random(seedOf(seed, 16, feedback + 1));
+    }
     this.implementationDiscoveryWeight = configuration.implementationDiscoveryWeight;
     check(Number.isFinite(this.implementationDiscoveryWeight) &&
         this.implementationDiscoveryWeight >= 0 && this.implementationDiscoveryWeight <= 1,
@@ -104,20 +112,16 @@ export class DetectionChannel implements ChannelContract, Detection {
     this.priority = configuration.priority;
     this.setupCost = configuration.setupCost;
     const effectiveness = configuration.effectiveness;
-    if (id !== Channel.CodeReview) {
-      const name = Object.entries(Channel).find(([, channel]) => channel === id)?.[0];
-      check(Number.isFinite(effectiveness) && effectiveness >= 0 && effectiveness <= 1,
-          `invalid configuration: ${name} detection effectiveness must be between 0 and 1`);
-      check(Number.isFinite(this.setupCost) && this.setupCost >= 0,
-          `invalid configuration: ${name} detection setup cost must be finite and nonnegative`);
-      check(Number.isFinite(this.priority) && this.priority > 0,
-          `invalid configuration: ${name} detection priority must be finite and positive`);
-    }
+    const name = Object.entries(Channel).find(([, channel]) => channel === id)?.[0];
+    check(Number.isFinite(effectiveness) && effectiveness >= 0 && effectiveness <= 1,
+        `invalid configuration: ${name} detection effectiveness must be between 0 and 1`);
+    check(Number.isFinite(this.setupCost) && this.setupCost >= 0,
+        `invalid configuration: ${name} detection setup cost must be finite and nonnegative`);
+    check(Number.isFinite(this.priority) && this.priority > 0,
+        `invalid configuration: ${name} detection priority must be finite and positive`);
     this.rate = -Math.log1p(-Math.min(1 - Number.EPSILON, effectiveness))
         * DETECTION_REFERENCE_SIZE;
-    this.dailyDecay = id === Channel.CodeReview
-        ? 0
-        : this.share * configuration.dailyDecay;
+    this.dailyDecay = this.share * configuration.dailyDecay;
     this.capacity = configuration.capacity;
     this.questionComplexity = configuration.questionComplexity;
     this.density = configuration.density;
@@ -149,14 +153,44 @@ export class DetectionChannel implements ChannelContract, Detection {
         probability * this.implementationDiscoveryWeight, this.implementationRandom);
   }
 
+  discoverFeedbackQuestions(expected: number, addQuestion: (random: Random) => void): number {
+    if (!this.feedbackProcess || !this.feedbackRandom) {
+      throw new Error('No feedback discovery process configured for this channel');
+    }
+    const count = this.feedbackProcess.count(Math.max(0, expected));
+    for (let i = 0; i < count; i++) {
+      addQuestion(this.feedbackRandom);
+      this.feedbackDiscoveries++;
+    }
+    return count;
+  }
+
+  /** Feedback while building, without a paid review investment. */
+  incidentalFeedback(project: InvestmentContext, opportunities: number): void {
+    const execution = this.execution;
+    if (!execution || !execution.confidence.understoodScope) {
+      return;
+    }
+    const expected = this.learnByDoing(opportunities / this.buildingRate,
+        execution.confidence.scope(this.id));
+    project.log('incidental', {
+      channel: this.id,
+      found: this.discoverFeedbackQuestions(expected, random => {
+        project.add(execution.questionFactory.discoverQuestion(
+            DiscoverySource.Feedback, random, execution.state.discoveryContext()));
+      }),
+    });
+  }
+
+  get discoveredFeedbackQuestions(): number {
+    return this.feedbackDiscoveries;
+  }
+
   get discoveredQuestions(): number {
     return this.discoveries;
   }
 
   private initialNeeds(confidence: number | null, scope: number): number {
-    if (this.id === Channel.CodeReview) {
-      return 0;
-    }
     return confidence === null
         ? this.share * (this.density * scope)
         : this.share * -Math.log(confidence);
@@ -400,9 +434,9 @@ export class DetectionChannel implements ChannelContract, Detection {
     const availableWork = (understoodScope - exposedWork)
         * (this.id === Channel.FutureHow ? 0.5 : 1);
     const reviewExposure = understoodScope - availableWork / 2;
-    const probability = codeReview.discoveryProbability(
+    const probability = reviewDiscoveryProbability(codeReview,
         reviewExposure, this.reviewOpportunitiesPerWork * availableWork);
-    const review = needs.estimateQuestion(Channel.CodeReview, reviewExposure)
+    const review = needs.estimateQuestion(DiscoverySource.Feedback, reviewExposure)
         .remainingExpenditure({exposedWork: reviewExposure, understoodScope});
     const feedbackCost = (reviewExposure - exposedWork) / this.buildingRate
         + Math.min(review.now, review.later);

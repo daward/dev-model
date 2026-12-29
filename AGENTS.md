@@ -30,7 +30,7 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 - A new project starts with no identified implementation to build. Work becomes available through detection or consequences of a discovered question. A resumed snapshot may already contain identified work.
 - Actual scope is fixed in the fixed-scope model. Understood scope and completed work may change; rework expenditure does not increase the actual scope.
 - Confidence is the probability that no hidden alignment needs remain. Detection discovers needs; resolution addresses known uncertainty. Do not conflate the two.
-- The four detection channels are existing what, existing how, future what and future how. Code review is a separate feedback investment. Use the same economic principles for comparable detection channels.
+- The four detection channels are existing what, existing how, future what and future how. Each submitted code review is a finite investment; the project owns acceptance and pending-work facts, not a second review queue. Code review and incidental implementation feedback discover existing-how questions using separate feedback provenance and the historical feedback random streams. Feedback is not an uncertainty channel (legacy serialized discovery source 2 is retained). Incidental feedback does not require a review investment. Use the same economic principles for comparable detection channels.
 - Detection values both avoided rework and avoided future detection expenditure. Required release detection goes through the investment queue; do not introduce a separate release-order optimizer. The current release-effort estimate uses observed scope and a no-further-decay bound for the combined confidence targets, with decay included during candidate detection. Required detection currently ranks by estimated release effort saved per effort spent. These are decision-model approximations, not validated economic assumptions.
 - Detection effectiveness is bounded between zero and one. Do not add arbitrary tuning rules or change existing assumptions without discussing why.
 
@@ -69,8 +69,8 @@ Paths in the check column are relative to `tests/`. These are starting points, n
 | Detection channels and investments | `model/detection/channel.ts`, `projection.ts` | `model-detection-loop.test.mjs`, `examination-economics.test.mjs` (only relevant case) |
 | Confidence, decay and risk transfer | `model/detection/confidence.ts` | `model-confidence.test.mjs` |
 | Detection investment availability and timing policy | `model/detection/channel.ts`, `policy.ts` | `model-scheduling.test.mjs`; `economic-timing.test.mjs` only for timing economics |
-| Code review and work acceptance | `model/detection/code-review.ts` | `model-review.test.mjs` |
-| Confidence and discovery reporting | `model/detection/report.ts` | `model-confidence.test.mjs`, named accounting case in `model.test.mjs` |
+| Code review and work acceptance | `model/detection/code-review.ts` (individual review), `model/project.ts` (acceptance), `model/alignment-needs/implementation-work.ts` (submission and incidental feedback) | `model-review.test.mjs` |
+| Confidence, discovery and review reporting | `model/detection/report.ts` | `model-confidence.test.mjs`, named accounting case in `model.test.mjs` |
 | Release requirements and detection valuation | `model/release/index.ts`, `model/detection/channel.ts`, `confidence.ts`, `projection.ts` | `model-acceptance.test.mjs`, `economic-release.test.mjs` |
 | Release completion and panic reporting | `model/release/report.ts` | `model.test.mjs` (release panic) |
 | Forecasts and continuation simulations | `model/forecast.ts` | `model-forecast.test.mjs` |

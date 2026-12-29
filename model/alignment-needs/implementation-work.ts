@@ -1,4 +1,5 @@
 import {check, sum} from '../common/utils.js';
+import {Random, seedOf} from '../common/random.js';
 import type {ImplementationConfig} from './types.js';
 import type {
   ImplementationExecution,
@@ -10,7 +11,9 @@ import type {
   InvestmentContext,
   Project,
   Snapshot,
-  WorkAcceptance,
+  ReviewInvestment,
+  NeedComplexity,
+  PendingReview,
 } from '../common/types.js';
 import {buildMultiplier, createImplementationFactory} from './implementation.js';
 
@@ -21,7 +24,12 @@ interface WorkContext {
     values(): readonly Investment[];
   };
   readonly state: Project;
-  readonly acceptance: WorkAcceptance;
+  readonly review: {
+    readonly required: boolean;
+    readonly feedbackProbability: number;
+    create(batch: Omit<PendingReview, 'readyDay'>): ReviewInvestment;
+    incidentalFeedback(context: InvestmentContext, opportunities: number): void;
+  };
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
   canBuild(): boolean;
   start(): void;
@@ -37,22 +45,22 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
   private nextBuildUnit = 1;
   private carriedRate: number | null = null;
   private activeImplementation?: ImplementationNeed;
+  private readonly feedbackRandom: Random;
+  private unsubmittedReviewOpportunities = 0;
 
   constructor(
     private readonly configuration: ImplementationConfig,
     private readonly seed: number,
     private readonly project: WorkContext,
   ) {
+    this.feedbackRandom = new Random(seedOf(seed, 16, 1));
     this.implementationExecution = {
       start: () => project.start(),
       duringImplementation: (effort, amount) => project.duringImplementation(effort, amount),
       available: need => project.canBuild() && this.canImplement(need),
       amount: need => this.prepareImplementation(need),
       multiplier: () => this.multiplier(),
-      recordProgress: amount => {
-        project.state.completeWork(amount);
-        project.acceptance.recordWork(amount);
-      },
+      recordProgress: amount => project.state.completeWork(amount),
       listeners: [...project.listeners, this],
     };
     this.factory = createImplementationFactory(configuration, seed, {
@@ -71,6 +79,7 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
         this.activeImplementation = restored;
       }
     }
+    this.unsubmittedReviewOpportunities = snapshot.unsubmittedReviewOpportunities ?? 0;
     this.totalBuiltUnits = snapshot.totalBuiltUnits ?? 0;
     this.nextBuildUnit = snapshot.nextBuildUnit ?? 1;
     this.carriedRate = snapshot.carriedBuildRate ?? null;
@@ -80,6 +89,7 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
     return {
       totalBuiltUnits: this.totalBuiltUnits,
       nextBuildUnit: this.nextBuildUnit,
+      unsubmittedReviewOpportunities: this.unsubmittedReviewOpportunities,
       implementations: this.implementations.map(need => need.copy()),
       carriedBuildRate: this.totalBuiltUnits > this.nextBuildUnit - 1 + 1e-9
         ? this.multiplier() : null,
@@ -105,7 +115,7 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
     const increase = Math.max(0, target - previousRemaining);
     const cancelledActive = this.trimImplementation(target);
     if (cancelledActive) {
-      this.project.acceptance.submit(cancelledActive);
+      this.submitReview(cancelledActive);
     }
     const needs = newNeeds ?? this.factory.implementationNeeds(increase);
     for (const need of needs) {
@@ -150,10 +160,37 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
         this.seed, Math.trunc(this.nextBuildUnit), this.configuration.buildVariability);
   }
 
+  /** Submit completed work even when a final implementation need is partial. */
+  submitRemainingReview(): void {
+    if (this.project.state.remainingWork <= 1e-9) {
+      this.submitReview();
+    }
+  }
+
+  private submitReview(complexity?: NeedComplexity): ReviewInvestment | undefined {
+    const {state, review, queue} = this.project;
+    if (!review.required || state.unsubmittedWork <= 1e-9) {
+      return undefined;
+    }
+    const workUnits = state.submitWork();
+    const needComplexity = complexity ?? this.factory.restoreImplementation(workUnits).complexity;
+    const investment = review.create({
+      workUnits,
+      feedbackOpportunities: this.unsubmittedReviewOpportunities,
+      requirementsComplexity: needComplexity.requirements_complexity,
+      codeComplexity: needComplexity.code_complexity,
+    });
+    this.unsubmittedReviewOpportunities = 0;
+    queue.add(investment);
+    investment.identified?.();
+    return investment;
+  }
+
   onExecuted(event: ImplementationExecutedEvent, context: InvestmentContext): void {
     const {investment: need, amount, resolution} = event;
     this.totalBuiltUnits += amount;
     this.activeImplementation = resolution ? undefined : need;
+    const review = resolution ? this.submitReview(resolution) : undefined;
     if (resolution) {
       this.project.queue.remove(need);
     }
@@ -161,7 +198,16 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
     if (this.totalBuiltUnits >= this.nextBuildUnit - 1e-9) {
       this.nextBuildUnit++;
       this.carriedRate = null;
-      this.project.acceptance.feedback(context, !!resolution);
+      const opportunities = Number(this.feedbackRandom.random() < this.project.review.feedbackProbability);
+      if (opportunities) {
+        if (!this.project.review.required) {
+          this.project.review.incidentalFeedback(context, opportunities);
+        } else if (review) {
+          review.addFeedback(opportunities);
+        } else {
+          this.unsubmittedReviewOpportunities += opportunities;
+        }
+      }
     }
   }
 }
