@@ -57,7 +57,7 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   correctUnderstoodScope(amount: number): number;
   completeWork(amount: number): void;
   invalidateWork(amount: number): void;
-  submitWork(): number;
+  submitWork(amount?: number): number;
   reviewChanged(identity: symbol, review: Readonly<PendingReview>): void;
   onInvalidation(listener: (fraction: number) => void): () => void;
   reviewSnapshot(): Pick<ReviewSnapshot, 'pendingReviews' | 'unsubmittedWork'>;
@@ -76,13 +76,15 @@ export type InvestmentAvailability = 'immediate' | 'optional' | 'required' | 'fa
 /** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
   /** Time-dependent investments may update their readiness before selection. */
-  prepare?(): void;
+  updateEconomicValue(day: number): void;
+  /** Maximum person-days this investment can use in the next day. */
+  dailyCapacity(): number;
   identified?(restored?: boolean): void;
   releaseValue?(): number | undefined;
   nextAvailability?(): {day: number; waitEvent: string} | undefined;
   availability(): InvestmentAvailability;
   economicValue(): number;
-  execute(project: InvestmentContext): void;
+  execute(project: InvestmentContext, effort?: number): void;
 }
 
 /** Paid effort, emitted immediately after a successful spend. */
@@ -130,6 +132,8 @@ export interface InvestmentListener<
 /** Project state changes available to investments during execution. */
 export interface InvestmentContext {
   spend<T>(effort: number, work: () => T): T;
+  /** Publish consequences after all of the day's allocations have been worked. */
+  complete(action: () => void): void;
   add(investment: Investment): void;
   remove(investment: Investment): void;
   log(action: string, details?: Record<string, number>): void;
@@ -162,6 +166,9 @@ export interface ImplementationNeed extends AlignmentNeed {
   readonly complexity: NeedComplexity;
   readonly remaining: number;
   readonly started: boolean;
+  readonly unsubmittedReview: {workUnits: number; feedbackOpportunities: number};
+  clearReview(): void;
+  detach(): void;
   limitTo(amount: number): ImplementationNeed;
   reduceRemaining(amount: number): void;
   copy(execution?: ImplementationExecution): ImplementationNeed;
@@ -173,6 +180,8 @@ export interface ImplementationExecution {
   amount(need: ImplementationNeed): number;
   multiplier(): number;
   start(): void;
+  readonly reviewsRequired: boolean;
+  onInvalidation(listener: (fraction: number) => void): () => void;
   duringImplementation(effort: number, amount: number): void;
   recordProgress(amount: number): void;
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
@@ -289,6 +298,7 @@ export interface QuestionSnapshot {
   resolutionWork: number;
   scopeCorrection: number;
   severity: number;
+  spent?: number;
 }
 
 /** Whether a discovered need must be resolved before release. */
@@ -330,6 +340,7 @@ export interface PendingReview {
   readyDay: number;
   /** Feedback opportunities accumulated during implementation. */
   feedbackOpportunities: number;
+  spent?: number;
   /** If omitted, complexity is estimated from the review's scope. */
   requirementsComplexity?: number;
   codeComplexity?: number;
@@ -342,6 +353,13 @@ export interface ReviewSnapshot {
   unsubmittedWork?: number;
   /** Feedback opportunities not yet submitted for review. */
   unsubmittedReviewOpportunities?: number;
+}
+
+/** Unfinished setup and active effort for a channel's chosen detection session. */
+export interface DetectionProgress {
+  setupRemaining: number;
+  effortRemaining: number;
+  implementationDiscovery?: boolean;
 }
 
 export interface DetectionPolicyState {
@@ -377,6 +395,7 @@ export interface Snapshot extends ReviewSnapshot {
   /** Building-rate multiplier carried over from a partially built unit. */
   carriedBuildRate?: number | null;
   examinationPolicyState?: DetectionPolicyState;
+  detectionProgress?: Partial<ChannelValues<DetectionProgress>>;
 }
 
 /** Observed state when expenditure first reaches a requested threshold. */

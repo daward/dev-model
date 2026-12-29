@@ -17,6 +17,8 @@ export class Expenditure implements InvestmentListener {
   private reviewSpent = 0;
   private readonly detectionByChannel = channelRecord(() => 0);
   private existingDetectionSpent = 0;
+  private today = {building: 0, resolution: 0, review: 0,
+    existingWhat: 0, futureWhat: 0, existingHow: 0, futureHow: 0};
   private futureDetectionSpent = 0;
 
   constructor(
@@ -43,12 +45,15 @@ export class Expenditure implements InvestmentListener {
     switch (event.kind) {
       case 'question':
         this.resolutionSpent += event.effort;
+        this.today.resolution += event.effort;
         break;
       case 'implementation':
         this.buildingSpent += event.effort;
+        this.today.building += event.effort;
         break;
       case 'codeReview':
         this.reviewSpent += event.effort;
+        this.today.review += event.effort;
         break;
       case 'detection': {
         const channel = event.channel;
@@ -56,6 +61,13 @@ export class Expenditure implements InvestmentListener {
           throw new Error('missing detection channel');
         }
         this.detectionByChannel[channel] += event.effort;
+        const name = {
+          [Channel.ExistingWhat]: 'existingWhat',
+          [Channel.FutureWhat]: 'futureWhat',
+          [Channel.ExistingHow]: 'existingHow',
+          [Channel.FutureHow]: 'futureHow',
+        } as const;
+        this.today[name[channel]] += event.effort;
         if (isExisting(channel)) {
           this.existingDetectionSpent += event.effort;
         } else {
@@ -111,14 +123,6 @@ export class Expenditure implements InvestmentListener {
     return this.day - this.initialDay;
   }
 
-  get workingDays(): number {
-    return this.spent / this.capacity;
-  }
-
-  get workingDaysSinceStart(): number {
-    return this.effortSinceStart / this.capacity;
-  }
-
   recordFirstBuild(): void {
     this.firstBuild ??= this.spent;
   }
@@ -137,22 +141,24 @@ export class Expenditure implements InvestmentListener {
     };
   }
 
-  spend<T>(effort: number, work: (days: number) => T): T {
+  spend<T>(effort: number, work: () => T): T {
     if (this.spent + effort > this.limit + 1e-8) {
       throw Error('resource limit');
     }
-    const days = effort / this.capacity;
-    const result = work(days);
+    const result = work();
     this.spent += effort;
-    this.day += days;
     return result;
   }
 
-  idleUntil(day: number, observe: (days: number) => void): number {
-    const duration = Math.max(0, day - this.day);
-    check(duration > 0, 'nonpositive idle');
-    observe(duration);
-    this.day += duration;
-    return duration;
+  advanceDay(): void {
+    this.day++;
   }
+
+  finishDay() {
+    const effort = this.today;
+    this.today = {building: 0, resolution: 0, review: 0,
+      existingWhat: 0, futureWhat: 0, existingHow: 0, futureHow: 0};
+    return effort;
+  }
+
 }

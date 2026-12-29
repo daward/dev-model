@@ -180,7 +180,7 @@ class Question implements EstimatedQuestion {
       execution?: QuestionExecution;
     },
   ) {
-    this.data = Object.freeze({...data});
+    this.data = {...data};
     this.source = data.channel;
     this.channel = channelOf(this.source);
     this.resolutionCost =
@@ -212,7 +212,7 @@ class Question implements EstimatedQuestion {
   }
 
   cost(): number {
-    return this.resolutionCost;
+    return Math.max(0, this.resolutionCost - (this.data.spent ?? 0));
   }
 
   availability(): InvestmentAvailability {
@@ -224,37 +224,49 @@ class Question implements EstimatedQuestion {
     return later - now + this.cost() - this.resolutionPriority * this.cost();
   }
 
-  execute(project: InvestmentContext): void {
+  updateEconomicValue(_day: number): void {}
+
+  dailyCapacity(): number {
+    return Math.min(1, this.cost());
+  }
+
+  execute(project: InvestmentContext, effort = this.dailyCapacity()): void {
     const execution = this.execution;
     if (!execution) {
       throw new Error('question has no execution dependencies');
     }
-    const cost = this.cost();
+    const cost = Math.min(effort, this.cost());
     project.spend(cost, () => execution.duringResolution(cost));
+    this.data.spent = (this.data.spent ?? 0) + cost;
     for (const listener of this.listeners) {
       listener.onSpent?.({investment: this, kind: this.kind, channel: this.channel, effort: cost});
     }
-    project.remove(this);
-    const resolution = this.resolve(this.readContext());
-    const appliedCorrection = this.applyResolution(resolution, execution);
-    const event: QuestionResolvedEvent = {
-      investment: this,
-      kind: this.kind,
-      completed: true,
-      effort: cost,
-      channel: this.channel,
-      question: this.data,
-      invalidatedWork: resolution.implementationInvalidated,
-      scopeCorrection: appliedCorrection,
-    };
-    for (const listener of this.listeners) {
-      listener.onExecuted?.(event, project);
+    if (this.cost() > 1e-9) {
+      return;
     }
-    project.log('resolve', {
-      channel: this.source,
-      n: appliedCorrection,
-      invalidatedWork: resolution.implementationInvalidated,
-      ...(execution.tracksActualScope ? {cost} : {}),
+    project.complete(() => {
+      project.remove(this);
+      const resolution = this.resolve(this.readContext());
+      const appliedCorrection = this.applyResolution(resolution, execution);
+      const event: QuestionResolvedEvent = {
+        investment: this,
+        kind: this.kind,
+        completed: true,
+        effort: cost,
+        channel: this.channel,
+        question: this.data,
+        invalidatedWork: resolution.implementationInvalidated,
+        scopeCorrection: appliedCorrection,
+      };
+      for (const listener of this.listeners) {
+        listener.onExecuted?.(event, project);
+      }
+      project.log('resolve', {
+        channel: this.source,
+        n: appliedCorrection,
+        invalidatedWork: resolution.implementationInvalidated,
+        ...(execution.tracksActualScope ? {cost: this.resolutionCost} : {}),
+      });
     });
   }
 

@@ -118,10 +118,10 @@ function summarizeForecast(
     ...(configuration.codeReview.required ? {
       pendingWork: (snapshot.unsubmittedWork ?? 0) +
           sum((snapshot.pendingReviews ?? []).map(review => review.workUnits)),
-      meanDays: days.every(Number.isFinite) ? sum(days) / branches : Infinity,
-      lowerDays: days[lowerIndex],
-      upperDays: days[upperIndex],
     } : {}),
+    meanDays: days.every(Number.isFinite) ? sum(days) / branches : Infinity,
+    lowerDays: days[lowerIndex],
+    upperDays: days[upperIndex],
   };
 }
 

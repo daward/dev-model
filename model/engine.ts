@@ -61,6 +61,7 @@ class Simulation {
   private readonly investmentContext: InvestmentContext;
   private readonly events: Event[] = [];
   private readonly checkpoints: CheckpointRecorder;
+  private readonly completedToday: (() => void)[] = [];
   constructor(
     private readonly configuration: ModelConfiguration,
     private readonly seed: number,
@@ -105,7 +106,7 @@ class Simulation {
       reviewsRequired: configuration.codeReview.required,
       unsubmittedWork: snapshot?.unsubmittedWork ?? 0,
     });
-    this.reviewReport = new ReviewReport(this.project, configuration.project.capacity, initialPending);
+    this.reviewReport = new ReviewReport(this.project, initialPending);
     const reviewExecution: ReviewExecution = {
       confidence: this.confidence,
       state: this.project,
@@ -171,6 +172,7 @@ class Simulation {
     for (const id of detectionChannels) {
       const channel = this.confidence.channel(id);
       channel.attachExecution(detectionExecution);
+      channel.restoreProgress(snapshot?.detectionProgress?.[id]);
       this.queue.add(channel);
     }
     if (snapshot) {
@@ -232,8 +234,8 @@ class Simulation {
         expenditure: this.expenditure.effort,
         acceptedWork: this.project.acceptedWork,
         understoodScope: this.project.understoodScope,
-        ...(this.configuration.codeReview.required
-          ? {pendingWork: this.project.pendingWork, day: this.expenditure.elapsedDays} : {}),
+        day: this.expenditure.elapsedDays,
+        ...(this.configuration.codeReview.required ? {pendingWork: this.project.pendingWork} : {}),
         ...this.confidence.confidenceState,
         ...(this.fixedScope ? this.project.actualState : {}),
         open_alignment_needs: needs.open,
@@ -262,17 +264,7 @@ class Simulation {
   }
 
   private spend<T>(effort: number, work: () => T): T {
-    return this.expenditure.spend(effort, days =>
-      this.reviewReport.observeEffort(
-          effort, () => this.detectionReport.observe(days, work)));
-  }
-
-  private idleUntil(day: number, waitEvent: string): void {
-    const duration = this.expenditure.idleUntil(day, days => {
-      this.reviewReport.recordIdle(days);
-      this.detectionReport.observe(days, () => this.confidence.idle(days));
-    });
-    this.log(waitEvent, {duration});
+    return this.expenditure.spend(effort, work);
   }
 
   private addInvestment(investment: Investment): void {
@@ -283,6 +275,7 @@ class Simulation {
   private createInvestmentContext(): InvestmentContext {
     return {
       spend: (effort, work) => this.spend(effort, work),
+      complete: action => this.completedToday.push(action),
       add: investment => this.addInvestment(investment),
       remove: investment => this.queue.remove(investment),
       log: (action, details) => this.log(action, details),
@@ -302,6 +295,8 @@ class Simulation {
       remainingImplementation: this.project.remainingWork,
       ...this.project.reviewSnapshot(),
       elapsedDays: this.expenditure.elapsedDays,
+      detectionProgress: Object.fromEntries(detectionChannels.map(id =>
+        [id, this.confidence.channel(id).snapshotProgress()])),
       ...(this.detectionPolicy.scheduled ? {
         examinationPolicyState: this.detectionPolicy.snapshot()
       } : {})
@@ -325,11 +320,10 @@ class Simulation {
     const reviews = this.configuration.codeReview.required
         ? this.reviewReport.summarize(elapsed, this.expenditure.reviewEffort) : undefined;
     const checkpoints = this.checkpoints.results;
-    const confidenceDays = reviews
-        ? elapsed : this.expenditure.workingDaysSinceStart;
+    const confidenceDays = elapsed;
     const {discovered, ...discoverySummary} = this.detectionReport.discoverySummary;
     return {
-      days: reviews ? this.expenditure.elapsedDays : this.expenditure.workingDays,
+      days: this.expenditure.elapsedDays,
       expenditure: this.expenditure.summarize(this.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
           audit, this.options.trace ?? false),
@@ -348,7 +342,8 @@ class Simulation {
   }
 
   run(): SimulationResult {
-    this.log('initial');
+    this.queue.updateEconomicValue(this.expenditure.elapsedDays);
+    this.log('initial', {daily: 1});
     try {
       for (let step = 0; step < 100000; step++) {
         const completed = this.step();
@@ -367,49 +362,46 @@ class Simulation {
   }
 
   private step(): SimulationResult | undefined {
-    const remainingWork = this.project.remainingWork;
-    this.recordProgress(remainingWork);
+    this.recordProgress(this.project.remainingWork);
     this.checkpoints.observe(this.expenditure.effort);
-    this.implementation.submitRemainingReview();
-    this.queue.prepare();
-    const immediate = this.queue.immediate();
-    if (immediate) {
-      immediate.execute(this.investmentContext);
-      return undefined;
-    }
-
     const atRelease = this.releasePolicy.readyForRelease(this.project.remainingWork, this.project.pendingWork);
     this.updateSchedule(atRelease);
-    if (atRelease) {
-      if (this.releasePolicy.prepareRelease(
-          {
-            nextRequiredInvestment: () => this.queue.bestForRelease(),
-            nextInvestment: () => this.queue.best(),
-            confidence: this.confidence,
-          }, this.investmentContext)) {
-        this.checkAccounting();
-        return this.result(true);
-      }
-      return undefined;
+    const needsDetection = !this.confidence.meetsConfidence(this.configuration.release.confidenceTarget);
+    const capacity = Math.max(0, Math.min(this.configuration.project.capacity,
+        this.expenditure.limit - this.expenditure.effort));
+    let allocations = this.queue.allocate(capacity, atRelease, needsDetection);
+    if (!allocations.length && !atRelease) {
+      this.closeDetectionPeriod();
+      allocations = this.queue.allocate(capacity, false, needsDetection);
     }
-
-    const action = this.queue.best();
-    if (action) {
-      action.execute(this.investmentContext);
-      return undefined;
+    if (!allocations.length && atRelease && !needsDetection) {
+      this.checkAccounting();
+      return this.result(true);
     }
-    this.closeDetectionPeriod();
-    const next = this.queue.best(false);
-    if (next) {
-      next.execute(this.investmentContext);
-      return undefined;
+    if (!allocations.length && capacity <= 1e-9) {
+      throw Error('resource limit');
     }
-    const available = this.queue.nextAvailability();
-    if (available && remainingWork <= 1e-9) {
-      this.idleUntil(Math.min(available.day, this.detectionPolicy.nextTime), available.waitEvent);
-      return undefined;
+    if (!allocations.length && !this.queue.nextAvailability() &&
+        !Number.isFinite(this.detectionPolicy.nextTime)) {
+      throw Error(atRelease ? 'resource limit' : 'building requires detected implementation work');
     }
-    throw new Error('building requires detected implementation work');
+    this.detectionReport.observe(1, () => {
+      // Review submissions and all other completion timestamps refer to the end of the day.
+      this.expenditure.advanceDay();
+      this.reviewReport.observeDay(!allocations.length, () => {
+        for (const {investment, effort} of allocations) {
+          investment.execute(this.investmentContext, effort);
+        }
+        for (const complete of this.completedToday) {
+          complete();
+        }
+        this.completedToday.length = 0;
+        this.queue.updateEconomicValue(this.expenditure.elapsedDays);
+      });
+    });
+    this.log('day_end', {allocated: sum(allocations.map(allocation => allocation.effort)),
+      ...this.expenditure.finishDay()});
+    return undefined;
   }
 
   private recordProgress(remainingWork: number): void {

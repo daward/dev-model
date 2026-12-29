@@ -111,37 +111,54 @@ export class CodeReview implements ReviewInvestment {
     return this.configuration.minimumCost * Math.min(24.5, multiplier);
   }
 
-  execute(project: InvestmentContext): void {
+  updateEconomicValue(_day: number): void {}
+
+  dailyCapacity(): number {
+    return Math.min(1, this.remainingCost());
+  }
+
+  private remainingCost(): number {
+    return this.batch ? Math.max(0, this.cost(this.batch.workUnits, this.complexity(this.batch)) - (this.batch.spent ?? 0)) : 0;
+  }
+
+  execute(project: InvestmentContext, effort = this.dailyCapacity()): void {
     const batch = this.batch;
     if (!batch || this.availability() !== 'immediate') {
       throw Error('code review is unavailable');
     }
     const execution = this.dependencies;
     const complexity = this.complexity(batch);
-    const cost = this.cost(batch.workUnits, complexity);
+    const cost = Math.min(effort, this.remainingCost());
     const {confidence} = execution;
-    project.spend(cost, () => confidence.elapse(cost));
+    project.spend(cost, () => {});
+    batch.spent = (batch.spent ?? 0) + cost;
+    this.changed();
     for (const listener of execution.listeners) {
       listener.onSpent?.({investment: this, kind: this.kind, effort: cost});
     }
-    const channel = confidence.channel(Channel.ExistingHow);
-    const expected = channel.applyDetection(reviewDiscoveryProbability(
-        this.configuration, confidence.scope(Channel.ExistingHow), batch.feedbackOpportunities));
-    const found = channel.discoverFeedbackQuestions(expected, random => {
-      project.add(execution.questionFactory.discoverQuestion(
-          DiscoverySource.Feedback, random, execution.state.discoveryContext()));
-    });
-    this.completed = true;
-    this.unsubscribe?.();
-    project.remove(this);
-    const event: CodeReviewExecutedEvent = {
-      investment: this, kind: this.kind, completed: true, identity: this.identity,
-      effort: cost, accepted: batch.workUnits, found,
-    };
-    for (const listener of execution.listeners) {
-      listener.onExecuted?.(event, project);
+    if (this.remainingCost() > 1e-9) {
+      return;
     }
-    project.log('code_review', {accepted: batch.workUnits, found, cost, ...complexity});
+    project.complete(() => {
+      const channel = confidence.channel(Channel.ExistingHow);
+      const expected = channel.applyDetection(reviewDiscoveryProbability(
+          this.configuration, confidence.scope(Channel.ExistingHow), batch.feedbackOpportunities));
+      const found = channel.discoverFeedbackQuestions(expected, random => {
+        project.add(execution.questionFactory.discoverQuestion(
+            DiscoverySource.Feedback, random, execution.state.discoveryContext()));
+      });
+      this.completed = true;
+      this.unsubscribe?.();
+      project.remove(this);
+      const event: CodeReviewExecutedEvent = {
+        investment: this, kind: this.kind, completed: true, identity: this.identity,
+        effort: cost, accepted: batch.workUnits, found,
+      };
+      for (const listener of execution.listeners) {
+        listener.onExecuted?.(event, project);
+      }
+      project.log('code_review', {accepted: batch.workUnits, found, cost: batch.spent ?? cost, ...complexity});
+    });
   }
 
   private complexity(batch: PendingReview): NeedComplexity {

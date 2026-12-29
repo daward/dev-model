@@ -133,9 +133,9 @@ export function createProject(initial: {
     get unsubmittedWork() {
       return unsubmittedWork;
     },
-    submitWork(): number {
-      const amount = unsubmittedWork;
-      unsubmittedWork = 0;
+    submitWork(work = unsubmittedWork): number {
+      const amount = Math.min(work, unsubmittedWork);
+      unsubmittedWork -= amount;
       return amount;
     },
     reviewChanged(identity: symbol, review: Readonly<PendingReview>): void {

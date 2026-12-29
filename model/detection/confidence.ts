@@ -130,8 +130,8 @@ export class ProjectConfidence {
     const projections = channelRecord(id => this.channels[id].projection(Math.max(0, this.scope(id))));
     const hidden = this.hiddenNeeds;
     const before = this.releaseDetectionEffort(hidden, projections, target);
-    const setupCost = projections[channel].setupCost;
     return estimates.map(estimate => {
+      const setupCost = estimate.cost - estimate.effort;
       const after = channelRecord(id => {
         const projection = projections[id];
         const decay = this.decayEnabled(id);
@@ -175,50 +175,19 @@ export class ProjectConfidence {
         ? this.project.actualRemaining() : this.scope(channel);
   }
 
-  private decayEnabled(channel: Channel, workBuilt = 0): boolean {
+  decayEnabled(channel: Channel, workBuilt = 0): boolean {
     return !this.tracksActualScope || !isExisting(channel) ||
         this.configuration.confidence.initialExistingConfidence !== null ||
         this.project.context().exposedWork > 1e-9 || workBuilt > 0;
   }
 
-  elapse(effort: number, workBuilt = 0): void {
-    for (const channel of detectionChannels) {
-      this.channels[channel].elapse(effort, this.decayEnabled(channel, workBuilt));
-    }
-  }
-
-  idle(days: number): void {
-    for (const channel of detectionChannels) {
-      if (this.decayEnabled(channel)) {
-        this.channels[channel].idle(days);
-      }
-    }
-  }
-
-  detectDuringEffort(channel: Channel, effort: number): number {
-    let discovered = 0;
-    for (const id of detectionChannels) {
-      const source = this.channels[id];
-      const decayEnabled = this.decayEnabled(id);
-      if (id === channel) {
-        discovered = source.applyDetectionDuringEffort(
-            this.actualScope(id), effort, decayEnabled);
-      } else {
-        source.elapse(effort, decayEnabled);
-      }
-    }
-    return discovered;
-  }
-
   duringResolution(effort: number): void {
     const futureConfidence = this.channels[Channel.FutureWhat].confidence;
-    this.elapse(effort);
     this.addDependentDecay(effort, futureConfidence);
   }
 
   duringImplementation(effort: number, amount: number): void {
     const futureConfidence = this.channels[Channel.FutureWhat].confidence;
-    this.elapse(effort, amount);
     this.addDependentDecay(effort, futureConfidence, amount);
     this.transferRisk(amount);
   }

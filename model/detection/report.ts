@@ -76,7 +76,7 @@ export class ReviewReport implements InvestmentListener<CodeReviewExecutedEvent>
   private peakPending: number;
   private pendingArea = 0;
 
-  constructor(private readonly project: Project, private readonly capacity: number, initialPending: number) {
+  constructor(private readonly project: Project, initialPending: number) {
     this.peakPending = initialPending;
   }
 
@@ -84,16 +84,14 @@ export class ReviewReport implements InvestmentListener<CodeReviewExecutedEvent>
     this.batches++;
   }
 
-  observeEffort<T>(effort: number, action: () => T): T {
-    this.pendingArea += this.project.pendingWork * effort / this.capacity;
+  observeDay<T>(idle: boolean, action: () => T): T {
+    this.pendingArea += this.project.pendingWork;
+    if (idle) {
+      this.idleDays++;
+    }
     const result = action();
     this.peakPending = Math.max(this.peakPending, this.project.pendingWork);
     return result;
-  }
-
-  recordIdle(days: number): void {
-    this.pendingArea += this.project.pendingWork * days;
-    this.idleDays += days;
   }
 
   summarize(elapsedDays: number, effort: number): ReviewSummary {

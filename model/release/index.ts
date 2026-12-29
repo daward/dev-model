@@ -1,4 +1,4 @@
-import type {AlignmentNeed, Investment, InvestmentContext, ReleaseRule, ResolutionContext} from '../common/types.js';
+import type {AlignmentNeed, ReleaseRule, ResolutionContext} from '../common/types.js';
 
 export {ReleaseReport} from './report.js';
 
@@ -28,32 +28,6 @@ export class ReleasePolicy implements ReleaseRule {
 
   readyForRelease(remainingWork: number, pendingWork: number): boolean {
     return remainingWork <= 1e-9 && pendingWork <= 1e-9;
-  }
-
-  /** Perform work required for release, or confirm the project can be released. */
-  prepareRelease(
-    state: {
-      nextRequiredInvestment(): Investment | undefined;
-      nextInvestment(): Investment | undefined;
-      confidence: {meetsConfidence(target: number): boolean};
-    },
-    project: InvestmentContext,
-  ): boolean {
-    const {nextRequiredInvestment, nextInvestment, confidence} = state;
-    const investment = nextRequiredInvestment();
-    if (investment) {
-      investment.execute(project);
-      return false;
-    }
-    if (confidence.meetsConfidence(this.confidenceTarget)) {
-      return true;
-    }
-    const next = nextInvestment();
-    if (!next) {
-      throw Error('resource limit');
-    }
-    next.execute(project);
-    return false;
   }
 
   releaseValue(need: AlignmentNeed, context: ResolutionContext): number | undefined {

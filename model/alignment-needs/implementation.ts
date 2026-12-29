@@ -107,6 +107,17 @@ class Implementation implements ImplementationNeed {
   private remainingAmount: number;
   private built = 0;
   private effort = 0;
+  readonly unsubmittedReview = {workUnits: 0, feedbackOpportunities: 0};
+  private unsubscribe?: () => void;
+
+  clearReview(): void {
+    this.unsubmittedReview.workUnits = 0;
+    this.unsubmittedReview.feedbackOpportunities = 0;
+  }
+
+  detach(): void {
+    this.unsubscribe?.();
+  }
   readonly complexity: NeedComplexity;
   readonly #execution?: ImplementationExecution;
   readonly #listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
@@ -144,6 +155,11 @@ class Implementation implements ImplementationNeed {
   }
 
   identified(restored = false): void {
+    if (this.#execution?.reviewsRequired) {
+      this.unsubscribe = this.#execution.onInvalidation(fraction => {
+        this.unsubmittedReview.workUnits *= 1 - fraction;
+      });
+    }
     const event: ImplementationIdentifiedEvent = {
       investment: this, kind: this.kind, identity: this.#identity,
       remaining: this.remaining, started: this.started, restored,
@@ -169,6 +185,7 @@ class Implementation implements ImplementationNeed {
     need.remainingAmount = this.remainingAmount;
     need.built = this.built;
     need.effort = this.effort;
+    Object.assign(need.unsubmittedReview, this.unsubmittedReview);
     return need;
   }
 
@@ -191,30 +208,48 @@ class Implementation implements ImplementationNeed {
     return 0;
   }
 
-  execute(project: InvestmentContext): void {
+  updateEconomicValue(_day: number): void {}
+
+  dailyCapacity(): number {
+    return Math.min(1, this.remaining * this.buildingCost / this.amount *
+        (this.#execution?.multiplier() ?? 1));
+  }
+
+  execute(project: InvestmentContext, allocation = this.dailyCapacity()): void {
     const execution = this.#execution;
     if (!execution) {
       throw new Error('implementation has no execution dependencies');
     }
-    const amount = execution.amount(this);
-    const cost = this.cost() * (amount / this.amount)
-        * execution.multiplier();
+    let remainingEffort = allocation;
     execution.start();
-    project.spend(cost, () => {
-      execution.duringImplementation(cost, amount);
-      execution.recordProgress(amount);
-    });
-    for (const listener of this.#listeners) {
-      listener.onSpent?.({investment: this, kind: this.kind, effort: cost});
-    }
-    const resolution = this.recordProgress(amount, cost);
-    const event: ImplementationExecutedEvent = {
-      investment: this, kind: this.kind, effort: cost, amount,
-      identity: this.#identity, remaining: this.remaining, started: this.started,
-      completed: !!resolution, resolution,
-    };
-    for (const listener of this.#listeners) {
-      listener.onExecuted?.(event, project);
+    // The variability and feedback streams are still drawn at whole work-unit boundaries.
+    while (remainingEffort > 1e-9 && this.remaining > 1e-9) {
+      const unitCost = this.buildingCost / this.amount * execution.multiplier();
+      const amount = Math.min(execution.amount(this), remainingEffort / unitCost);
+      if (amount <= 1e-9) {
+        break;
+      }
+      const cost = amount * unitCost;
+      project.spend(cost, () => {
+        execution.duringImplementation(cost, amount);
+        execution.recordProgress(amount);
+      });
+      if (execution.reviewsRequired) {
+        this.unsubmittedReview.workUnits += amount;
+      }
+      for (const listener of this.#listeners) {
+        listener.onSpent?.({investment: this, kind: this.kind, effort: cost});
+      }
+      const resolution = this.recordProgress(amount, cost);
+      const event: ImplementationExecutedEvent = {
+        investment: this, kind: this.kind, effort: cost, amount,
+        identity: this.#identity, remaining: this.remaining, started: this.started,
+        completed: !!resolution, resolution,
+      };
+      for (const listener of this.#listeners) {
+        listener.onExecuted?.(event, project);
+      }
+      remainingEffort -= cost;
     }
   }
 

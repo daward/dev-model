@@ -19,10 +19,49 @@ export class InvestmentQueue {
     return this.investments.slice();
   }
 
-  prepare(): void {
+  updateEconomicValue(day: number): void {
     for (const investment of this.investments) {
-      investment.prepare?.();
+      investment.updateEconomicValue(day);
     }
+  }
+
+  /** Freeze today's selections before any of their outcomes become visible. */
+  allocate(capacity: number, release: boolean, allowOrdinary: boolean):
+      {investment: Investment; effort: number}[] {
+    const candidates = this.investments.flatMap(investment => {
+      const availability = investment.availability();
+      if (availability === 'unavailable') {
+        return [];
+      }
+      const releaseValue = release ? investment.releaseValue?.() : undefined;
+      if (availability === 'immediate') {
+        return [{investment, rank: 0, value: investment.economicValue()}];
+      }
+      if (releaseValue !== undefined) {
+        return [{investment, rank: 1, value: releaseValue}];
+      }
+      if (release && !allowOrdinary) {
+        return [];
+      }
+      const value = investment.economicValue();
+      if (value === -Infinity || (availability === 'optional' && value <= 0)) {
+        return [];
+      }
+      return [{investment, rank: availability === 'optional' ? 2 :
+          availability === 'required' ? 3 : 4, value}];
+    }).sort((a, b) => a.rank - b.rank || b.value - a.value);
+    const allocations: {investment: Investment; effort: number}[] = [];
+    for (const {investment} of candidates) {
+      const limit = investment.dailyCapacity();
+      check(Number.isFinite(limit) && limit >= 0, 'invalid daily investment capacity');
+      if (capacity <= 1e-9 && limit > 1e-9) {
+        continue;
+      }
+      const effort = Math.min(capacity, limit);
+      allocations.push({investment, effort});
+      capacity -= effort;
+    }
+    return allocations;
   }
 
   immediate(): Investment | undefined {
