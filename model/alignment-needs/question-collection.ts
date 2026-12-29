@@ -1,6 +1,6 @@
 import {sum} from '../common.js';
 import type {QuestionConfig} from './types.js';
-import type {DiscoveryStreams, Random} from '../random.js';
+import type {Random} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
 import {Channel, channelRecord} from '../types.js';
 import type {
@@ -20,7 +20,6 @@ import type {ImplementationWork} from './implementation-work.js';
 
 interface QuestionContext {
   readonly queue: InvestmentQueue;
-  readonly streams: DiscoveryStreams;
   readonly state: Project;
   readonly releasePolicy: ReleaseRule;
   readonly channels: Readonly<ChannelValues<DetectionChannel>>;
@@ -73,16 +72,8 @@ export class QuestionCollection {
     }
   }
 
-  discoverQuestions(channel: Channel, expected: number): number {
-    const count = this.project.streams.poisson(channel, Math.max(0, expected));
-    // Each question may change the facts used to create the next one.
-    for (let i = 0; i < count; i++) {
-      this.discoverQuestion(channel, this.project.streams.mark(channel));
-    }
-    return count;
-  }
-
-  private discoverQuestion(channel: Channel, random: Random): void {
+  /** Construct one discovered question using the current project facts. */
+  addDiscoveredQuestion(channel: Channel, random: Random): void {
     const {actualScope, understoodScope, completedWork} = this.project.state;
     const fixedScope = this.configuration.project.fixedScope;
     const context: DiscoveryContext = {

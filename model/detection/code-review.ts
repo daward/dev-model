@@ -1,19 +1,24 @@
 import {check, complexityAdjustedSize, sum} from '../common.js';
 import {Channel} from '../types.js';
 import type {Investment, InvestmentAvailability, InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
-import type {Random} from '../random.js';
+import {Random, seedOf} from '../random.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';
 
-export interface ReviewExecution {
+interface ReviewDependencies {
   readonly confidence: ProjectConfidence;
-  discoverQuestions(channel: Channel, expected: number): number;
   restoreComplexity(amount: number): NeedComplexity;
   elapsed(): number;
   remainingWork(): number;
-  readonly random: Random;
+  readonly random?: Random;
 }
+
+/** Custom review execution can retain its original discovery callback. */
+export type ReviewExecution = ReviewDependencies & (
+  {addDiscoveredQuestion(channel: Channel, random: Random): void} |
+  {discoverQuestions(channel: Channel, expected: number): number}
+);
 
 /** Detection triggered by reviewing completed implementation. */
 export class CodeReview implements Investment, WorkAcceptance {
@@ -33,6 +38,7 @@ export class CodeReview implements Investment, WorkAcceptance {
   private peakPending: number;
   private pendingArea = 0;
   private readonly feedbackProbability: number;
+  private readonly feedbackRandom: Random;
   // Observed team-61 gross review-session P90/P10 = 147.2/6, rounded.
   private readonly maxCostMultiplier = 24.5;
 
@@ -40,7 +46,9 @@ export class CodeReview implements Investment, WorkAcceptance {
     configuration: CodeReviewConfig,
     snapshot: ReviewSnapshot = {},
     private readonly execution?: ReviewExecution,
+    seed = 0,
   ) {
+    this.feedbackRandom = execution?.random ?? new Random(seedOf(seed, 16, 1));
     this.minimumCost = configuration.minimumCost;
     this.rate = configuration.discoveryRate;
     this.buildingRate = configuration.buildingRate;
@@ -210,7 +218,7 @@ export class CodeReview implements Investment, WorkAcceptance {
         confidence.channel(Channel.ExistingHow),
         confidence.scope(Channel.ExistingHow),
         batch.feedbackOpportunities);
-    const found = this.dependencies.discoverQuestions(Channel.CodeReview, expected);
+    const found = this.discoverQuestions(expected);
     this.pendingReviews.shift();
     this.reviewedBatches++;
     project.log('code_review', {accepted: batch.workUnits, found, cost, ...complexity});
@@ -234,7 +242,7 @@ export class CodeReview implements Investment, WorkAcceptance {
 
   /** A completed work unit may expose a need during review or incidental feedback. */
   feedback(project: InvestmentContext, completed: boolean): void {
-    const opportunities = Number(this.dependencies.random.random() < this.feedbackProbability);
+    const opportunities = Number(this.feedbackRandom.random() < this.feedbackProbability);
     if (!opportunities) {
       return;
     }
@@ -252,9 +260,18 @@ export class CodeReview implements Investment, WorkAcceptance {
           opportunities / this.buildingRate, confidence.scope(Channel.ExistingHow));
       project.log('incidental', {
         channel: Channel.ExistingHow,
-        found: this.dependencies.discoverQuestions(Channel.CodeReview, expected),
+        found: this.discoverQuestions(expected),
       });
     }
+  }
+
+  private discoverQuestions(expected: number): number {
+    const execution = this.dependencies;
+    if ('discoverQuestions' in execution) {
+      return execution.discoverQuestions(Channel.CodeReview, expected);
+    }
+    return execution.confidence.channel(Channel.CodeReview).discoverQuestions(
+        expected, random => execution.addDiscoveredQuestion(Channel.CodeReview, random));
   }
 
   /** Probability of discovering an existing-how hidden need during review. */
@@ -278,6 +295,7 @@ export function createWorkAcceptance(
   configuration: CodeReviewConfig,
   snapshot: Snapshot | undefined,
   execution: ReviewExecution,
+  seed: number,
 ): CodeReview {
-  return new CodeReview(configuration, snapshot, execution);
+  return new CodeReview(configuration, snapshot, execution, seed);
 }

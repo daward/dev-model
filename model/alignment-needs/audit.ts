@@ -1,5 +1,5 @@
 import type {QuestionConfig} from './types.js';
-import {Streams, seedOf} from '../random.js';
+import {Random, seedOf} from '../random.js';
 import {detectionChannels} from '../types.js';
 import type {
   AlignmentNeed,
@@ -23,11 +23,13 @@ export function auditDelivery(
   seed: number,
 ): DeliveryAudit {
   const {acceptedWork, understoodScope, hiddenNeeds, knownNeeds} = state;
-  const audit = new Streams(seedOf(seed, 104729, 987654321));
+  const auditSeed = seedOf(seed, 104729, 987654321);
+  const discoveryRandom = new Random(seedOf(auditSeed, 4, 2));
+  const consequenceRandom = new Random(seedOf(auditSeed, 4, 3));
   const latentNeeds: AlignmentNeed[] = [];
   for (const channel of detectionChannels) {
-    for (let k = audit.poisson(hiddenNeeds[channel]); k > 0; k--) {
-      latentNeeds.push(factory.discoverQuestion(channel, audit.q, {
+    for (let k = discoveryRandom.poisson(hiddenNeeds[channel]); k > 0; k--) {
+      latentNeeds.push(factory.discoverQuestion(channel, consequenceRandom, {
         exposedWork: acceptedWork, understoodScope,
       }));
     }

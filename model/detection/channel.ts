@@ -1,5 +1,6 @@
 import {Channel, channelRecord, isExisting} from '../types.js';
 import {check, complexityAdjustedSize, bestBy} from '../common.js';
+import {PoissonProcess, Random, seedOf} from '../random.js';
 import type {DetectionChannelConfig, DetectionConfig} from './types.js';
 import {DETECTION_REFERENCE_SIZE} from './configuration.js';
 import {DetectionInvestment} from './detection.js';
@@ -37,8 +38,21 @@ export class DetectionChannel implements ChannelContract {
   // What and how share the initial and newly accumulated hidden needs.
   private readonly share = 0.5;
   private hiddenNeedExpectation: number;
+  private readonly discoveryProcess: PoissonProcess;
+  private readonly consequenceRandom: Random;
 
-  constructor(configuration: DetectionChannelConfig, id: Channel, initial: InitialExposure) {
+  constructor(configuration: DetectionChannelConfig, id: Channel, initial: InitialExposure, seed = 0) {
+    // Preserve the historical, independent discovery and consequence sequences.
+    const offsets = {
+      [Channel.ExistingWhat]: {discovery: 2, consequence: 4},
+      [Channel.FutureWhat]: {discovery: 3, consequence: 5},
+      [Channel.CodeReview]: {discovery: 6, consequence: 7},
+      [Channel.ExistingHow]: {discovery: 8, consequence: 10},
+      [Channel.FutureHow]: {discovery: 9, consequence: 11},
+    };
+    const {discovery, consequence} = offsets[id];
+    this.discoveryProcess = new PoissonProcess(new Random(seedOf(seed, 16, discovery)));
+    this.consequenceRandom = new Random(seedOf(seed, 16, consequence));
     this.id = id;
     this.riskTransfersOnBuild = configuration.riskTransfersOnBuild;
     this.reviewRequired = configuration.reviewRequired;
@@ -68,6 +82,15 @@ export class DetectionChannel implements ChannelContract {
         ?? (this.rate * configuration.incidentalScale);
     this.hiddenNeedExpectation = initial.expectedHiddenNeeds
         ?? this.initialNeeds(configuration.initialConfidence, initial.scope);
+  }
+
+  /** Realize discoveries in order, preserving the process across investments. */
+  discoverQuestions(expected: number, addQuestion: (random: Random) => void): number {
+    const count = this.discoveryProcess.count(Math.max(0, expected));
+    for (let i = 0; i < count; i++) {
+      addQuestion(this.consequenceRandom);
+    }
+    return count;
   }
 
   private initialNeeds(confidence: number | null, scope: number): number {
@@ -266,7 +289,8 @@ export function createDetectionChannels(
   configuration: DetectionConfig,
   initial: (channel: Channel) => InitialExposure =
       () => ({scope: 0, expectedHiddenNeeds: 0}),
+  seed = 0,
 ): ChannelValues<DetectionChannel> {
   return channelRecord(channel =>
-    new DetectionChannel(configuration.channels[channel], channel, initial(channel)));
+    new DetectionChannel(configuration.channels[channel], channel, initial(channel), seed));
 }

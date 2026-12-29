@@ -49,7 +49,7 @@ export type {
   Options,
   Result,
 } from './model/types.js';
-export {buildMultiplier} from './model/random.js';
+export {buildMultiplier} from './model/alignment-needs/index.js';
 export {InvestmentQueue} from './model/investment-queue.js';
 export type {
   PendingReview,

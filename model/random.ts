@@ -1,6 +1,3 @@
-import {Channel, channelRecord} from './types.js';
-import type {ChannelValues} from './types.js';
-
 // CPython Random integer seeding and MT19937 double generation. BigInt keeps
 // stream seeds exact even for 48-bit forecast seeds multiplied by constants.
 export class Random {
@@ -79,6 +76,24 @@ export class Random {
   exp() {
     return -Math.log(1 - this.random());
   }
+  /** Sample an independent Poisson count. */
+  poisson(expectedCount: number): number {
+    let count = 0;
+    while (expectedCount > 0) {
+      const a = Math.min(expectedCount, 20);
+      const z = Math.exp(-a);
+      let k = 0;
+      let v = 1;
+      while (v > z) {
+        v *= this.random();
+        k++;
+      }
+      count += k - 1;
+      expectedCount -= a;
+    }
+    return count;
+  }
+
   below48() {
     while (true) {
       const low = this.uint();
@@ -90,88 +105,25 @@ export class Random {
     }
   }
 }
-export const seedOf = (seed: number, multiplier: number, offset: number) => BigInt(seed) * BigInt(multiplier) + BigInt(offset);
-export class Streams {
-  b: Random;
-  d: Random;
-  q: Random;
-  constructor(seed: number | bigint) {
-    const n = BigInt(seed);
-    this.b = new Random(n * 4n + 1n);
-    this.d = new Random(n * 4n + 2n);
-    this.q = new Random(n * 4n + 3n);
+export const seedOf = (seed: number | bigint, multiplier: number, offset: number) =>
+  BigInt(seed) * BigInt(multiplier) + BigInt(offset);
+
+/** Sample a Poisson process while retaining the unconsumed expected count. */
+export class PoissonProcess {
+  private remainingExpectedCount: number;
+
+  constructor(private readonly random: Random) {
+    this.remainingExpectedCount = random.exp();
   }
-  poisson(expectedCount: number) {
+
+  count(expectedCount: number): number {
     let count = 0;
-    while (expectedCount > 0) {
-      const a = Math.min(expectedCount, 20);
-      const z = Math.exp(-a);
-      let k = 0;
-      let v = 1;
-      while (v > z) {
-        v *= this.d.random();
-        k++;
-      }
-      count += k - 1;
-      expectedCount -= a;
-    }
-    return count;
-  }
-}
-interface DiscoveryStream {
-  readonly clock: Random;
-  readonly mark: Random;
-  remaining: number;
-}
-
-/** Independent streams, retaining the original seeded draws for each channel. */
-export class DiscoveryStreams {
-  readonly feedback: Random;
-  private readonly streams: ChannelValues<DiscoveryStream>;
-
-  constructor(seed: number) {
-    // These offsets identify independent random streams, not channel indices.
-    const offsets = {
-      [Channel.ExistingWhat]: {clock: 2, mark: 4},
-      [Channel.FutureWhat]: {clock: 3, mark: 5},
-      [Channel.CodeReview]: {clock: 6, mark: 7},
-      [Channel.ExistingHow]: {clock: 8, mark: 10},
-      [Channel.FutureHow]: {clock: 9, mark: 11},
-    };
-    this.feedback = new Random(seedOf(seed, 16, 1));
-    this.streams = channelRecord(channel => {
-      const {clock, mark} = offsets[channel];
-      const clockStream = new Random(seedOf(seed, 16, clock));
-      return {
-        clock: clockStream,
-        mark: new Random(seedOf(seed, 16, mark)),
-        remaining: clockStream.exp(),
-      };
-    });
-  }
-
-  poisson(channel: Channel, expectedCount: number): number {
-    const stream = this.streams[channel];
-    let count = 0;
-    while (expectedCount >= stream.remaining) {
-      expectedCount -= stream.remaining;
+    while (expectedCount >= this.remainingExpectedCount) {
+      expectedCount -= this.remainingExpectedCount;
       count++;
-      stream.remaining = stream.clock.exp();
+      this.remainingExpectedCount = this.random.exp();
     }
-    stream.remaining -= expectedCount;
+    this.remainingExpectedCount -= expectedCount;
     return count;
   }
-
-  mark(channel: Channel): Random {
-    return this.streams[channel].mark;
-  }
-}
-export function buildMultiplier(seed: number, index: number, v: number) {
-  return v
-    ? 1
-    + v
-    * (2
-      * new Random(seedOf(seed, 1000003, index * 104729 + 901)).random()
-      - 1)
-    : 1;
 }

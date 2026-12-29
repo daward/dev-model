@@ -1,11 +1,12 @@
 import {Channel, isExisting} from '../types.js';
+import type {Random} from '../random.js';
 import type {Detection, InvestmentAvailability, InvestmentContext} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';
 
 export interface DetectionExecution {
   readonly confidence: ProjectConfidence;
-  discoverQuestions(channel: Channel, expected: number): number;
+  addDiscoveredQuestion(channel: Channel, random: Random): void;
   recordEffort(channel: Channel, effort: number): void;
   reconcileScope(): void;
   discoverImplementation(probability: number): void;
@@ -65,7 +66,8 @@ export class DetectionInvestment implements Detection {
     const expected = project.spend(effort, () =>
       confidence.detectDuringEffort(this.channel, effort));
     detection.recordEffort(this.channel, effort);
-    const found = detection.discoverQuestions(this.channel, expected);
+    const found = this.source.discoverQuestions(expected, random =>
+      detection.addDiscoveredQuestion(this.channel, random));
     if ((this.channel === Channel.ExistingWhat || this.channel === Channel.FutureWhat) &&
         confidence.tracksActualScope && confidence.scopeKnown(1e-10)) {
       detection.reconcileScope();

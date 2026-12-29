@@ -25,12 +25,13 @@ export class ProjectConfidence {
       readonly detection: DetectionConfig;
     },
     private readonly project: ProjectExposure,
+    seed: number,
   ) {
     this.tracksActualScope = configuration.project.fixedScope;
     this.channels = createDetectionChannels(configuration.detection, channel => ({
       scope: this.initialExposure(channel),
       expectedHiddenNeeds: project.snapshot?.hiddenNeeds[channel],
-    }));
+    }), seed);
   }
 
   channel(id: Channel): DetectionChannel {

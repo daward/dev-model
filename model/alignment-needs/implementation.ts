@@ -213,3 +213,11 @@ class Implementation implements ImplementationNeed {
     };
   }
 }
+
+/** Seeded variability of the building rate for an individual work unit. */
+export function buildMultiplier(seed: number, index: number, variability: number): number {
+  return variability
+      ? 1 + variability * (
+          2 * new Random(seedOf(seed, 1000003, index * 104729 + 901)).random() - 1)
+      : 1;
+}

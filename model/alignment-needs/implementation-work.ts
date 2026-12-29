@@ -1,6 +1,6 @@
 import {check, sum} from '../common.js';
 import type {ImplementationConfig} from './types.js';
-import {buildMultiplier, Random, seedOf} from '../random.js';
+import {Random, seedOf} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
 import type {
   ImplementationExecution,
@@ -13,7 +13,7 @@ import type {
   StoryResolution,
   WorkAcceptance,
 } from '../types.js';
-import {createImplementationFactory} from './implementation.js';
+import {buildMultiplier, createImplementationFactory} from './implementation.js';
 
 interface WorkContext {
   readonly queue: InvestmentQueue;

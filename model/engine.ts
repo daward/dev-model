@@ -16,9 +16,6 @@ import {
   DetectionPolicy,
 } from './detection/index.js';
 import {ReleasePolicy, ReleaseReport} from './release/index.js';
-import {
-  DiscoveryStreams,
-} from './random.js';
 import {InvestmentQueue} from './investment-queue.js';
 import {Expenditure} from './expenditure.js';
 import {CheckpointRecorder} from './checkpoint-recorder.js';
@@ -74,7 +71,6 @@ class Simulation {
     this.releasePolicy = new ReleasePolicy(configuration.release);
     this.releaseReport = new ReleaseReport(
         configuration.project.actualScope, configuration.implementation.buildingRate);
-    const discoveryStreams = new DiscoveryStreams(seed);
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
     const initialAccepted = snapshot?.acceptedWork ?? configuration.project.initialAcceptedWork;
@@ -89,16 +85,15 @@ class Simulation {
       snapshot,
       context: () => this.implementation.context(),
       actualRemaining: () => this.questions.actualRemaining,
-    });
+    }, seed);
     this.acceptance = createWorkAcceptance(configuration.codeReview, snapshot, {
       confidence: this.confidence,
       restoreComplexity: amount => this.implementation.restoreComplexity(amount),
       elapsed: () => this.expenditure.elapsedDays,
       remainingWork: () => this.implementation.remainingWork,
-      discoverQuestions: (channel, expected) =>
-        this.questions.discoverQuestions(channel, expected),
-      random: discoveryStreams.feedback,
-    });
+      addDiscoveredQuestion: (channel, random) =>
+        this.questions.addDiscoveredQuestion(channel, random),
+    }, seed);
     this.detectionReport = new DetectionReport(
         this.confidence, () => this.project.understoodScope);
     this.project = createProject({
@@ -126,7 +121,6 @@ class Simulation {
       project: configuration.project, resolution: configuration.resolution,
     }, seed, {
       queue: this.queue,
-      streams: discoveryStreams,
       state: this.project,
       releasePolicy: this.releasePolicy,
       channels: this.confidence.questionChannels,
@@ -137,7 +131,7 @@ class Simulation {
     this.detectionFactory = new DetectionFactory({
       confidence: this.confidence,
       recordEffort: (channel, effort) => this.detectionReport.recordEffort(channel, effort),
-      discoverQuestions: (channel, expected) => this.questions.discoverQuestions(channel, expected),
+      addDiscoveredQuestion: (channel, random) => this.questions.addDiscoveredQuestion(channel, random),
       reconcileScope: () => this.questions.reconcileScope(),
       discoverImplementation: probability => this.implementation.discoverImplementation(probability),
     }, {
