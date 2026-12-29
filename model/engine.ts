@@ -1,5 +1,4 @@
-import {hasFixedScope, validateConfiguration} from './config.js';
-import type { Config } from './config.js';
+import type {ModelConfiguration} from './config.js';
 import type {
   SimulationOptions,
   SimulationResult,
@@ -38,11 +37,10 @@ import {createProject} from './project.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
 export function simulateProject(
-  configuration: Config,
+  configuration: ModelConfiguration,
   seed: number,
   options: SimulationOptions = {}
 ): SimulationResult {
-  validateConfiguration(configuration);
   return new Simulation(configuration, seed, options).run();
 }
 
@@ -73,28 +71,32 @@ class Simulation {
   private readonly events: Event[] = [];
   private readonly checkpoints: CheckpointRecorder;
   constructor(
-    private readonly configuration: Config,
+    private readonly configuration: ModelConfiguration,
     private readonly seed: number,
     private readonly options: SimulationOptions
   ) {
     const snapshot = options.snapshot;
-    this.fixedScope = hasFixedScope(configuration);
+    this.fixedScope = configuration.project.fixedScope;
     this.detectionPolicy = new DetectionPolicy(
-      configuration, !!snapshot, snapshot?.examinationPolicyState);
-    this.releasePolicy = new ReleasePolicy(configuration);
+      configuration.detectionPolicy, !!snapshot, snapshot?.examinationPolicyState);
+    this.releasePolicy = new ReleasePolicy(configuration.release);
     const discoveryStreams = new DiscoveryStreams(seed);
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
-    const initialAccepted = snapshot?.acceptedWork ?? configuration.I0;
-    const initialScope = snapshot?.understoodScope ?? configuration.T0;
-    this.confidence = new ProjectConfidence(configuration, {
+    const initialAccepted = snapshot?.acceptedWork ?? configuration.project.initialAcceptedWork;
+    const initialScope = snapshot?.understoodScope ?? configuration.project.actualScope;
+    this.confidence = new ProjectConfidence({
+      project: configuration.project,
+      confidence: configuration.confidence,
+      detection: configuration.detection,
+    }, {
       initialScope,
       initialAccepted,
       snapshot,
       context: () => this.implementation.context(),
       actualRemaining: () => this.questions.actualRemaining,
     });
-    this.acceptance = createWorkAcceptance(configuration, snapshot, {
+    this.acceptance = createWorkAcceptance(configuration.codeReview, snapshot, {
       confidence: this.confidence,
       restoreComplexity: amount => this.implementation.restoreComplexity(amount),
       elapsed: () => this.expenditure.elapsedDays,
@@ -106,12 +108,14 @@ class Simulation {
     this.detectionReport = new DetectionReport(
         this.confidence, () => this.project.understoodScope);
     this.project = createProject({
-      actualScope: configuration.T0,
+      actualScope: configuration.project.actualScope,
       understoodScope: initialScope,
       completedWork: initialAccepted + this.acceptance.pendingWork,
     });
-    this.expenditure = new Expenditure(configuration, options);
-    this.implementation = new ImplementationWork(configuration, seed, {
+    this.expenditure = new Expenditure({
+      project: configuration.project, implementation: configuration.implementation,
+    }, options);
+    this.implementation = new ImplementationWork(configuration.implementation, seed, {
       queue: this.queue,
       state: this.project,
       canBuild: () => !this.detectionPolicy.inPeriod,
@@ -121,7 +125,9 @@ class Simulation {
         this.confidence.duringImplementation(effort, amount),
       log: (action, details) => this.log(action, details),
     });
-    this.questions = new QuestionCollection(configuration, seed, {
+    this.questions = new QuestionCollection({
+      project: configuration.project, resolution: configuration.resolution,
+    }, seed, {
       queue: this.queue,
       streams: discoveryStreams,
       state: this.project,
@@ -168,9 +174,9 @@ class Simulation {
     if (this.fixedScope && !this.options.snapshot) {
       // The initial understood estimate uses the existing scope-change prior,
       // not a second random world or pre-generated list of uncertainties.
-      const expectedCorrection = questionStatistics(this.configuration, Channel.FutureWhat)
+      const expectedCorrection = questionStatistics(this.configuration.resolution, Channel.FutureWhat)
         .expectedScopeCorrection;
-      const initialScope = this.configuration.initial_understood_scope ?? Math.max(
+      const initialScope = this.configuration.project.initialUnderstoodScope ?? Math.max(
         this.implementation.acceptedWork,
         this.project.actualScope
         - this.confidence.futureWhatHiddenNeeds * expectedCorrection
@@ -297,7 +303,7 @@ class Simulation {
     return {
       ...completion,
       panicEffort,
-      panicPercentage: 100 * panicEffort / (this.configuration.T0 / this.configuration.kB),
+      panicPercentage: 100 * panicEffort / (this.configuration.project.actualScope / this.configuration.implementation.buildingRate),
       panicDays: this.expenditure.elapsedDays - completion.implementationDay,
     };
   }

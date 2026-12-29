@@ -1,5 +1,5 @@
 import {Channel} from '../types.js';
-import type {Config} from '../config.js';
+import type {ImplementationConfig} from '../config.js';
 import {check} from '../common.js';
 import {Random, seedOf} from '../random.js';
 import type {ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
@@ -18,7 +18,7 @@ interface ImplementationFactory extends Pick<
 
 /** Creation and sizing of identified implementation work. */
 export function createImplementationFactory(
-  configuration: Config,
+  configuration: ImplementationConfig,
   seed: number,
   project: {
     nextImplementationIndex: () => number;
@@ -47,9 +47,9 @@ export function createImplementationFactory(
   function implementation(amount: number): ImplementationNeed {
     return new Implementation(amount, {
       scope: project.readContext().understoodScope,
-      buildingRate: configuration.kB,
-      requirementsComplexity: configuration.requirements_complexity,
-      codeComplexity: configuration.code_complexity,
+      buildingRate: configuration.buildingRate,
+      requirementsComplexity: configuration.requirementsComplexity,
+      codeComplexity: configuration.codeComplexity,
     }, project.execution);
   }
 

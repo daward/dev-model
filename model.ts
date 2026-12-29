@@ -1,15 +1,18 @@
 /** Stable public entry point for the Continuous Alignment model. */
-import type {Config} from './model/config.js';
+import {resolveConfiguration, validateConfiguration} from './model/config.js';
+import type {Config, ModelConfiguration} from './model/config.js';
 import {
   createNeedFactory as assembleNeedFactory, questionStatistics, auditDelivery,
 } from './model/alignment-needs/index.js';
 import {ReleasePolicy} from './model/release/index.js';
 import {channelRecord} from './model/types.js';
-import {createDetectionChannels} from './model/detection/index.js';
+import {CodeReview as Review, createDetectionChannels} from './model/detection/index.js';
+import type {ReviewExecution} from './model/detection/index.js';
+import {simulateProject as runProject} from './model/engine.js';
 import {
   forecast as projectForecast, simulateWithForecasts,
 } from './model/forecast/index.js';
-import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, Snapshot} from './model/types.js';
+import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, ReviewSnapshot, SimulationOptions, Snapshot} from './model/types.js';
 
 export { config, defaults } from './model/config.js';
 export type {
@@ -18,11 +21,15 @@ export type {
   ExaminationTrigger,
   ExaminationPolicyState,
 } from './model/config.js';
-export {
-  legacyDetectionEffectiveness,
-  effectiveConfidenceDecay,
-  CodeReview,
-} from './model/detection/index.js';
+export {legacyDetectionEffectiveness} from './model/detection/index.js';
+export {effectiveConfidenceDecay} from './model/config.js';
+
+/** Keep the public review constructor compatible with saved configurations. */
+export class CodeReview extends Review {
+  constructor(configuration: Config, snapshot?: ReviewSnapshot, execution?: ReviewExecution) {
+    super(resolveConfiguration(configuration).codeReview, snapshot, execution);
+  }
+}
 
 export type {
   AlignmentNeed,
@@ -53,7 +60,14 @@ export type {
   SimulationResult,
 } from './model/types.js';
 
-export {simulateProject} from './model/engine.js';
+export function simulateProject(
+  configuration: Config,
+  seed: number,
+  options: SimulationOptions = {},
+) {
+  validateConfiguration(configuration);
+  return runProject(resolveConfiguration(configuration), seed, options);
+}
 export {Channel} from './model/types.js';
 
 /** Compose a need factory with the project's release rule. */
@@ -62,10 +76,22 @@ export function createNeedFactory(
   seed: number,
   project: NeedFactoryContext = {},
 ) {
-  return assembleNeedFactory(configuration, seed, {
+  return needFactory(resolveConfiguration(configuration), seed, project);
+}
+
+function needFactory(
+  configuration: ModelConfiguration,
+  seed: number,
+  project: NeedFactoryContext = {},
+) {
+  return assembleNeedFactory({
+    project: configuration.project,
+    resolution: configuration.resolution,
+    implementation: configuration.implementation,
+  }, seed, {
     ...project,
-    releasePolicy: new ReleasePolicy(configuration),
-    channels: createDetectionChannels(configuration),
+    releasePolicy: new ReleasePolicy(configuration.release),
+    channels: createDetectionChannels(configuration.detection),
   });
 }
 
@@ -78,10 +104,13 @@ export function deliveryQuality(
   knownNeeds: readonly AlignmentNeed[],
   seed: number,
 ) {
-  return auditDelivery(configuration, {
+  const resolved = resolveConfiguration(configuration);
+  return auditDelivery({
+    project: resolved.project, resolution: resolved.resolution,
+  }, {
     acceptedWork, understoodScope,
     hiddenNeeds: channelRecord(channel => hiddenNeeds[channel]), knownNeeds,
-  }, createNeedFactory(configuration, seed), seed);
+  }, needFactory(resolved, seed), seed);
 }
 
 export function forecast(
@@ -89,17 +118,21 @@ export function forecast(
   snapshot: Snapshot,
   options: ForecastOptions,
 ) {
-  return projectForecast(configuration, snapshot, {
+  validateConfiguration(configuration);
+  const resolved = resolveConfiguration(configuration);
+  return projectForecast(resolved, snapshot, {
     ...options,
     expectedScopeCorrection: channel =>
-        questionStatistics(configuration, channel).expectedScopeCorrection,
+        questionStatistics(resolved.resolution, channel).expectedScopeCorrection,
   });
 }
 
 export function simulate(configuration: Config, seed: number, options: Options = {}) {
-  return simulateWithForecasts(configuration, seed, {
+  validateConfiguration(configuration);
+  const resolved = resolveConfiguration(configuration);
+  return simulateWithForecasts(resolved, seed, {
     ...options,
     expectedScopeCorrection: channel =>
-        questionStatistics(configuration, channel).expectedScopeCorrection,
+        questionStatistics(resolved.resolution, channel).expectedScopeCorrection,
   });
 }

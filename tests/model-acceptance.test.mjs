@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {config} from '../dist/model.js';
+import {resolveConfiguration} from '../dist/model/config.js';
 import {Channel, detectionChannels} from '../dist/model/types.js';
 import {DetectionChannel} from '../dist/model/detection/index.js';
 import {acceptancePlan} from '../dist/model/detection/acceptance.js';
@@ -8,9 +9,9 @@ import {acceptancePlan} from '../dist/model/detection/acceptance.js';
 const goal=-Math.log(.9);
 function detections(p,sizes,h){
  // The original fixtures supply detection sizes directly, not scope.
- const configuration={...p,requirements_complexity:1,code_complexity:1};
+ const configuration=resolveConfiguration({...p,requirements_complexity:1,code_complexity:1});
  return sizes.map((scope,id)=>new DetectionChannel(
-  configuration,id,{scope,expectedHiddenNeeds:h[id]}).projection(scope));
+  configuration.detection.channels[id],id,{scope,expectedHiddenNeeds:h[id]}).projection(scope));
 }
 function checkPlan(exams,h,plan){
  assert.ok(plan,'expected feasible plan');

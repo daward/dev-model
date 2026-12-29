@@ -16,6 +16,7 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 
 - Use two-space indentation, descriptive names, and `const` unless reassignment is necessary. Keep functions short and focused, with few parameters. Use named properties rather than positional arrays or tuples when the values represent distinct concepts.
 - Organize code around meaningful domain concepts, not generic piles of functions. Classes and functions are both acceptable; do not use static methods. Avoid needless wrappers, generic coordinators, and objects created merely to hide member variables.
+- Keep the flat saved configuration at the public boundary. Use resolved, descriptively named domain configurations internally.
 - Encapsulate each concept: expose only what its callers need. Keep implementation details private and export only the public boundary of a directory through its `index.ts`. Do not import another domain's internal files. Put genuinely shared contracts in `model/types.ts`; do not create unnecessary files for isolated helpers.
 - Use the model's vocabulary consistently: alignment need, question, implementation, detection channel, detection investment, investment queue, resolution, confidence, uncertainty and expenditure. Use detection rather than examination in new domain code; retain legacy configuration names where compatibility requires it.
 - The engine coordinates execution. An investment determines its own economic value and executes its own behavior. The investment queue handles investments, not specific investment types. Keep domain operations and result observations with their natural owners.
@@ -36,7 +37,8 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 
 | Concept | Owner |
 | --- | --- |
-| Configuration and shared contracts | `model/config.ts`, `model/types.ts` |
+| Saved configuration and conversion | `model/config/legacy.ts`, `resolve.ts` |
+| Domain configuration and shared contracts | `model/config/domains.ts`, `model/types.ts` |
 | Project scope and completed work | `model/project.ts` |
 | Effort, budget and elapsed time | `model/expenditure.ts` |
 | Investment selection | `model/investment-queue.ts` |

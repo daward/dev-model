@@ -1,7 +1,6 @@
-import {hasFixedScope} from '../config.js';
 import {Channel} from '../types.js';
 import {check, complexityAdjustedSize} from '../common.js';
-import type {Config} from '../config.js';
+import type {ResolutionConfig} from '../config.js';
 import type {Random} from '../random.js';
 import type {ImplementationPlanner} from './implementation.js';
 import {QuestionDistribution} from './question-distribution.js';
@@ -50,17 +49,18 @@ function affectedWork(size: number, complexity: number, severity = 1): number {
 
 /** Discover, estimate and restore questions using the same resolution rules. */
 export function createQuestionFactory(
-  configuration: Config,
+  configuration: ResolutionConfig,
   planImplementation: ImplementationPlanner,
   project: {
     readContext: () => ResolutionContext;
+    fixedScope: boolean;
     releasePolicy: ReleaseRule;
     channels: Readonly<ChannelValues<DetectionChannel>>;
     execution?: QuestionExecution;
   },
 ): QuestionFactory {
   const distribution = new QuestionDistribution(
-      configuration.scope_change_magnitude);
+      configuration.scopeChangeMagnitude);
 
   /** Fixed scope can be revealed, never created or destroyed. */
   function boundedScopeCorrection(
@@ -104,7 +104,7 @@ export function createQuestionFactory(
       if (channel === Channel.FutureWhat || channel === Channel.FutureHow) {
         size = understoodScope - exposedWork;
         if (actual) {
-          const correction = hasFixedScope(configuration)
+          const correction = project.fixedScope
               ? 0 : scopeCorrection;
           const scope = Math.max(0, actual.scope + correction);
           const validWork = actual.validWork - affectedWork(
@@ -165,7 +165,7 @@ class Question implements EstimatedQuestion {
   private readonly execution?: QuestionExecution;
 
   constructor(
-    configuration: Config,
+    configuration: ResolutionConfig,
     data: QuestionSnapshot,
     project: {
       planImplementation: ImplementationPlanner;
@@ -178,13 +178,13 @@ class Question implements EstimatedQuestion {
     this.data = {...data};
     this.channel = data.channel;
     this.resolutionCost =
-        configuration.fR + data.resolutionWork / configuration.kR;
+        configuration.setupCost + data.resolutionWork / configuration.resolutionRate;
     this.complexity = project.complexity;
     this.planImplementation = project.planImplementation;
     this.readContext = project.readContext;
     this.releasePolicy = project.releasePolicy;
-    this.buildingRate = configuration.kB;
-    this.resolutionPriority = configuration.thetaR;
+    this.buildingRate = configuration.buildingRate;
+    this.resolutionPriority = configuration.priority;
     this.execution = project.execution;
   }
 

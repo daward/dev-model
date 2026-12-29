@@ -1,11 +1,11 @@
-import type {Config} from '../config.js';
+import type {ModelConfiguration} from '../config.js';
 import {simulateProject} from '../engine.js';
 import type {Channel, Forecast, Options, Result, SimulationResult} from '../types.js';
 import {forecast} from './forecast.js';
 
 /** Preserve the public simulation API with optional checkpoint forecasts. */
 export function simulateWithForecasts(
-  configuration: Config,
+  configuration: ModelConfiguration,
   seed: number,
   options: Options & {expectedScopeCorrection: (channel: Channel) => number},
 ): Result {

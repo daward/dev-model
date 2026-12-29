@@ -1,4 +1,4 @@
-import type {Config} from '../config.js';
+import type {ModelConfiguration} from '../config.js';
 import type {ImplementationExecution, ChannelValues, DetectionChannel, NeedFactory, NeedFactoryContext, ReleaseRule} from '../types.js';
 import {createImplementationFactory} from './implementation.js';
 import {createQuestionFactory} from './question.js';
@@ -6,7 +6,7 @@ import type {QuestionExecution} from './question.js';
 
 /** Construct complete needs using the model's discovery and sizing rules. */
 export function createNeedFactory(
-  configuration: Config,
+  configuration: Pick<ModelConfiguration, 'project' | 'implementation' | 'resolution'>,
   seed: number,
   project: NeedFactoryContext & {
     releasePolicy: ReleaseRule;
@@ -17,14 +17,14 @@ export function createNeedFactory(
 ): NeedFactory {
   const nextImplementationIndex = project.nextImplementationIndex ?? (() => 0);
   const readContext = project.resolutionContext ?? (() => ({
-    exposedWork: configuration.I0, understoodScope: configuration.T0,
+    exposedWork: configuration.project.initialAcceptedWork, understoodScope: configuration.project.actualScope,
   }));
   const implementation = createImplementationFactory(
-      configuration, seed, {nextImplementationIndex, readContext,
+      configuration.implementation, seed, {nextImplementationIndex, readContext,
         execution: project.implementationExecution});
   const questions = createQuestionFactory(
-      configuration, implementation.planImplementation, {
-        readContext, releasePolicy: project.releasePolicy, channels: project.channels,
+      configuration.resolution, implementation.planImplementation, {
+        readContext, fixedScope: configuration.project.fixedScope, releasePolicy: project.releasePolicy, channels: project.channels,
         execution: project.questionExecution,
       });
 

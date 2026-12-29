@@ -2,11 +2,11 @@ import {check, complexityAdjustedSize, sum} from '../common.js';
 import {Channel} from '../types.js';
 import type {Investment, InvestmentAvailability, InvestmentContext, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
 import type {Random} from '../random.js';
-import type {Config} from '../config.js';
+import type {CodeReviewConfig} from '../config.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';
 
-interface ReviewExecution {
+export interface ReviewExecution {
   readonly confidence: ProjectConfidence;
   discoverQuestions(channel: Channel, expected: number): number;
   restoreComplexity(amount: number): NeedComplexity;
@@ -37,21 +37,21 @@ export class CodeReview implements Investment, WorkAcceptance {
   private readonly maxCostMultiplier = 24.5;
 
   constructor(
-    configuration: Config,
+    configuration: CodeReviewConfig,
     snapshot: ReviewSnapshot = {},
     private readonly execution?: ReviewExecution,
   ) {
-    this.minimumCost = configuration.fDB ?? 0.25;
-    this.rate = configuration.kDB ?? 5;
-    this.buildingRate = configuration.kB;
-    this.codeComplexity = configuration.code_complexity;
-    this.required = configuration.reviewRequired ?? false;
-    this.latency = configuration.tDB ?? 0;
-    this.capacity = configuration.R;
+    this.minimumCost = configuration.minimumCost;
+    this.rate = configuration.discoveryRate;
+    this.buildingRate = configuration.buildingRate;
+    this.codeComplexity = configuration.codeComplexity;
+    this.required = configuration.required;
+    this.latency = configuration.latency;
+    this.capacity = configuration.capacity;
     this.unsubmittedWork = snapshot.unsubmittedWork ?? 0;
     this.unsubmittedOpportunities = snapshot.unsubmittedReviewOpportunities ?? 0;
     this.pendingReviews = snapshot.pendingReviews?.map(review => ({...review})) ?? [];
-    this.feedbackProbability = configuration.betaB;
+    this.feedbackProbability = configuration.feedbackProbability;
     this.peakPending = this.pendingWork;
   }
 
@@ -275,7 +275,7 @@ export class CodeReview implements Investment, WorkAcceptance {
 
 /** Work acceptance supplies an investment when review is required. */
 export function createWorkAcceptance(
-  configuration: Config,
+  configuration: CodeReviewConfig,
   snapshot: Snapshot | undefined,
   execution: ReviewExecution,
 ): CodeReview {

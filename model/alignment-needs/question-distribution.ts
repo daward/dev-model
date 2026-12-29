@@ -1,7 +1,7 @@
 import {Channel} from '../types.js';
 import type {QuestionStatistics} from '../types.js';
 import {sum} from '../common.js';
-import type {Config} from '../config.js';
+import type {ResolutionConfig} from '../config.js';
 import type {Random} from '../random.js';
 
 interface ScopeChange {
@@ -95,10 +95,10 @@ export class QuestionDistribution {
 
 /** Population statistics for unresolved questions, not a need's internals. */
 export function questionStatistics(
-  configuration: Config,
+  configuration: ResolutionConfig,
   channel: Channel,
 ): QuestionStatistics {
   const distribution = new QuestionDistribution(
-      configuration.scope_change_magnitude);
+      configuration.scopeChangeMagnitude);
   return distribution.statistics(channel);
 }

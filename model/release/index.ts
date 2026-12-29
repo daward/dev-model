@@ -1,6 +1,6 @@
 import {bestBy} from '../common.js';
 import type {AlignmentNeed, Investment, InvestmentContext, ReleaseRule, ResolutionContext} from '../types.js';
-import type {Config} from '../config.js';
+import type {ReleaseConfig} from '../config.js';
 
 /** Determines which known needs must be resolved before release. */
 export class ReleasePolicy implements ReleaseRule {
@@ -10,12 +10,12 @@ export class ReleasePolicy implements ReleaseRule {
   private readonly confidenceTarget: number;
   private readonly legacyDecision: boolean;
 
-  constructor(configuration: Config) {
-    this.strict = configuration.release_rule === 'strict';
-    this.buildingRate = configuration.kB;
-    this.resolutionPriority = configuration.thetaR;
-    this.confidenceTarget = configuration.CG;
-    this.legacyDecision = configuration.decision_policy === 'legacy';
+  constructor(configuration: ReleaseConfig) {
+    this.strict = configuration.strict;
+    this.buildingRate = configuration.buildingRate;
+    this.resolutionPriority = configuration.resolutionPriority;
+    this.confidenceTarget = configuration.confidenceTarget;
+    this.legacyDecision = configuration.legacyDecision;
   }
 
   /** Perform work required for release, or confirm the project can be released. */

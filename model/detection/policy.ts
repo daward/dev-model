@@ -1,9 +1,9 @@
 import {check} from '../common.js';
 import type {DetectionOpportunity} from './detection.js';
 import type {
-  Config,
+  DetectionPolicyConfig,
   ExaminationPolicyState,
-  ExaminationTrigger,
+  DetectionTrigger,
 } from '../config.js';
 interface DetectionPeriodEvent {
   readonly action: 'examination_period_start' | 'examination_period_end';
@@ -12,7 +12,7 @@ interface DetectionPeriodEvent {
 
 /** Governs detection timing independently of channel mechanics. */
 export class DetectionPolicy {
-  private readonly trigger: ExaminationTrigger;
+  private readonly trigger: DetectionTrigger;
   private readonly interval: number;
   private next: number;
   private active: boolean;
@@ -20,12 +20,12 @@ export class DetectionPolicy {
   private periodCount = 0;
 
   constructor(
-    configuration: Config,
+    configuration: DetectionPolicyConfig,
     hasSnapshot: boolean,
     restored?: ExaminationPolicyState,
   ) {
-    this.trigger = configuration.examination_trigger ?? 'economic';
-    const interval = configuration.examination_interval;
+    this.trigger = configuration.trigger;
+    const interval = configuration.interval;
     this.validate(interval, hasSnapshot, restored);
     this.interval = interval ?? 0;
     this.next = restored?.next ?? 0;

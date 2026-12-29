@@ -1,7 +1,6 @@
-import {hasFixedScope} from '../config.js';
 import {Channel} from '../types.js';
 import {check, sum} from '../common.js';
-import type {Config} from '../config.js';
+import type {ModelConfiguration} from '../config.js';
 import {simulateProject} from '../engine.js';
 import {Random, seedOf} from '../random.js';
 import type {Forecast, ForecastOptions, Snapshot} from '../types.js';
@@ -9,11 +8,11 @@ import type {Forecast, ForecastOptions, Snapshot} from '../types.js';
 /** A forecast starts with observed needs, not hidden actual scope or resampled
  * consequences that have already been discovered. */
 function forecastConfig(
-  configuration: Config,
+  configuration: ModelConfiguration,
   {understoodScope, hiddenNeeds, knownNeeds}: Snapshot,
   expectedScopeCorrection: (channel: Channel) => number,
-): Config {
-  if (!hasFixedScope(configuration)) {
+): ModelConfiguration {
+  if (!configuration.project.fixedScope) {
     return configuration;
   }
   const discovered = sum(knownNeeds.map(need => need.scopeCorrection));
@@ -24,8 +23,11 @@ function forecastConfig(
     : Math.max(discovered, discovered + undiscovered);
   return {
     ...configuration,
-    T0: Math.max(1e-8, understoodScope + gap),
-    initial_understood_scope: undefined
+    project: {
+      ...configuration.project,
+      actualScope: Math.max(1e-8, understoodScope + gap),
+      initialUnderstoodScope: undefined,
+    },
   };
 }
 
@@ -36,27 +38,27 @@ interface ForecastSamples {
 
 /** Project delivery outcomes using only the observed project state. */
 export function forecast(
-  configuration: Config,
+  configuration: ModelConfiguration,
   snapshot: Snapshot,
   options: ForecastOptions & {expectedScopeCorrection: (channel: Channel) => number},
 ): Forecast {
   check(Number.isSafeInteger(options.branches) && options.branches > 0,
       'forecast requires a positive number of branches');
   const checkpoint = options.checkpoint ?? snapshot.expenditure;
-  const budget = options.budget ?? 10 * configuration.T0 / configuration.kB;
+  const budget = options.budget ?? 10 * configuration.project.actualScope / configuration.implementation.buildingRate;
   const samples = sampleForecast(
       forecastConfig(configuration, snapshot, options.expectedScopeCorrection), snapshot, {
         ...options, budget, checkpoint,
       });
   options.onForecastSamples?.(
       checkpoint, snapshot.expenditure, samples.effort.slice(),
-      snapshot.elapsedDays ?? snapshot.expenditure / configuration.R,
+      snapshot.elapsedDays ?? snapshot.expenditure / configuration.project.capacity,
       samples.days.slice());
   return summarizeForecast(configuration, snapshot, samples, {checkpoint, budget});
 }
 
 function sampleForecast(
-  configuration: Config,
+  configuration: ModelConfiguration,
   snapshot: Snapshot,
   options: ForecastOptions & {checkpoint: number; budget: number},
 ): ForecastSamples {
@@ -87,7 +89,7 @@ function sampleForecast(
 }
 
 function summarizeForecast(
-  configuration: Config,
+  configuration: ModelConfiguration,
   snapshot: Snapshot,
   samples: ForecastSamples,
   {checkpoint, budget}: {checkpoint: number; budget: number},
@@ -113,7 +115,7 @@ function summarizeForecast(
     lowerEffort: effort[lowerIndex],
     upperEffort: effort[upperIndex],
     completionFraction: effort.filter(Number.isFinite).length / branches,
-    ...(configuration.reviewRequired ? {
+    ...(configuration.codeReview.required ? {
       pendingWork: (snapshot.unsubmittedWork ?? 0) +
           sum((snapshot.pendingReviews ?? []).map(review => review.workUnits)),
       meanDays: days.every(Number.isFinite) ? sum(days) / branches : Infinity,

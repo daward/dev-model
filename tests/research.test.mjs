@@ -1,3 +1,4 @@
+import {resolveConfiguration} from '../dist/model/config.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
@@ -128,7 +129,7 @@ test('requirements and code complexity independently govern examination and loss
  const a=config({requirements_complexity:0,code_complexity:1}),b=config({requirements_complexity:1,code_complexity:0});
  for(const j of [0,1,2,3,4]){
   const isWhat=j===0||j===1;
-  assert.equal(new DetectionChannel(a,j,{scope:0}).questionComplexity,isWhat?0:1);
+  assert.equal(new DetectionChannel(resolveConfiguration(a).detection.channels[j],j,{scope:0}).questionComplexity,isWhat?0:1);
   const invalidatedWork=(configuration,channel,exposedWork,severity)=>
     createNeedFactory(configuration,0).restoreQuestions([{channel,severity,
       scopeCorrection:0,resolutionWork:0}])[0].resolve({exposedWork,

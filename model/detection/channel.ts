@@ -1,10 +1,7 @@
 import {Channel, channelRecord, isExisting} from '../types.js';
 import {check, complexityAdjustedSize, bestBy} from '../common.js';
-import type {Config} from '../config.js';
-import {
-  DETECTION_REFERENCE_SIZE,
-  effectiveConfidenceDecay,
-} from './configuration.js';
+import type {DetectionChannelConfig, DetectionConfig} from '../config.js';
+import {DETECTION_REFERENCE_SIZE} from './configuration.js';
 import {DetectionInvestment} from './detection.js';
 import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
@@ -41,36 +38,15 @@ export class DetectionChannel implements ChannelContract {
   private readonly share = 0.5;
   private hiddenNeedExpectation: number;
 
-  constructor(configuration: Config, id: Channel, initial: InitialExposure) {
+  constructor(configuration: DetectionChannelConfig, id: Channel, initial: InitialExposure) {
     this.id = id;
-    this.riskTransfersOnBuild = configuration.risk_transfer_on_build ?? false;
-    this.reviewRequired = configuration.reviewRequired ?? false;
-    this.reviewOpportunitiesPerWork = configuration.betaB;
-    this.buildingRate = configuration.kB;
-    const existing = isExisting(id);
-    const priorities: Record<number, number> = {
-      [Channel.ExistingWhat]: configuration.thetaIW ?? configuration.thetaI,
-      [Channel.FutureWhat]: configuration.thetaFW ?? configuration.thetaF,
-      [Channel.ExistingHow]: configuration.thetaIH ?? configuration.thetaI,
-      [Channel.FutureHow]: configuration.thetaFH ?? configuration.thetaF,
-    };
-    this.priority = priorities[id] ?? 1;
-    // Saved configurations omit code review and use this historical order.
-    const [existingWhat, futureWhat, existingHow, futureHow] =
-        configuration.channels ?? [];
-    const settings = {
-      [Channel.ExistingWhat]: existingWhat,
-      [Channel.FutureWhat]: futureWhat,
-      [Channel.CodeReview]: undefined,
-      [Channel.ExistingHow]: existingHow,
-      [Channel.FutureHow]: futureHow,
-    }[id];
-    this.setupCost = settings?.cost
-        ?? (existing ? configuration.fDI : configuration.fDF)
-        ?? configuration.fD;
-    const effectiveness = settings?.rate
-        ?? (existing ? configuration.kDI : configuration.kDF)
-        ?? configuration.kD;
+    this.riskTransfersOnBuild = configuration.riskTransfersOnBuild;
+    this.reviewRequired = configuration.reviewRequired;
+    this.reviewOpportunitiesPerWork = configuration.reviewOpportunitiesPerWork;
+    this.buildingRate = configuration.buildingRate;
+    this.priority = configuration.priority;
+    this.setupCost = configuration.setupCost;
+    const effectiveness = configuration.effectiveness;
     if (id !== Channel.CodeReview) {
       const name = Object.entries(Channel).find(([, channel]) => channel === id)?.[0];
       check(Number.isFinite(effectiveness) && effectiveness >= 0 && effectiveness <= 1,
@@ -84,23 +60,20 @@ export class DetectionChannel implements ChannelContract {
         * DETECTION_REFERENCE_SIZE;
     this.dailyDecay = id === Channel.CodeReview
         ? 0
-        : this.share * effectiveConfidenceDecay(configuration);
-    this.capacity = configuration.R;
-    this.questionComplexity = id === Channel.ExistingWhat || id === Channel.FutureWhat
-        ? configuration.requirements_complexity : configuration.code_complexity;
+        : this.share * configuration.dailyDecay;
+    this.capacity = configuration.capacity;
+    this.questionComplexity = configuration.questionComplexity;
     this.density = configuration.density;
-    this.incidentalRate = configuration.kDB
-        ?? (this.rate * (configuration.incidentalScale ?? 1));
+    this.incidentalRate = configuration.incidentalRate
+        ?? (this.rate * configuration.incidentalScale);
     this.hiddenNeedExpectation = initial.expectedHiddenNeeds
-        ?? this.initialNeeds(configuration, initial.scope);
+        ?? this.initialNeeds(configuration.initialConfidence, initial.scope);
   }
 
-  private initialNeeds(configuration: Config, scope: number): number {
+  private initialNeeds(confidence: number | null, scope: number): number {
     if (this.id === Channel.CodeReview) {
       return 0;
     }
-    const confidence = isExisting(this.id)
-        ? configuration.CI0 : configuration.CF0;
     return confidence === null
         ? this.share * (this.density * scope)
         : this.share * -Math.log(confidence);
@@ -290,10 +263,10 @@ export class DetectionChannel implements ChannelContract {
 
 /** Construct the channels for a project, or unpopulated channels for need creation. */
 export function createDetectionChannels(
-  configuration: Config,
+  configuration: DetectionConfig,
   initial: (channel: Channel) => InitialExposure =
       () => ({scope: 0, expectedHiddenNeeds: 0}),
 ): ChannelValues<DetectionChannel> {
   return channelRecord(channel =>
-    new DetectionChannel(configuration, channel, initial(channel)));
+    new DetectionChannel(configuration.channels[channel], channel, initial(channel)));
 }

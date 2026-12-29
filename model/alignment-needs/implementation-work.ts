@@ -1,5 +1,5 @@
 import {check, sum} from '../common.js';
-import type {Config} from '../config.js';
+import type {ImplementationConfig} from '../config.js';
 import {buildMultiplier, Random, seedOf} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
 import type {
@@ -42,7 +42,7 @@ export class ImplementationWork {
   private effort = 0;
 
   constructor(
-    private readonly configuration: Config,
+    private readonly configuration: ImplementationConfig,
     private readonly seed: number,
     private readonly project: WorkContext,
   ) {
@@ -265,7 +265,7 @@ export class ImplementationWork {
 
   private multiplier(): number {
     return this.carriedRate ?? buildMultiplier(
-        this.seed, Math.trunc(this.nextBuildUnit), this.configuration.build_variability);
+        this.seed, Math.trunc(this.nextBuildUnit), this.configuration.buildVariability);
   }
 
   private complete(

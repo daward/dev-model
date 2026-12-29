@@ -1,5 +1,4 @@
-import {hasFixedScope} from '../config.js';
-import type {Config} from '../config.js';
+import type {ModelConfiguration} from '../config.js';
 import {Streams, seedOf} from '../random.js';
 import {detectionChannels} from '../types.js';
 import type {
@@ -13,7 +12,7 @@ import {questionStatistics} from './question-distribution.js';
 
 /** Audit delivery quality using the observed needs and sampled latent needs. */
 export function auditDelivery(
-  configuration: Config,
+  configuration: Pick<ModelConfiguration, 'project' | 'resolution'>,
   state: {
     acceptedWork: number;
     understoodScope: number;
@@ -33,10 +32,10 @@ export function auditDelivery(
       }));
     }
   }
-  const fixedScope = hasFixedScope(configuration);
+  const fixedScope = configuration.project.fixedScope;
   const initial = {
     acceptedWork,
-    scope: fixedScope ? configuration.T0 : understoodScope,
+    scope: fixedScope ? configuration.project.actualScope : understoodScope,
   };
   const known = evaluate(knownNeeds, initial, fixedScope);
   const latent = evaluate(latentNeeds, initial, fixedScope);
@@ -50,13 +49,13 @@ export function auditDelivery(
       - knownNeeds.reduce(
         (confidence, need) => {
           const {consequenceProbability: probability} =
-              questionStatistics(configuration, need.channel);
+              questionStatistics(configuration.resolution, need.channel);
           return confidence * (1 - probability);
         },
         1
       ),
     latentQuestions: latentNeeds.length,
-    repairEffort: combined.repair / configuration.kB,
+    repairEffort: combined.repair / configuration.resolution.buildingRate,
   };
 }
 

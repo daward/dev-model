@@ -1,6 +1,5 @@
-import {hasFixedScope} from '../config.js';
 import {sum} from '../common.js';
-import type {Config} from '../config.js';
+import type {ModelConfiguration} from '../config.js';
 import type {DiscoveryStreams, Random} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
 import {Channel, channelRecord} from '../types.js';
@@ -39,18 +38,19 @@ export class QuestionCollection {
   private readonly discoveries = channelRecord(() => 0);
 
   constructor(
-    private readonly configuration: Config,
+    private readonly configuration: Pick<ModelConfiguration, 'project' | 'resolution'>,
     private readonly seed: number,
     private readonly project: QuestionContext,
     private readonly implementation: ImplementationWork,
   ) {
     this.factory = createQuestionFactory(
-        configuration, work => implementation.planImplementation(work), {
+        configuration.resolution, work => implementation.planImplementation(work), {
+          fixedScope: configuration.project.fixedScope,
           releasePolicy: project.releasePolicy,
           channels: project.channels,
           readContext: () => implementation.context(),
           execution: {
-            tracksActualScope: hasFixedScope(configuration),
+            tracksActualScope: configuration.project.fixedScope,
             state: project.state,
             acceptance: project.acceptance,
             duringResolution: effort => project.duringResolution(effort),
@@ -66,8 +66,8 @@ export class QuestionCollection {
   }
 
   restore(snapshot: Snapshot): void {
-    const scopeGap = hasFixedScope(this.configuration)
-        ? this.configuration.T0 - snapshot.understoodScope : undefined;
+    const scopeGap = this.configuration.project.fixedScope
+        ? this.configuration.project.actualScope - snapshot.understoodScope : undefined;
     for (const question of this.factory.restoreQuestions(snapshot.knownNeeds ?? [], scopeGap)) {
       this.project.queue.add(question);
     }
@@ -84,7 +84,7 @@ export class QuestionCollection {
 
   private discoverQuestion(channel: Channel, random: Random): void {
     const {actualScope, understoodScope, completedWork} = this.project.state;
-    const fixedScope = hasFixedScope(this.configuration);
+    const fixedScope = this.configuration.project.fixedScope;
     const context: DiscoveryContext = {
       exposedWork: completedWork,
       understoodScope,

@@ -1,5 +1,4 @@
-import {hasFixedScope} from '../config.js';
-import type {Config} from '../config.js';
+import type {ModelConfiguration} from '../config.js';
 import {Channel, channelRecord, detectionChannels, isExisting} from '../types.js';
 import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../types.js';
 import {createDetectionChannels} from './channel.js';
@@ -19,11 +18,11 @@ export class ProjectConfidence {
   readonly tracksActualScope: boolean;
 
   constructor(
-    private readonly configuration: Config,
+    private readonly configuration: Pick<ModelConfiguration, 'project' | 'confidence' | 'detection'>,
     private readonly project: ProjectExposure,
   ) {
-    this.tracksActualScope = hasFixedScope(configuration);
-    this.channels = createDetectionChannels(configuration, channel => ({
+    this.tracksActualScope = configuration.project.fixedScope;
+    this.channels = createDetectionChannels(configuration.detection, channel => ({
       scope: this.initialExposure(channel),
       expectedHiddenNeeds: project.snapshot?.hiddenNeeds[channel],
     }));
@@ -38,7 +37,7 @@ export class ProjectConfidence {
       return this.project.initialScope;
     }
     return isExisting(channel) ? this.project.initialAccepted
-        : Math.max(0, this.configuration.T0 - this.project.initialAccepted);
+        : Math.max(0, this.configuration.project.actualScope - this.project.initialAccepted);
   }
 
   get questionChannels(): Readonly<ChannelValues<ChannelContract>> {
@@ -115,7 +114,7 @@ export class ProjectConfidence {
 
   private decayEnabled(channel: Channel, workBuilt = 0): boolean {
     return !this.tracksActualScope || !isExisting(channel) ||
-        this.configuration.CI0 !== null ||
+        this.configuration.confidence.initialExistingConfidence !== null ||
         this.project.context().exposedWork > 1e-9 || workBuilt > 0;
   }
 
@@ -164,14 +163,14 @@ export class ProjectConfidence {
   private addDependentDecay(
     effort: number, futureConfidence: number, amount = 0,
   ): void {
-    if (this.configuration.action_dependent_decay &&
+    if (this.configuration.confidence.actionDependentDecay &&
         this.decayEnabled(Channel.ExistingWhat, amount)) {
       this.channels[Channel.ExistingWhat].addDependentDecay(effort, futureConfidence);
     }
   }
 
   private transferRisk(amount: number): void {
-    if (!this.configuration.risk_transfer_on_build || amount <= 0) {
+    if (!this.configuration.confidence.riskTransferOnBuild || amount <= 0) {
       return;
     }
     const remaining = this.tracksActualScope
