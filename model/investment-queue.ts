@@ -1,5 +1,5 @@
-import {check} from './common.js';
-import type {Investment, InvestmentAvailability} from './types.js';
+import {check} from './common/utils.js';
+import type {Investment, InvestmentAvailability} from './common/types.js';
 
 /** Rank investments without knowing what they do. */
 export class InvestmentQueue {

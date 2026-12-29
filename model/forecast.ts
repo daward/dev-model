@@ -1,9 +1,9 @@
-import {Channel} from '../types.js';
-import {check, sum} from '../common.js';
-import type {ModelConfiguration} from '../config.js';
-import {simulateProject} from '../engine.js';
-import {Random, seedOf} from '../random.js';
-import type {Forecast, ForecastOptions, Snapshot} from '../types.js';
+import {Channel} from './common/types.js';
+import {check, sum} from './common/utils.js';
+import type {ModelConfiguration} from './config.js';
+import {simulateProject} from './engine.js';
+import {Random, seedOf} from './common/random.js';
+import type {Forecast, ForecastOptions, Snapshot, Options, Result, SimulationResult} from './common/types.js';
 
 /** A forecast starts with observed needs, not hidden actual scope or resampled
  * consequences that have already been discovered. */
@@ -123,4 +123,38 @@ function summarizeForecast(
       upperDays: days[upperIndex],
     } : {}),
   };
+}
+
+/** Preserve the public simulation API with optional checkpoint forecasts. */
+export function simulateWithForecasts(
+  configuration: ModelConfiguration,
+  seed: number,
+  options: Options & {expectedScopeCorrection: (channel: Channel) => number},
+): Result {
+  const {
+    branches = 0, onForecastSamples, onCheckpoint, onPartial,
+    expectedScopeCorrection, ...simulationOptions
+  } = options;
+  const forecasts: Forecast[] = [];
+  const withForecasts = (result: SimulationResult): Result => ({
+    ...result, forecasts,
+  });
+  const result = simulateProject(configuration, seed, {
+    ...simulationOptions,
+    onCheckpoint: branches ? (checkpoint, snapshot) => {
+      forecasts.push(forecast(configuration, snapshot, {
+        seed,
+        branches,
+        expectedScopeCorrection,
+        checkpoint: checkpoint.checkpoint,
+        budget: options.budget,
+        onForecastSamples,
+      }));
+      onCheckpoint?.(checkpoint, snapshot);
+    } : onCheckpoint,
+    onPartial: onPartial
+        ? (partial, reason) => onPartial(withForecasts(partial), reason)
+        : undefined,
+  });
+  return withForecasts(result);
 }

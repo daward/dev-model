@@ -1,8 +1,8 @@
-import {Channel} from '../types.js';
+import {Channel} from '../common/types.js';
 import type {ImplementationConfig} from './types.js';
-import {check} from '../common.js';
-import {Random, seedOf} from '../random.js';
-import type {ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
+import {check} from '../common/utils.js';
+import {Random, seedOf} from '../common/random.js';
+import type {ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../common/types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when

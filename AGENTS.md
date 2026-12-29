@@ -18,7 +18,8 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 - Every `types.ts` file contains only type and interface declarations, constants, and their imports and exports. Never define executable functions or classes there, including functions assigned to constants.
 - Organize code around meaningful domain concepts, not generic piles of functions. Classes and functions are both acceptable; do not use static methods. Avoid needless wrappers, generic coordinators, and objects created merely to hide member variables.
 - Keep the flat saved configuration at the public boundary. Each domain owns its configuration types; the root configuration imports and assembles them. Only model-wide orchestration and continuation simulations consume the aggregate configuration.
-- Encapsulate each concept: expose only what its callers need. Keep implementation details private and export only the public boundary of a directory through its `index.ts`. Do not import another domain's internal files. Put genuinely shared contracts in `model/types.ts`; do not create unnecessary files for isolated helpers.
+- Encapsulate each concept: expose only what its callers need. Keep implementation details private and export only the public boundary of a directory through its `index.ts`. Do not import another domain's internal files. Put genuinely shared contracts in `model/common/types.ts`; do not create unnecessary files for isolated helpers.
+- Model modules may import from their own directory and descendants, or from the shared `model/common/` directory. No other parent-relative imports, including type imports. Parent-level code assembles its child modules using public boundaries. Common contains shared contracts and primitives, never domain implementations.
 - Use the model's vocabulary consistently: alignment need, question, implementation, detection channel, detection investment, investment queue, resolution, confidence, uncertainty and expenditure. Use detection rather than examination in new domain code; retain legacy configuration names where compatibility requires it.
 - The engine coordinates execution. An investment determines its own economic value and executes its own behavior. The investment queue handles investments, not specific investment types. Keep domain operations and result observations with their natural owners. Investments notify their attached listeners synchronously; the queue selects investments and does not expose domain state. Keep project consequences distinct from the investments that reveal them.
 - Comment non-obvious model assumptions, units, constants and decisions. Do not invent hardcoded probabilities, priorities or unrelated forecasts to force a desired outcome.
@@ -52,9 +53,9 @@ Paths in the check column are relative to `tests/`. These are starting points, n
 
 | Concept | Owner (read first) | Optional focused check |
 | --- | --- | --- |
-| Saved configuration, defaults and validation | `model/config/legacy.ts`, `resolve.ts` | `model-configuration.test.mjs`, named configuration test in `research.test.mjs` |
+| Saved configuration, defaults and validation | `model/legacy-config.ts`, `model/config.ts` | `model-configuration.test.mjs`, named configuration test in `research.test.mjs` |
 | Domain configuration types | `model/project.ts`, `model/alignment-needs/types.ts`, `model/detection/types.ts`, `model/release/index.ts` | Compile |
-| Shared contracts | `model/types.ts` | Compile |
+| Shared contracts | `model/common/types.ts` | Compile |
 | Project scope, identified and completed work | `model/project.ts` | `model.test.mjs` (scope, accounting) |
 | Effort, budget, time and expenditure summary | `model/expenditure.ts` | `model.test.mjs` (accounting, budget) |
 | Investment selection | `model/investment-queue.ts` | `economic-neutrality.test.mjs` (if investigating economics) |
@@ -71,9 +72,9 @@ Paths in the check column are relative to `tests/`. These are starting points, n
 | Confidence and discovery reporting | `model/detection/report.ts` | `model-confidence.test.mjs`, named accounting case in `model.test.mjs` |
 | Release requirements and detection planning | `model/release/index.ts`, `model/detection/acceptance.ts` | `model-acceptance.test.mjs`, `economic-release.test.mjs` |
 | Release completion and panic reporting | `model/release/report.ts` | `model.test.mjs` (release panic) |
-| Forecasts and continuation simulations | `model/forecast/forecast.ts`, `simulation.ts` | `model-forecast.test.mjs` |
-| Random streams | `model/random.ts` | `model.test.mjs` (repeatable seeded trajectory) |
-| Common helpers | `model/common.ts` | Affected caller's test |
+| Forecasts and continuation simulations | `model/forecast.ts` | `model-forecast.test.mjs` |
+| Random streams | `model/common/random.ts` | `model.test.mjs` (repeatable seeded trajectory) |
+| Common helpers | `model/common/utils.ts`, `model/common/channels.ts` | Affected caller's test |
 
 ## Website and reports
 

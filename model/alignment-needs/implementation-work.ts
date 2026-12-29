@@ -1,21 +1,25 @@
-import {check, sum} from '../common.js';
+import {check, sum} from '../common/utils.js';
 import type {ImplementationConfig} from './types.js';
-import type {InvestmentQueue} from '../investment-queue.js';
 import type {
   ImplementationExecution,
   ImplementationNeed,
   ImplementationExecutedEvent,
   ImplementationIdentifiedEvent,
+  Investment,
   InvestmentListener,
   InvestmentContext,
   Project,
   Snapshot,
   WorkAcceptance,
-} from '../types.js';
+} from '../common/types.js';
 import {buildMultiplier, createImplementationFactory} from './implementation.js';
 
 interface WorkContext {
-  readonly queue: InvestmentQueue;
+  readonly queue: {
+    add(investment: Investment): void;
+    remove(investment: Investment): void;
+    values(): readonly Investment[];
+  };
   readonly state: Project;
   readonly acceptance: WorkAcceptance;
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];

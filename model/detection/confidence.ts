@@ -1,8 +1,7 @@
-import type {ProjectConfig} from '../project.js';
 import type {ConfidenceConfig, DetectionConfig} from './types.js';
-import {Channel, detectionChannels} from '../types.js';
-import {channelRecord, isExisting} from '../channels.js';
-import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../types.js';
+import {Channel, detectionChannels} from '../common/types.js';
+import {channelRecord, isExisting} from '../common/channels.js';
+import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../common/types.js';
 import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';
 
@@ -21,7 +20,10 @@ export class ProjectConfidence {
 
   constructor(
     private readonly configuration: {
-      readonly project: Pick<ProjectConfig, 'actualScope' | 'fixedScope'>;
+      readonly project: {
+        readonly actualScope: number;
+        readonly fixedScope: boolean;
+      };
       readonly confidence: ConfidenceConfig;
       readonly detection: DetectionConfig;
     },

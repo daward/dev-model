@@ -1,7 +1,6 @@
-import type {DetectionTrigger} from '../detection/index.js';
-import type {DetectionPolicyState} from '../types.js';
+import type {DetectionPolicyState} from './common/types.js';
 
-export type ExaminationTrigger = DetectionTrigger;
+export type ExaminationTrigger = 'economic' | 'progress' | 'time';
 export type ExaminationPolicyState = DetectionPolicyState;
 export type Policy = 'legacy' | 'net_value';
 /** Historical field names are retained for existing saved scenarios and reports. */

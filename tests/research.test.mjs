@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
 import {simulate,createNeedFactory,config} from '../dist/model.js';
-import {complexityAdjustedSize} from '../dist/model/common.js';
+import {complexityAdjustedSize} from '../dist/model/common/utils.js';
 import {DetectionChannel} from '../dist/model/detection/index.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';

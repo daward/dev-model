@@ -1,6 +1,6 @@
-import {Channel, detectionChannels} from '../types.js';
-import {channelRecord} from '../channels.js';
-import type {NeedFactory} from '../types.js';
+import {Channel, detectionChannels} from '../common/types.js';
+import {channelRecord} from '../common/channels.js';
+import type {NeedFactory} from '../common/types.js';
 import type {CodeReview} from './code-review.js';
 import type {DetectionExecution} from './detection.js';
 import type {DetectionPolicy} from './policy.js';

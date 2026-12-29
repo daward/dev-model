@@ -1,5 +1,3 @@
-import type {ProjectConfig} from '../project.js';
-
 export interface ImplementationConfig {
   readonly buildingRate: number;
   readonly buildVariability: number;
@@ -16,6 +14,9 @@ export interface ResolutionConfig {
 }
 
 export interface QuestionConfig {
-  readonly project: Pick<ProjectConfig, 'actualScope' | 'fixedScope'>;
+  readonly project: {
+    readonly actualScope: number;
+    readonly fixedScope: boolean;
+  };
   readonly resolution: ResolutionConfig;
 }

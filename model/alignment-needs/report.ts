@@ -1,6 +1,5 @@
 import type {
   ActualImplementation,
-  AlignmentNeedsSummary,
   DeliveryAudit,
   ImplementationSummary,
   ImplementationSnapshot,
@@ -11,8 +10,7 @@ import type {
   StoryResolution,
   WorkAcceptance,
   Project,
-} from '../types.js';
-import type {DetectionReport} from '../detection/index.js';
+} from '../common/types.js';
 
 /** Reports alignment needs and observes completed or cancelled implementation. */
 export class AlignmentReport implements InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent> {
@@ -25,7 +23,6 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
   constructor(
     private readonly project: Project,
     private readonly acceptance: WorkAcceptance,
-    private readonly detection: DetectionReport,
     snapshot?: ImplementationSnapshot,
   ) {
     this.completed = snapshot?.completed ?? 0;
@@ -63,8 +60,7 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
     };
   }
 
-  summarizeNeeds(): AlignmentNeedsSummary {
-    const {discovered, ...discoverySummary} = this.detection.discoverySummary;
+  summarizeNeeds(discovered: number) {
     const openQuestions = this.project.openQuestionCount;
     const implementationOpen = this.project.openImplementationCount + this.acceptance.pendingCount;
     return {
@@ -73,7 +69,6 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
       implementationIdentified: this.project.implementationIdentified,
       implementationOpen,
       openQuestions,
-      ...discoverySummary,
     };
   }
 

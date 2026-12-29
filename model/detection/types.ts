@@ -1,4 +1,4 @@
-import type {ChannelValues} from '../types.js';
+import type {ChannelValues} from '../common/types.js';
 
 export type DetectionTrigger = 'economic' | 'progress' | 'time';
 

@@ -1,6 +1,6 @@
-import {check} from '../common.js';
+import {check} from '../common/utils.js';
 import type {DetectionOpportunity} from './detection.js';
-import type {DetectionPolicyState, TimingSummary} from '../types.js';
+import type {DetectionPolicyState, TimingSummary} from '../common/types.js';
 import type {DetectionPolicyConfig, DetectionTrigger} from './types.js';
 interface DetectionPeriodEvent {
   readonly action: 'examination_period_start' | 'examination_period_end';

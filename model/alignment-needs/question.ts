@@ -1,7 +1,7 @@
-import {Channel} from '../types.js';
-import {check, complexityAdjustedSize} from '../common.js';
+import {Channel} from '../common/types.js';
+import {check, complexityAdjustedSize} from '../common/utils.js';
 import type {ResolutionConfig} from './types.js';
-import type {Random} from '../random.js';
+import type {Random} from '../common/random.js';
 import type {ImplementationPlanner} from './implementation.js';
 import {QuestionDistribution} from './question-distribution.js';
 import type {
@@ -23,7 +23,7 @@ import type {
   Resolution,
   ResolutionContext,
   ReleaseRule,
-} from '../types.js';
+} from '../common/types.js';
 
 export interface QuestionExecution {
   readonly tracksActualScope: boolean;

@@ -1,5 +1,5 @@
-import type {DiscoveryContext, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationNeed, ImplementationResizedEvent, Project, QuestionIdentifiedEvent, QuestionResolvedEvent, QuestionSnapshot, ResolutionContext, WorkAcceptance} from './types.js';
-import {check, sum} from './common.js';
+import type {DiscoveryContext, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationNeed, ImplementationResizedEvent, Project, QuestionIdentifiedEvent, QuestionResolvedEvent, QuestionSnapshot, ResolutionContext, WorkAcceptance} from './common/types.js';
+import {check, sum} from './common/utils.js';
 
 export interface ProjectConfig {
   readonly actualScope: number;

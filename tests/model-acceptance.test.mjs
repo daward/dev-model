@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {config} from '../dist/model.js';
 import {resolveConfiguration} from '../dist/model/config.js';
-import {Channel, detectionChannels} from '../dist/model/types.js';
+import {Channel, detectionChannels} from '../dist/model/common/types.js';
 import {DetectionChannel} from '../dist/model/detection/index.js';
 import {acceptancePlan} from '../dist/model/detection/acceptance.js';
 

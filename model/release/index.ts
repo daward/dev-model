@@ -1,4 +1,4 @@
-import type {AlignmentNeed, Investment, InvestmentContext, ReleaseRule, ResolutionContext} from '../types.js';
+import type {AlignmentNeed, Investment, InvestmentContext, ReleaseRule, ResolutionContext} from '../common/types.js';
 
 export {ReleaseReport} from './report.js';
 

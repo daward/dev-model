@@ -1,7 +1,7 @@
-import {Channel} from '../types.js';
-import {channelRecord} from '../channels.js';
-import {sum} from '../common.js';
-import type {ConfidenceSummary} from '../types.js';
+import {Channel} from '../common/types.js';
+import {channelRecord} from '../common/channels.js';
+import {sum} from '../common/utils.js';
+import type {ConfidenceSummary} from '../common/types.js';
 import type {ProjectConfidence} from './confidence.js';
 
 /** Observations of confidence and discoveries, not detection decisions. */

@@ -1,13 +1,13 @@
 import type {QuestionConfig} from './types.js';
-import {Random, seedOf} from '../random.js';
-import {detectionChannels} from '../types.js';
+import {Random, seedOf} from '../common/random.js';
+import {detectionChannels} from '../common/types.js';
 import type {
   AlignmentNeed,
   ChannelValues,
   ConsequenceSummary,
   DeliveryAudit,
   NeedFactory,
-} from '../types.js';
+} from '../common/types.js';
 import {questionStatistics} from './question-distribution.js';
 
 /** Audit delivery quality using the observed needs and sampled latent needs. */

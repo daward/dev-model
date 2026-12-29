@@ -1,7 +1,7 @@
-import {check} from './common.js';
-import {Channel} from './types.js';
-import {channelRecord, isExisting} from './channels.js';
-import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentListener, SimulationOptions} from './types.js';
+import {check} from './common/utils.js';
+import {Channel} from './common/types.js';
+import {channelRecord, isExisting} from './common/channels.js';
+import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentListener, SimulationOptions} from './common/types.js';
 
 /** Tracks paid effort and elapsed time, including unpaid waiting. */
 export class Expenditure implements InvestmentListener {

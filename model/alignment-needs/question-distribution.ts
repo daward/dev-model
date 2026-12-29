@@ -1,8 +1,8 @@
-import {Channel} from '../types.js';
-import type {QuestionStatistics} from '../types.js';
-import {sum} from '../common.js';
+import {Channel} from '../common/types.js';
+import type {QuestionStatistics} from '../common/types.js';
+import {sum} from '../common/utils.js';
 import type {ResolutionConfig} from './types.js';
-import type {Random} from '../random.js';
+import type {Random} from '../common/random.js';
 
 interface ScopeChange {
   readonly probability: number;

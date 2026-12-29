@@ -1,7 +1,7 @@
-import {check, complexityAdjustedSize, sum} from '../common.js';
-import {Channel} from '../types.js';
-import type {Investment, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, ImplementationExecutedEvent, InvestmentListener, DiscoveryContext, NeedFactory, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
-import {Random, seedOf} from '../random.js';
+import {check, complexityAdjustedSize, sum} from '../common/utils.js';
+import {Channel} from '../common/types.js';
+import type {Investment, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, ImplementationExecutedEvent, InvestmentListener, DiscoveryContext, NeedFactory, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../common/types.js';
+import {Random, seedOf} from '../common/random.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';

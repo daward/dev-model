@@ -5,14 +5,14 @@ import {
   createNeedFactory as assembleNeedFactory, questionStatistics, auditDelivery,
 } from './model/alignment-needs/index.js';
 import {ReleasePolicy} from './model/release/index.js';
-import {channelRecord} from './model/channels.js';
+import {channelRecord} from './model/common/channels.js';
 import {CodeReview as Review, createDetectionChannels} from './model/detection/index.js';
 import type {ReviewExecution} from './model/detection/index.js';
 import {simulateProject as runProject} from './model/engine.js';
 import {
   forecast as projectForecast, simulateWithForecasts,
-} from './model/forecast/index.js';
-import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, ReviewSnapshot, SimulationOptions, Snapshot} from './model/types.js';
+} from './model/forecast.js';
+import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, ReviewSnapshot, SimulationOptions, Snapshot} from './model/common/types.js';
 
 export { config, defaults } from './model/config.js';
 export type {
@@ -48,7 +48,7 @@ export type {
   ForecastOptions,
   Options,
   Result,
-} from './model/types.js';
+} from './model/common/types.js';
 export {buildMultiplier} from './model/alignment-needs/index.js';
 export {InvestmentQueue} from './model/investment-queue.js';
 export type {
@@ -58,7 +58,7 @@ export type {
   Event,
   SimulationOptions,
   SimulationResult,
-} from './model/types.js';
+} from './model/common/types.js';
 
 export function simulateProject(
   configuration: Config,
@@ -68,7 +68,7 @@ export function simulateProject(
   validateConfiguration(configuration);
   return runProject(resolveConfiguration(configuration), seed, options);
 }
-export {Channel} from './model/types.js';
+export {Channel} from './model/common/types.js';
 
 /** Compose a need factory with the project's release rule. */
 export function createNeedFactory(

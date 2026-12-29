@@ -1,4 +1,4 @@
-import type {ReleaseSummary} from '../types.js';
+import type {ReleaseSummary} from '../common/types.js';
 
 type ImplementationCompletion = Pick<ReleaseSummary,
   'implementationEffort' | 'implementationDay' |

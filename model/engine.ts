@@ -6,9 +6,9 @@ import type {
   Snapshot,
   Project,
   Investment,
-} from './types.js';
-import {check} from './common.js';
-import {Channel} from './types.js';
+} from './common/types.js';
+import {check} from './common/utils.js';
+import {Channel} from './common/types.js';
 import {
   ProjectConfidence,
   DetectionFactory,
@@ -27,7 +27,7 @@ import {
   auditDelivery,
   questionStatistics,
 } from './alignment-needs/index.js';
-import type {InvestmentContext} from './types.js';
+import type {InvestmentContext} from './common/types.js';
 import {createProject} from './project.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
@@ -111,7 +111,7 @@ class Simulation {
       acceptance: this.acceptance,
     });
     this.alignmentReport = new AlignmentReport(
-        this.project, this.acceptance, this.detectionReport, snapshot?.implementation);
+        this.project, this.acceptance, snapshot?.implementation);
     this.implementation = new ImplementationWork(configuration.implementation, seed, {
       queue: this.queue,
       state: this.project,
@@ -207,7 +207,7 @@ class Simulation {
 
   private log(action: string, details: Record<string, number> = {}) {
     if (this.options.trace || this.options.onEvent) {
-      const needs = this.alignmentReport.summarizeNeeds();
+      const needs = this.alignmentReport.summarizeNeeds(this.detectionReport.discoverySummary.discovered);
       const event = {
         action,
         expenditure: this.expenditure.effort,
@@ -306,13 +306,17 @@ class Simulation {
     const checkpoints = this.checkpoints.results;
     const confidenceDays = reviews
         ? elapsed : this.expenditure.workingDaysSinceStart;
+    const {discovered, ...discoverySummary} = this.detectionReport.discoverySummary;
     return {
       days: reviews ? this.expenditure.elapsedDays : this.expenditure.workingDays,
       expenditure: this.expenditure.summarize(this.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
           audit, this.options.trace ?? false),
       confidence: this.detectionReport.summarizeConfidence(confidenceDays, elapsed > 0),
-      alignmentNeeds: this.alignmentReport.summarizeNeeds(),
+      alignmentNeeds: {
+        ...this.alignmentReport.summarizeNeeds(discovered),
+        ...discoverySummary,
+      },
       ...(audit ? {audit} : {}),
       ...(release ? {release} : {}),
       ...(reviews ? {reviews} : {}),

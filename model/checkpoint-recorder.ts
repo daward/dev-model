@@ -1,4 +1,4 @@
-import type {ResearchCheckpoint, SimulationOptions, Snapshot} from './types.js';
+import type {ResearchCheckpoint, SimulationOptions, Snapshot} from './common/types.js';
 
 /** Records observations when expenditure reaches requested thresholds. */
 export class CheckpointRecorder {

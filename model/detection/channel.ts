@@ -1,14 +1,14 @@
-import {Channel} from '../types.js';
-import {channelRecord, isExisting} from '../channels.js';
-import {check, complexityAdjustedSize, bestBy} from '../common.js';
-import {PoissonProcess, Random, seedOf} from '../random.js';
+import {Channel} from '../common/types.js';
+import {channelRecord, isExisting} from '../common/channels.js';
+import {check, complexityAdjustedSize, bestBy} from '../common/utils.js';
+import {PoissonProcess, Random, seedOf} from '../common/random.js';
 import type {DetectionChannelConfig, DetectionConfig} from './types.js';
 import {DETECTION_REFERENCE_SIZE} from './configuration.js';
 import {DetectionInvestment} from './detection.js';
 import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
-import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ImplementationNeed, ResolutionContext} from '../types.js';
+import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ImplementationNeed, ResolutionContext} from '../common/types.js';
 
 interface DetectionContext {
   readonly project: ResolutionContext;
