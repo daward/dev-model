@@ -26,8 +26,17 @@ export function createProject(initial: {
   // Observed acceptance facts, not a second collection of investments.
   const pendingReviews = new Map<symbol, PendingReview>();
   const invalidationListeners = new Set<(fraction: number) => void>();
+  // Review effort and assignee changes do not alter how much work awaits
+  // acceptance. Sum only when the submitted work itself changes.
+  let submittedWork: number | undefined = 0;
   function pendingWork(): number {
-    return unsubmittedWork + sum(Array.from(pendingReviews.values(), review => review.workUnits));
+    if (submittedWork === undefined) {
+      submittedWork = 0;
+      for (const review of pendingReviews.values()) {
+        submittedWork += review.workUnits;
+      }
+    }
+    return unsubmittedWork + submittedWork;
   }
   let invalidatedWork = 0;
   let correctedScope = 0;
@@ -85,6 +94,7 @@ export function createProject(initial: {
         unresolvedConsequences.set(event.question, event.invalidationAt);
       } else if (event.kind === 'codeReview') {
         pendingReviews.set(event.identity, {...event.review});
+        submittedWork = undefined;
       } else {
         identifiedImplementation.set(event.identity, {
           remaining: event.remaining, started: event.started,
@@ -99,6 +109,7 @@ export function createProject(initial: {
         check(unresolvedConsequences.delete(event.question), 'untracked question resolution');
       } else if (event.kind === 'codeReview') {
         check(pendingReviews.delete(event.identity), 'untracked review completion');
+        submittedWork = undefined;
       } else if (event.completed) {
         check(identifiedImplementation.delete(event.identity), 'untracked implementation completion');
       } else {
@@ -139,7 +150,13 @@ export function createProject(initial: {
       return amount;
     },
     reviewChanged(identity: symbol, review: Readonly<PendingReview>): void {
-      check(pendingReviews.has(identity), 'untracked review change');
+      const previous = pendingReviews.get(identity);
+      if (!previous) {
+        throw Error('untracked review change');
+      }
+      if (previous.workUnits !== review.workUnits) {
+        submittedWork = undefined;
+      }
       pendingReviews.set(identity, {...review});
     },
     onInvalidation(listener: (fraction: number) => void): () => void {

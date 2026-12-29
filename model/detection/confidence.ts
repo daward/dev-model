@@ -18,6 +18,15 @@ interface ProjectExposure {
 export class ProjectConfidence {
   private readonly channels: ChannelValues<DetectionChannel>;
   readonly tracksActualScope: boolean;
+  private releaseBaseline?: {
+    readonly exposedWork: number;
+    readonly understoodScope: number;
+    readonly target: number;
+    readonly hidden: ChannelValues<number>;
+    readonly projections: ChannelValues<DetectionProjection>;
+    readonly decay: ChannelValues<boolean>;
+    readonly effort: number;
+  };
 
   constructor(
     private readonly configuration: {
@@ -119,6 +128,29 @@ export class ProjectConfidence {
     return -Math.log(confidenceTarget) - this.channels[companion[channel]].expectedHiddenNeeds;
   }
 
+  /** Reuse the same observed state while competing investments are valued. */
+  private releaseState(confidenceTarget: number) {
+    const {exposedWork, understoodScope} = this.project.context();
+    const target = -Math.log(confidenceTarget);
+    const previous = this.releaseBaseline;
+    const sameScope = previous && previous.exposedWork === exposedWork &&
+        previous.understoodScope === understoodScope;
+    if (sameScope && previous.target === target && detectionChannels.every(
+        id => previous.hidden[id] === this.channels[id].expectedHiddenNeeds)) {
+      return previous;
+    }
+    const hidden = this.hiddenNeeds;
+    // Projections and decay eligibility depend on observed scope, not hidden needs.
+    const projections = sameScope ? previous.projections : channelRecord(id =>
+      this.channels[id].projection(Math.max(0, isExisting(id) ?
+        exposedWork : understoodScope - exposedWork)));
+    const decay = sameScope ? previous.decay : channelRecord(id => this.decayEnabled(id));
+    return this.releaseBaseline = {
+      exposedWork, understoodScope, target, hidden, projections, decay,
+      effort: this.releaseDetectionEffort(hidden, projections, target),
+    };
+  }
+
   /** Value of the detection obligation removed by each offered investment. */
   releaseSavings(
     channel: Channel,
@@ -126,31 +158,27 @@ export class ProjectConfidence {
     estimates: readonly DetectionEstimate[],
     interval?: number,
   ): (DetectionEstimate & {releaseSavings: number})[] {
-    const target = -Math.log(confidenceTarget);
-    // Use observed scope, not the unobserved actual remaining implementation.
-    const projections = channelRecord(id => this.channels[id].projection(Math.max(0, this.scope(id))));
-    const hidden = this.hiddenNeeds;
-    const before = this.releaseDetectionEffort(hidden, projections, target);
+    const {target, projections, hidden, decay, effort: before} = this.releaseState(confidenceTarget);
+    const after = {...hidden};
     return estimates.map(estimate => {
       const setupCost = estimate.cost - estimate.effort;
-      const after = channelRecord(id => {
+      for (const id of detectionChannels) {
         const projection = projections[id];
-        const decay = this.decayEnabled(id);
         if (interval !== undefined) {
           // Additional participants work during the same interval, not
           // additional elapsed time. Apply decay at the common boundary.
           const needs = id === channel ? projection.project(
               hidden[id], estimate.effort, false).remainingHiddenNeeds : hidden[id];
-          return decay ? projection.hiddenNeedsAfterDays(needs, interval) : needs;
+          after[id] = decay[id] ? projection.hiddenNeedsAfterDays(needs, interval) : needs;
+        } else {
+          // Setup is serial; active effort still uses the historical pooled
+          // rate approximation for longer-run valuation.
+          const afterSetup = decay[id] ? projection.hiddenNeedsAfterDays(hidden[id], setupCost) : hidden[id];
+          after[id] = id === channel
+            ? projection.project(afterSetup, estimate.effort, decay[id]).remainingHiddenNeeds
+            : decay[id] ? projection.hiddenNeedsAfterWaiting(afterSetup, estimate.effort) : afterSetup;
         }
-        // Setup is serial; active effort still uses the historical pooled
-        // rate approximation for longer-run valuation.
-        const afterSetup = decay ? projection.hiddenNeedsAfterDays(hidden[id], setupCost) : hidden[id];
-        if (id === channel) {
-          return projection.project(afterSetup, estimate.effort, decay).remainingHiddenNeeds;
-        }
-        return decay ? projection.hiddenNeedsAfterWaiting(afterSetup, estimate.effort) : afterSetup;
-      });
+      }
       const remaining = this.releaseDetectionEffort(after, projections, target);
       return {...estimate, releaseSavings: Number.isFinite(before) && Number.isFinite(remaining)
         ? before - remaining : 0};
