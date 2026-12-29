@@ -5,7 +5,7 @@ This is an individual's research project, not an enterprise software program. Ke
 ## Working rules
 
 - Work on `development` for model, UI, and research changes. `main` is the deployment branch. Do not create additional branches or deploy unless explicitly asked.
-- Stay within the requested scope. Do not introduce workflows, release gates, build steps, browser runs, new test infrastructure, or expensive experiments without explicit approval.
+- This file governs working practices when older documents disagree. Stay within the requested scope. Do not introduce workflows, release gates, build steps, browser runs, new test infrastructure, or expensive experiments without explicit approval.
 - Prefer small, focused changes. For a refactor, preserve behavior and public interfaces unless the user agrees to change them. Do not change model assumptions to make results look better.
 - Check the affected code first. Use a TypeScript compile and only the relevant, inexpensive checks when needed. A small before/after simulation comparison is sufficient for a behavior-preserving refactor. Do not automatically run full validation, regenerate report evidence, or run browser tests.
 - Report what changed, whether behavior was checked, and anything that remains uncertain. Do not claim a deployment, test result, or model result that was not verified.
@@ -31,45 +31,88 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 - The four detection channels are existing what, existing how, future what and future how. Code review is a separate feedback investment. Use the same economic principles for comparable detection channels.
 - Detection effectiveness is bounded between zero and one. Do not add arbitrary tuning rules or change existing assumptions without discussing why.
 
+## Task routing
+
+Open only the named slice first. Search within that file or directory for the relevant symbol, then follow only the dependencies necessary to answer the question. Do not read the whole engine, unrelated UI or research code, historical specs, or generated evidence by default. `model.ts` is the stable public entry point, not the implementation.
+
+| Task | Read first | Optional focused check |
+| --- | --- | --- |
+| Model refactor or behavior | Relevant owner in the model table below; inspect its callers only as needed | Compile; small paired simulation or named behavior test |
+| Playground controls and presets | `ui/configuration.ts`, `ui/presets.ts`, relevant section of `ui/main.ts` | `tests/model-configuration.test.mjs` |
+| Playground results and charts | Relevant section of `ui/main.ts`; `ui/experiment.ts`, `ui/activity.ts`, `ui/forecast-charts.ts` as needed | Named activity or forecast test |
+| One report (copy, layout, charts) | Named viewer in the report table; `ui/reports/viewer.css` or `comparison-layout.js` only for shared changes | Saved evidence; targeted presentation check if needed |
+| Report experiment or claim | Named generator and claim in the report table; inspect only the relevant saved data fields | Named claim on saved evidence, or authorized report experiment |
+| Research/MCP | Relevant tool/schema/handler in `research/tools.mjs` or `research/server.mjs` | Named test in `tests/research.test.mjs` or `remote.test.mjs` |
+| Build or deployment | `scripts/build.mjs`, relevant workflow; bounded CI error or status | No extra tests or simulations |
+
 ## Model code map
 
-`model.ts` is the stable public entry point. Read the relevant owner first, not the entire engine. Historical specifications are background, not a substitute for the current code.
+Paths in the check column are relative to `tests/`. These are starting points, not required suites. Historical specifications are for explicit archaeology; actual code is authoritative.
 
-| Concept | Owner |
-| --- | --- |
-| Saved configuration and conversion | `model/config/legacy.ts`, `resolve.ts` |
-| Domain configuration types | Owning modules: `model/project.ts`, `model/alignment-needs/types.ts`, `model/detection/types.ts`, `model/release/index.ts` |
-| Shared contracts | `model/types.ts` |
-| Project scope and completed work | `model/project.ts` |
-| Effort, budget and elapsed time | `model/expenditure.ts` |
-| Investment selection | `model/investment-queue.ts` |
-| Simulation orchestration | `model/engine.ts` |
-| Checkpoint observation | `model/checkpoint-recorder.ts` |
-| Question economics, execution and creation | `model/alignment-needs/question.ts`, `question-distribution.ts` |
-| Discovered questions, scope reconciliation and audit | `model/alignment-needs/question-collection.ts`, `audit.ts` |
-| Implementation economics, sizing and progress | `model/alignment-needs/implementation.ts`, `implementation-work.ts` |
-| Public need factory and summaries | `model/alignment-needs/factory.ts`, `report.ts` |
-| Individual detection channels and investments | `model/detection/channel.ts`, `detection.ts`, `projection.ts` |
-| Shared confidence, decay and risk transfer | `model/detection/confidence.ts` |
-| Detection investment creation and timing policy | `model/detection/factory.ts`, `policy.ts` |
-| Code review and work acceptance | `model/detection/code-review.ts` |
-| Confidence and detection expenditure reporting | `model/detection/report.ts` |
-| Release requirements and detection planning | `model/release/index.ts`, `model/detection/acceptance.ts` |
-| Release completion and panic reporting | `model/release/report.ts` |
-| Forecasts and continuation simulations | `model/forecast/` |
-| Random streams | `model/random.ts` |
-| Common helpers | `model/common.ts` |
-
-Existing focused tests live in `tests/`. Use the tests relevant to the requested behavior if needed (for example, `model-review.test.mjs`, `model-confidence.test.mjs`, `model-detection-loop.test.mjs`, or `model-forecast.test.mjs`). Do not add routine test or validation obligations to the build.
+| Concept | Owner (read first) | Optional focused check |
+| --- | --- | --- |
+| Saved configuration, defaults and validation | `model/config/legacy.ts`, `resolve.ts` | `model-configuration.test.mjs`, named configuration test in `research.test.mjs` |
+| Domain configuration types | `model/project.ts`, `model/alignment-needs/types.ts`, `model/detection/types.ts`, `model/release/index.ts` | Compile |
+| Shared contracts | `model/types.ts` | Compile |
+| Project scope and completed work | `model/project.ts` | `model.test.mjs` (scope, accounting) |
+| Effort, budget, time and expenditure summary | `model/expenditure.ts` | `model.test.mjs` (accounting, budget) |
+| Investment selection | `model/investment-queue.ts` | `economic-neutrality.test.mjs` (if investigating economics) |
+| Simulation orchestration | `model/engine.ts` (specific method) | Named behavior in `model.test.mjs` |
+| Checkpoint observation | `model/checkpoint-recorder.ts` | `model-forecast.test.mjs` (checkpoint/observation) |
+| Question economics, execution and creation | `model/alignment-needs/question.ts`, `question-distribution.ts` | `model.test.mjs` (resolution, complexity) |
+| Discovered questions, scope reconciliation and audit | `model/alignment-needs/question-collection.ts`, `audit.ts` | `model.test.mjs` (scope, accounting) |
+| Implementation economics, sizing and progress | `model/alignment-needs/implementation.ts`, `implementation-work.ts` | `model-review.test.mjs` (need ledger, sizing), `model.test.mjs` (scope) |
+| Need factory and summaries | `model/alignment-needs/factory.ts`, `report.ts` | `model.test.mjs` (accounting), `model-review.test.mjs` (need ledger) |
+| Detection channels and investments | `model/detection/channel.ts`, `detection.ts`, `projection.ts` | `model-detection-loop.test.mjs`, `examination-economics.test.mjs` (only relevant case) |
+| Confidence, decay and risk transfer | `model/detection/confidence.ts` | `model-confidence.test.mjs` |
+| Detection creation and timing policy | `model/detection/factory.ts`, `policy.ts` | `model-scheduling.test.mjs`; `economic-timing.test.mjs` only for timing economics |
+| Code review and work acceptance | `model/detection/code-review.ts` | `model-review.test.mjs` |
+| Confidence and detection expenditure reporting | `model/detection/report.ts` | `model-confidence.test.mjs`, named accounting case in `model.test.mjs` |
+| Release requirements and detection planning | `model/release/index.ts`, `model/detection/acceptance.ts` | `model-acceptance.test.mjs`, `economic-release.test.mjs` |
+| Release completion and panic reporting | `model/release/report.ts` | `model.test.mjs` (release panic) |
+| Forecasts and continuation simulations | `model/forecast/forecast.ts`, `simulation.ts` | `model-forecast.test.mjs` |
+| Random streams | `model/random.ts` | `model.test.mjs` (repeatable seeded trajectory) |
+| Common helpers | `model/common.ts` | Affected caller's test |
 
 ## Website and reports
 
 - Preserve shared styling: one base rule for shared components, consistent site width and gutters, no page-local overrides for shared components. Keep responsive layout changes meaningful.
 - Reports should begin with a familiar question, advance the argument on each slide, and end with what was learned. Use clear chart titles, labeled axes and units, consistent colors, and honest comparable scales. Omit redundant hero figures, legends and text.
 - Make report evidence reproducible: distinguish baseline and supplemental runs, label model version and source, and keep downloads and reproduction paths aligned with the evidence actually shown. Do not regenerate evidence for copy or layout changes. Do not alter baselines or weaken claims to pass a check.
-- For report edits, start with the relevant viewer in `ui/reports/` and shared `viewer.css`; for charts and experiments, use the corresponding report script and saved evidence. See `docs/REPORT-DESIGN.md` for presentation guidance.
-- For playground controls start with `ui/configuration.ts`, `ui/presets.ts` or the relevant section of `ui/main.ts`. For research tools start with `research/tools.mjs` or `research/server.mjs`.
-- Keep logs and evidence reads bounded. Read the relevant summary, not raw per-seed arrays or large generated files. Do not run costly validation, browser checks, or evidence regeneration unless explicitly requested.
+- Read the relevant section of `docs/REPORT-DESIGN.md` for presentation guidance; approved cross-report guidance should remain consistent. Do not interpret older documentation as authorization to run mandatory validation, browser audits, or deploy.
+
+## Report claim routing
+
+Report filenames retain historical names; use the exact IDs below. Viewers are in `ui/reports/`, generators in `scripts/`, and saved evidence in `report-results/<id>.json`. In `tests/report-claims.test.mjs`, search for `reportTest('<id>'` and read only that claim.
+
+| Report ID | Viewer | Generator / additional evidence |
+| --- | --- | --- |
+| `release-panic` | `viewer.js` | `release-panic-report.mjs`, `release-panic-audit.mjs`; `release-panic-audit.json` |
+| `illusion-of-progress` | `progress-viewer.js` | `illusion-of-progress-report.mjs` |
+| `economics-of-listening` | `listening-viewer.js` | `economics-of-listening-report.mjs`; `detection-effectiveness-report.mjs` for supplemental effectiveness |
+| `when-waterfall-wins` | `waterfall-viewer.js` | `when-waterfall-wins-report.mjs` |
+| `economics-of-batching` | `batching-viewer.js` | `economics-of-batching-report.mjs` |
+
+The playground preview uses `default-experiment.json`, not a report claim. Shared experiment configuration lives in `scripts/report-configuration.mjs`. Read `docs/REPORT-REGRESSIONS.md` only for the relevant scientific claim or historical comparison; its workflow rules are superseded by this file.
+
+## Execution and context budget
+
+- For a structural refactor, first use `npx tsc --noEmit` as needed, then a small matched-seed comparison if runtime behavior could change. For a test requiring compiled JS, compile once with `npx tsc`; run `node --test --test-name-pattern '<name>' tests/<file>.test.mjs` to isolate the behavior. Do not change assertions to hide failures.
+- Never print raw report JSON, whole per-seed arrays, telemetry, long simulation logs, generated HTML, build output or evidence diffs into context. Use `report-results/manifest.json` or `npm run report:summary` for provenance and counts; programmatically extract just the named fields for a chart or comparison. Use `git diff --stat` or `--numstat` for evidence changes.
+- Existing experiments can be run with `npm run experiment -- <script-name.mjs> [args]` when an experiment is requested. It writes detailed output to a file and returns one status line. Use `CA_VERBOSE=1` only when necessary. Do not repeatedly poll unattended jobs, or repeat an experiment merely to recover its output.
+- For validation already run, read `.validation/summary.md` first (`.validation/summary.json` for specific fields). Open only the named failure or delta from the indicated log file. Compare completion counts and relevant magnitudes, not just pass/fail.
+- Optional commands below are tools, not gates. Do not run broad validation or regenerate evidence just because a file changed. Ask before expensive work; use the narrowest method that answers the question.
+
+| Optional command | Purpose / cost |
+| --- | --- |
+| `CA_REPORT_EVIDENCE_ONLY=1 CA_REPORT_NAME=<id> node --test tests/report-claims.test.mjs` | Selected saved claim, no simulations; requires current evidence provenance. Add `CA_REPORT_HISTORICAL=1` only for explicitly historical evidence; not proof of current behavior. |
+| `npm run validate:evidence` | Saved claims and provenance, no simulations by default. Do not add holdouts unless requested. |
+| `npm run validate:presentation` | Builds from saved evidence and runs presentation checks, no simulations; not a routine requirement. |
+| `npm run validate:fast -- --base <ref>` | Behavior tests and sentinel simulations. The current path router still references old model files and falls back to all suites/sentinels for new modules; prefer the named checks above. |
+| `npm run validate:report -- <id>` | Regenerates one report (panic includes audit), checks claims; can be expensive. Only when requested. |
+| `npm run validate:full` / `npm run refresh:reports` | Full experiment/holdout validation and promotion of a passing cached candidate respectively. Explicit authorization only; refresh does not run new simulations. |
+
+For authorized evidence regeneration, preserve prior evidence, retain finding provenance and matched seeds, reuse completed report checkpoints, and review completion and claim changes. Never silently alter baselines, shrink approved samples, or weaken claims to make validation pass. `docs/VALIDATION.md` documents the existing command mechanics, not automatic obligations.
 
 ## Build and deployment
 
