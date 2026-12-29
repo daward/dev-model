@@ -4,12 +4,36 @@ import {check, complexityAdjustedSize, bestBy} from '../common/utils.js';
 import {PoissonProcess, Random, seedOf} from '../common/random.js';
 import type {DetectionChannelConfig, DetectionConfig} from './types.js';
 import {DETECTION_REFERENCE_SIZE} from './configuration.js';
-import {DetectionInvestment} from './detection.js';
-import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
 import type {ProjectConfidence} from './confidence.js';
-import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ImplementationNeed, ResolutionContext} from '../common/types.js';
+import type {DetectionPolicy} from './policy.js';
+import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ImplementationNeed, ResolutionContext, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener} from '../common/types.js';
+
+interface DetectionExecutedEvent extends InvestmentExecutionEvent {
+  readonly kind: 'detection';
+  readonly channel: Channel;
+  readonly found: number;
+}
+
+export interface DetectionExecution {
+  readonly confidence: ProjectConfidence;
+  readonly questionFactory: Pick<NeedFactory, 'discoverQuestion' | 'estimateQuestion'>;
+  readonly state: Project;
+  readonly implementationFactory: Pick<NeedFactory, 'discoverImplementation'>;
+  readonly codeReview: Pick<CodeReview, 'discoveryProbability'>;
+  readonly policy: DetectionPolicy;
+  readonly confidenceTarget: number;
+  readyForRelease(): boolean;
+  readonly listeners: readonly InvestmentListener<DetectionExecutedEvent>[];
+  reconcileScope(): void;
+}
+
+interface DetectionQuote {
+  readonly effort: number;
+  readonly value: number;
+  readonly implementationDiscovery?: boolean;
+}
 
 interface DetectionContext {
   readonly project: ResolutionContext;
@@ -26,7 +50,11 @@ interface InitialExposure {
 }
 
 /** A source of hidden alignment needs and the capability to discover them. */
-export class DetectionChannel implements ChannelContract {
+export class DetectionChannel implements ChannelContract, Detection {
+  readonly kind = 'detection';
+  private execution?: DetectionExecution;
+  private selectedQuote?: DetectionQuote;
+  private readonly listeners: InvestmentListener<DetectionExecutedEvent>[] = [];
   readonly id: Channel;
   readonly setupCost: number;
   readonly questionComplexity: number;
@@ -47,21 +75,26 @@ export class DetectionChannel implements ChannelContract {
   private readonly discoveryProcess: PoissonProcess;
   private readonly consequenceRandom: Random;
   private readonly implementationRandom?: Random;
+  private readonly implementationDiscoveryWeight: number;
 
   constructor(configuration: DetectionChannelConfig, id: Channel, initial: InitialExposure, seed = 0) {
     // Preserve the historical, independent discovery and consequence sequences.
     const offsets = {
-      [Channel.ExistingWhat]: {discovery: 2, consequence: 4},
-      [Channel.FutureWhat]: {discovery: 3, consequence: 5},
-      [Channel.CodeReview]: {discovery: 6, consequence: 7},
-      [Channel.ExistingHow]: {discovery: 8, consequence: 10},
-      [Channel.FutureHow]: {discovery: 9, consequence: 11},
+      [Channel.ExistingWhat]: {discovery: 2, consequence: 4, implementation: 711},
+      [Channel.FutureWhat]: {discovery: 3, consequence: 5, implementation: 712},
+      [Channel.CodeReview]: {discovery: 6, consequence: 7, implementation: 713},
+      [Channel.ExistingHow]: {discovery: 8, consequence: 10, implementation: 714},
+      [Channel.FutureHow]: {discovery: 9, consequence: 11, implementation: 715},
     };
-    const {discovery, consequence} = offsets[id];
+    const {discovery, consequence, implementation} = offsets[id];
     this.discoveryProcess = new PoissonProcess(new Random(seedOf(seed, 16, discovery)));
     this.consequenceRandom = new Random(seedOf(seed, 16, consequence));
-    if (id === Channel.FutureWhat) {
-      this.implementationRandom = new Random(seedOf(seed, 1000037, 712));
+    this.implementationDiscoveryWeight = configuration.implementationDiscoveryWeight;
+    check(Number.isFinite(this.implementationDiscoveryWeight) &&
+        this.implementationDiscoveryWeight >= 0 && this.implementationDiscoveryWeight <= 1,
+        'invalid implementation discovery weight');
+    if (this.implementationDiscoveryWeight > 0) {
+      this.implementationRandom = new Random(seedOf(seed, 1000037, implementation));
     }
     this.id = id;
     this.riskTransfersOnBuild = configuration.riskTransfersOnBuild;
@@ -104,7 +137,7 @@ export class DetectionChannel implements ChannelContract {
     return count;
   }
 
-  discoverImplementation(
+  private discoverImplementation(
     availableWork: number,
     probability: number,
     factory: Pick<NeedFactory, 'discoverImplementation'>,
@@ -112,7 +145,8 @@ export class DetectionChannel implements ChannelContract {
     if (!this.implementationRandom || availableWork <= 1e-9) {
       return [];
     }
-    return factory.discoverImplementation(availableWork, probability, this.implementationRandom);
+    return factory.discoverImplementation(availableWork,
+        probability * this.implementationDiscoveryWeight, this.implementationRandom);
   }
 
   get discoveredQuestions(): number {
@@ -165,27 +199,148 @@ export class DetectionChannel implements ChannelContract {
     return this.projection(scope).efficientEffort();
   }
 
-  /** Offer the most valuable amount of detection effort in this channel. */
-  investment(
-    context: () => DetectionContext,
-    execution: DetectionExecution,
-    opportunity: DetectionOpportunity & {checkpoint: boolean},
-  ): Detection {
-    return new DetectionInvestment(this, () => this.quote(context(), opportunity.checkpoint), execution, opportunity);
+  /** Channels are assembled before project execution dependencies are available. */
+  attachExecution(execution: DetectionExecution): void {
+    check(!this.execution, 'detection execution already attached');
+    this.execution = execution;
+    this.listeners.push(...execution.listeners);
   }
 
-  implementationDiscovery(
-    context: () => ResolutionContext,
-    execution: DetectionExecution,
-    opportunity: DetectionOpportunity,
-  ): Detection | undefined {
-    if (this.id !== Channel.FutureWhat) {
+  get channel(): Channel {
+    return this.id;
+  }
+
+  /** Refresh the persistent investment after each decision. */
+  prepare(): void {
+    this.selectedQuote = undefined;
+  }
+
+  private get needsImplementationDiscovery(): boolean {
+    const state = this.execution?.state;
+    return !!state && state.remainingWork > 1e-9 && state.identifiedWork <= 1e-9;
+  }
+
+  availability(): InvestmentAvailability {
+    const execution = this.execution;
+    if (!execution) {
+      return 'unavailable';
+    }
+    if (execution.readyForRelease()) {
+      return 'required';
+    }
+    if (execution.policy.scheduled) {
+      if (this.needsImplementationDiscovery) {
+        return this.implementationDiscoveryWeight > 0 ? 'required' : 'unavailable';
+      }
+      return execution.policy.allowsDetection() ? 'required' : 'unavailable';
+    }
+    if (this.needsImplementationDiscovery && this.implementationDiscoveryWeight > 0 &&
+        (this.ordinaryQuote(execution)?.value ?? -Infinity) <= 0) {
+      return 'required';
+    }
+    return 'optional';
+  }
+
+  economicValue(): number {
+    this.selectedQuote = this.currentQuote();
+    return this.selectedQuote?.value ?? -Infinity;
+  }
+
+  private currentQuote(): DetectionQuote | undefined {
+    const execution = this.execution;
+    if (!execution) {
       return undefined;
     }
-    return new DetectionInvestment(this, () => {
-      const {understoodScope, exposedWork} = context();
-      return {effort: this.efficientEffort(understoodScope - exposedWork), value: 0};
-    }, execution, opportunity);
+    const requiredForRelease = execution.readyForRelease();
+    const needsImplementation = !requiredForRelease && this.needsImplementationDiscovery &&
+        this.implementationDiscoveryWeight > 0;
+    const ordinary = execution.policy.scheduled && needsImplementation
+        ? undefined : this.ordinaryQuote(execution);
+    // Preserve the former optional detection versus required implementation
+    // discovery choices without placing two investments for the same channel.
+    if (needsImplementation && (!ordinary || ordinary.value <= 0)) {
+      const {understoodScope, exposedWork} = execution.state.resolutionContext();
+      return {
+        effort: this.efficientEffort(understoodScope - exposedWork),
+        value: 0,
+        implementationDiscovery: true,
+      };
+    }
+    return ordinary;
+  }
+
+  private ordinaryQuote(execution: DetectionExecution): DetectionQuote | undefined {
+    return this.quote({
+      project: execution.state.resolutionContext(),
+      needs: execution.questionFactory,
+      codeReview: execution.codeReview,
+      confidence: execution.confidence,
+      confidenceTarget: execution.confidenceTarget,
+      requiredForRelease: execution.readyForRelease(),
+    }, execution.policy.scheduled);
+  }
+
+  execute(project: InvestmentContext): void {
+    const execution = this.execution;
+    const quote = this.selectedQuote ?? this.currentQuote();
+    if (!execution || !quote) {
+      throw Error('detection is unavailable');
+    }
+    const {confidence, state} = execution;
+    const overhead = this.setupCost;
+    project.spend(overhead, () => confidence.elapse(overhead));
+    this.notifySpent(overhead);
+
+    const actualScope = confidence.actualScope(this.id);
+    const scale = confidence.tracksActualScope && !isExisting(this.id)
+        ? this.effortScale(confidence.scope(this.id), actualScope) : 1;
+    const effort = quote.effort * scale;
+    const expected = project.spend(effort, () => confidence.detectDuringEffort(this.id, effort));
+    this.notifySpent(effort);
+    const found = this.discoverQuestions(expected, random => {
+      project.add(execution.questionFactory.discoverQuestion(
+          this.id, random, state.discoveryContext()));
+    });
+    if ((this.id === Channel.ExistingWhat || this.id === Channel.FutureWhat) &&
+        confidence.tracksActualScope && confidence.scopeKnown(1e-10)) {
+      execution.reconcileScope();
+    }
+    project.log('review', {
+      channel: this.id,
+      found,
+      cost: effort + overhead,
+      ...(confidence.tracksActualScope ? {estimated_cost: quote.effort + overhead} : {}),
+    });
+
+    const needs = this.discoverImplementation(state.unidentifiedWork,
+        this.discoveryProbability(actualScope, effort), execution.implementationFactory);
+    for (const need of needs) {
+      const identified = state.limitImplementation(need);
+      if (!identified) {
+        break;
+      }
+      project.add(identified);
+      project.log('implementation_need_identified', {
+        size: identified.remaining, ...identified.complexity, channel: need.channel,
+      });
+    }
+    this.selectedQuote = undefined;
+    if (!quote.implementationDiscovery || execution.policy.inPeriod) {
+      execution.policy.recordDetection();
+    }
+    const event: DetectionExecutedEvent = {
+      investment: this, kind: this.kind, completed: false,
+      channel: this.id, effort: effort + overhead, found,
+    };
+    for (const listener of this.listeners) {
+      listener.onExecuted?.(event, project);
+    }
+  }
+
+  private notifySpent(effort: number): void {
+    for (const listener of this.listeners) {
+      listener.onSpent?.({investment: this, kind: this.kind, channel: this.id, effort});
+    }
   }
 
   private quote(context: DetectionContext, checkpoint: boolean): DetectionQuote | undefined {

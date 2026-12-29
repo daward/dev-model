@@ -10,8 +10,8 @@ export type {
 export {CodeReview, createWorkAcceptance} from './code-review.js';
 export type {ReviewExecution} from './code-review.js';
 export {DetectionChannel, createDetectionChannels} from './channel.js';
+export type {DetectionExecution} from './channel.js';
 export {DetectionPolicy} from './policy.js';
 export {legacyDetectionEffectiveness} from './configuration.js';
 export {ProjectConfidence} from './confidence.js';
-export {DetectionFactory} from './factory.js';
 export {DetectionReport} from './report.js';

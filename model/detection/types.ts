@@ -14,6 +14,7 @@ export interface ConfidenceConfig {
 export interface DetectionChannelConfig {
   readonly setupCost: number;
   readonly effectiveness: number;
+  readonly implementationDiscoveryWeight: number;
   readonly priority: number;
   readonly questionComplexity: number;
   readonly initialConfidence: number | null;

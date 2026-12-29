@@ -8,14 +8,14 @@ import type {
   Investment,
 } from './common/types.js';
 import {check} from './common/utils.js';
-import {Channel} from './common/types.js';
+import {Channel, detectionChannels} from './common/types.js';
 import {
   ProjectConfidence,
-  DetectionFactory,
   DetectionReport,
   createWorkAcceptance,
   DetectionPolicy,
 } from './detection/index.js';
+import type {DetectionExecution} from './detection/index.js';
 import {ReleasePolicy, ReleaseReport} from './release/index.js';
 import {InvestmentQueue} from './investment-queue.js';
 import {Expenditure} from './expenditure.js';
@@ -50,7 +50,6 @@ class Simulation {
   private readonly project: Project;
   private readonly confidence: ProjectConfidence;
   private readonly acceptance: ReturnType<typeof createWorkAcceptance>;
-  private readonly detectionFactory: DetectionFactory;
   private readonly detectionReport: DetectionReport;
   private readonly expenditure: Expenditure;
   private readonly queue = new InvestmentQueue();
@@ -142,7 +141,7 @@ class Simulation {
             addScope: amount => this.confidence.addScope(amount),
           },
         });
-    this.detectionFactory = new DetectionFactory({
+    const detectionExecution: DetectionExecution = {
       confidence: this.confidence,
       questionFactory: this.questionFactory,
       state: this.project,
@@ -154,17 +153,17 @@ class Simulation {
           this.implementation.resize(previous);
         }
       },
-    }, {
-      needs: this.questionFactory,
-      acceptance: this.acceptance,
-    }, this.detectionPolicy, {
+      codeReview: this.acceptance,
+      policy: this.detectionPolicy,
       confidenceTarget: configuration.release.confidenceTarget,
       readyForRelease: () => this.releasePolicy.readyForRelease(
           this.project.remainingWork, this.acceptance.pendingWork),
-    });
+    };
     this.queue.add(this.acceptance);
-    for (const investment of this.detectionFactory.investments()) {
-      this.queue.add(investment);
+    for (const id of detectionChannels) {
+      const channel = this.confidence.channel(id);
+      channel.attachExecution(detectionExecution);
+      this.queue.add(channel);
     }
     if (snapshot) {
       const scopeGap = this.fixedScope

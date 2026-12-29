@@ -100,6 +100,8 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
       effectiveness: settings[channel]?.rate
           ?? (existing ? configuration.kDI : configuration.kDF) ?? configuration.kD,
       priority: priorities[channel] ?? 1,
+      // Preserve the current model: only future-what identifies implementation.
+      implementationDiscoveryWeight: channel === Channel.FutureWhat ? 1 : 0,
       questionComplexity: what
           ? implementation.requirementsComplexity : implementation.codeComplexity,
       initialConfidence: existing

@@ -1,5 +1,4 @@
 import {check} from '../common/utils.js';
-import type {DetectionOpportunity} from './detection.js';
 import type {DetectionPolicyState, TimingSummary} from '../common/types.js';
 import type {DetectionPolicyConfig, DetectionTrigger} from './types.js';
 interface DetectionPeriodEvent {
@@ -94,42 +93,8 @@ export class DetectionPolicy {
   }
 
   /** Whether to consider detection as part of this decision. */
-  allowsDetection(checkpoint: boolean): boolean {
-    return !this.scheduled ||
-        (checkpoint && this.active && !this.detectionPerformed);
-  }
-
-  opportunity(
-    requiresDiscovery: () => boolean,
-    requiresReleaseDetection: () => boolean,
-  ): DetectionOpportunity & {checkpoint: boolean} {
-    return {
-      checkpoint: this.scheduled,
-      availability: () => {
-        if (requiresReleaseDetection()) {
-          return 'required';
-        }
-        if (!this.scheduled) {
-          return 'optional';
-        }
-        return this.allowsDetection(true) && !requiresDiscovery()
-            ? 'required' : 'unavailable';
-      },
-      afterExecution: () => this.recordDetection(),
-    };
-  }
-
-  implementationDiscoveryOpportunity(
-    requiresDiscovery: () => boolean,
-  ): DetectionOpportunity {
-    return {
-      availability: () => requiresDiscovery() ? 'required' : 'unavailable',
-      afterExecution: () => {
-        if (this.inPeriod) {
-          this.recordDetection();
-        }
-      },
-    };
+  allowsDetection(): boolean {
+    return !this.scheduled || (this.active && !this.detectionPerformed);
   }
 
   recordDetection(): void {
