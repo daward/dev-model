@@ -7,7 +7,7 @@ import {DetectionInvestment} from './detection.js';
 import type {DetectionExecution, DetectionOpportunity, DetectionQuote} from './detection.js';
 import {DetectionProjection} from './projection.js';
 import type {CodeReview} from './code-review.js';
-import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ResolutionContext} from '../types.js';
+import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, ImplementationNeed, ResolutionContext} from '../types.js';
 
 interface DetectionContext {
   readonly project: ResolutionContext;
@@ -41,6 +41,7 @@ export class DetectionChannel implements ChannelContract {
   private discoveries = 0;
   private readonly discoveryProcess: PoissonProcess;
   private readonly consequenceRandom: Random;
+  private readonly implementationRandom?: Random;
 
   constructor(configuration: DetectionChannelConfig, id: Channel, initial: InitialExposure, seed = 0) {
     // Preserve the historical, independent discovery and consequence sequences.
@@ -54,6 +55,9 @@ export class DetectionChannel implements ChannelContract {
     const {discovery, consequence} = offsets[id];
     this.discoveryProcess = new PoissonProcess(new Random(seedOf(seed, 16, discovery)));
     this.consequenceRandom = new Random(seedOf(seed, 16, consequence));
+    if (id === Channel.FutureWhat) {
+      this.implementationRandom = new Random(seedOf(seed, 1000037, 712));
+    }
     this.id = id;
     this.riskTransfersOnBuild = configuration.riskTransfersOnBuild;
     this.reviewRequired = configuration.reviewRequired;
@@ -93,6 +97,17 @@ export class DetectionChannel implements ChannelContract {
       this.discoveries++;
     }
     return count;
+  }
+
+  discoverImplementation(
+    availableWork: number,
+    probability: number,
+    factory: Pick<NeedFactory, 'discoverImplementation'>,
+  ): ImplementationNeed[] {
+    if (!this.implementationRandom || availableWork <= 1e-9) {
+      return [];
+    }
+    return factory.discoverImplementation(availableWork, probability, this.implementationRandom);
   }
 
   get discoveredQuestions(): number {

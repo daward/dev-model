@@ -1,17 +1,15 @@
 import {check, sum} from '../common.js';
 import type {ImplementationConfig} from './types.js';
-import {Random, seedOf} from '../random.js';
 import type {InvestmentQueue} from '../investment-queue.js';
 import type {
   ImplementationExecution,
   ImplementationNeed,
   ImplementationExecutedEvent,
+  ImplementationIdentifiedEvent,
   InvestmentListener,
   InvestmentContext,
   Project,
-  ResolutionContext,
   Snapshot,
-  StoryResolution,
   WorkAcceptance,
 } from '../types.js';
 import {buildMultiplier, createImplementationFactory} from './implementation.js';
@@ -20,7 +18,7 @@ interface WorkContext {
   readonly queue: InvestmentQueue;
   readonly state: Project;
   readonly acceptance: WorkAcceptance;
-  readonly listeners: readonly InvestmentListener[];
+  readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
   canBuild(): boolean;
   start(): void;
   duringImplementation(effort: number, amount: number): void;
@@ -29,13 +27,8 @@ interface WorkContext {
 
 /** Coordinates identified implementation and progress shared across needs. */
 export class ImplementationWork implements InvestmentListener<ImplementationExecutedEvent> {
-  private readonly factory;
+  readonly factory;
   private readonly implementationExecution: ImplementationExecution;
-  private readonly discovery: Random;
-  private addedCount = 0;
-  private completedCount = 0;
-  private cancelledCount = 0;
-  private resolved: StoryResolution[] = [];
   private totalBuiltUnits = 0;
   private nextBuildUnit = 1;
   private carriedRate: number | null = null;
@@ -59,83 +52,31 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
       listeners: [...project.listeners, this],
     };
     this.factory = createImplementationFactory(configuration, seed, {
-      nextImplementationIndex: () => this.addedCount,
-      readContext: () => this.context(),
+      nextImplementationIndex: () => project.state.implementationIdentified,
+      readContext: () => project.state.resolutionContext(),
       execution: this.implementationExecution,
     });
-    // Independent of question discovery.
-    this.discovery = new Random(seedOf(seed, 1000037, 712));
   }
 
   restore(snapshot: Snapshot): void {
     for (const need of snapshot.implementation?.implementations ?? []) {
       const restored = need.copy(this.implementationExecution);
       this.project.queue.add(restored);
+      restored.identified?.(true);
       if (restored.started) {
         this.activeImplementation = restored;
       }
     }
-    this.addedCount = snapshot.implementation?.added ?? 0;
-    this.completedCount = snapshot.implementation?.completed ?? 0;
-    this.cancelledCount = snapshot.implementation?.cancelled ?? 0;
-    this.resolved = snapshot.implementation?.resolved.map(story => ({...story})) ?? [];
     this.totalBuiltUnits = snapshot.totalBuiltUnits ?? 0;
     this.nextBuildUnit = snapshot.nextBuildUnit ?? 1;
     this.carriedRate = snapshot.carriedBuildRate ?? null;
-  }
-
-  context(): ResolutionContext {
-    const {completedWork, understoodScope} = this.project.state;
-    return {
-      exposedWork: completedWork,
-      understoodScope,
-      remainingImplementation: this.remainingWork,
-    };
-  }
-
-  restoreComplexity(amount: number) {
-    return this.factory.restoreImplementation(amount).complexity;
-  }
-
-  planImplementation(work: number): () => ImplementationNeed[] {
-    return this.factory.planImplementation(work);
-  }
-
-  get openCount(): number {
-    return this.implementations.length + this.project.acceptance.pendingCount;
-  }
-
-  get pendingCount(): number {
-    return this.project.acceptance.pendingCount;
-  }
-
-  get storiesAdded(): number {
-    return this.addedCount;
-  }
-
-  get storySummary() {
-    return {
-      storiesCompleted: this.completedCount,
-      storiesCancelled: this.cancelledCount,
-      storiesAdded: this.addedCount,
-    };
-  }
-
-  get resolvedStories(): StoryResolution[] {
-    return this.resolved.map(story => ({...story}));
   }
 
   snapshot() {
     return {
       totalBuiltUnits: this.totalBuiltUnits,
       nextBuildUnit: this.nextBuildUnit,
-      implementation: {
-        implementations: this.implementations.map(need => need.copy()),
-        added: this.addedCount,
-        completed: this.completedCount,
-        cancelled: this.cancelledCount,
-        resolved: this.resolved.map(story => ({...story})),
-      },
+      implementations: this.implementations.map(need => need.copy()),
       carriedBuildRate: this.totalBuiltUnits > this.nextBuildUnit - 1 + 1e-9
         ? this.multiplier() : null,
     };
@@ -155,55 +96,8 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
     return needs;
   }
 
-  get identifiedWork(): number {
-    return sum(this.implementations.map(need => need.remaining));
-  }
-
-  get acceptedWork(): number {
-    return this.project.state.completedWork - this.project.acceptance.pendingWork;
-  }
-
-  get pendingWork(): number {
-    return this.project.acceptance.pendingWork;
-  }
-
-  get readyForRelease(): boolean {
-    return this.remainingWork <= 1e-9 && this.pendingWork <= 1e-9;
-  }
-
-  get remainingWork(): number {
-    const {understoodScope, completedWork} = this.project.state;
-    return Math.max(0, understoodScope - completedWork);
-  }
-
-  get requiresImplementationDiscovery(): boolean {
-    return this.remainingWork > 1e-9 && this.identifiedWork <= 1e-9;
-  }
-
-  private get unidentifiedWork(): number {
-    return Math.max(0, this.remainingWork - this.identifiedWork);
-  }
-
-  discoverImplementation(probability: number): void {
-    if (this.unidentifiedWork <= 1e-9) {
-      return;
-    }
-    const needs = this.factory.discoverImplementation(
-        this.unidentifiedWork, probability, this.discovery);
-    for (const need of needs) {
-      const identified = this.addImplementation(need);
-      if (!identified) {
-        break;
-      }
-      this.project.log('implementation_need_identified', {
-        ...identified,
-        channel: need.channel,
-      });
-    }
-  }
-
   resize(previousRemaining: number, newNeeds?: ImplementationNeed[]): void {
-    const target = this.remainingWork;
+    const target = this.project.state.remainingWork;
     const increase = Math.max(0, target - previousRemaining);
     const cancelledActive = this.trimImplementation(target);
     if (cancelledActive) {
@@ -211,19 +105,12 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
     }
     const needs = newNeeds ?? this.factory.implementationNeeds(increase);
     for (const need of needs) {
-      this.addImplementation(need);
+      const identified = this.project.state.limitImplementation(need);
+      if (identified) {
+        this.project.queue.add(identified);
+        identified.identified?.();
+      }
     }
-  }
-
-  private addImplementation(need: ImplementationNeed) {
-    const amount = Math.min(need.remaining, this.unidentifiedWork);
-    if (amount <= 1e-9) {
-      return undefined;
-    }
-    const identified = need.limitTo(amount);
-    this.project.queue.add(identified);
-    this.addedCount++;
-    return {size: amount, ...identified.complexity};
   }
 
   private trimImplementation(target: number) {
@@ -239,7 +126,6 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
         if (need === this.activeImplementation) {
           this.activeImplementation = undefined;
         }
-        this.cancelledCount++;
       }
     }
     return active && !needs.includes(active) ? active.complexity : undefined;
@@ -252,7 +138,7 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
 
   private prepareImplementation(need: ImplementationNeed): number {
     check(this.canImplement(need), 'implementation need is not available');
-    return Math.min(this.remainingWork, this.nextBuildUnit - this.totalBuiltUnits, need.remaining);
+    return Math.min(this.project.state.remainingWork, this.nextBuildUnit - this.totalBuiltUnits, need.remaining);
   }
 
   private multiplier(): number {
@@ -266,9 +152,6 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
     this.activeImplementation = resolution ? undefined : need;
     if (resolution) {
       this.project.queue.remove(need);
-      this.completedCount++;
-      this.resolved.push(resolution);
-      this.project.acceptance.submit(resolution);
     }
     this.project.log('build');
     if (this.totalBuiltUnits >= this.nextBuildUnit - 1e-9) {

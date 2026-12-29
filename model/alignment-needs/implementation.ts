@@ -2,7 +2,7 @@ import {Channel} from '../types.js';
 import type {ImplementationConfig} from './types.js';
 import {check} from '../common.js';
 import {Random, seedOf} from '../random.js';
-import type {ImplementationExecutedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
+import type {ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -109,7 +109,8 @@ class Implementation implements ImplementationNeed {
   private effort = 0;
   readonly complexity: NeedComplexity;
   readonly #execution?: ImplementationExecution;
-  readonly #listeners: readonly InvestmentListener<ImplementationExecutedEvent>[];
+  readonly #listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
+  readonly #identity = Symbol();
 
   constructor(
     amount: number,
@@ -142,8 +143,25 @@ class Implementation implements ImplementationNeed {
     return this.built > 0;
   }
 
+  identified(restored = false): void {
+    const event: ImplementationIdentifiedEvent = {
+      investment: this, kind: this.kind, identity: this.#identity,
+      remaining: this.remaining, started: this.started, restored,
+    };
+    for (const listener of this.#listeners) {
+      listener.onIdentified?.(event);
+    }
+  }
+
   reduceRemaining(amount: number): void {
     this.remainingAmount -= amount;
+    const event: ImplementationResizedEvent = {
+      identity: this.#identity, remaining: this.remaining,
+      cancelled: this.remaining <= 1e-9,
+    };
+    for (const listener of this.#listeners) {
+      listener.onResized?.(event);
+    }
   }
 
   copy(execution?: ImplementationExecution): ImplementationNeed {
@@ -192,6 +210,7 @@ class Implementation implements ImplementationNeed {
     const resolution = this.recordProgress(amount, cost);
     const event: ImplementationExecutedEvent = {
       investment: this, kind: this.kind, effort: cost, amount,
+      identity: this.#identity, remaining: this.remaining, started: this.started,
       completed: !!resolution, resolution,
     };
     for (const listener of this.#listeners) {

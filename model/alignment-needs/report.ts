@@ -3,37 +3,74 @@ import type {
   AlignmentNeedsSummary,
   DeliveryAudit,
   ImplementationSummary,
+  ImplementationSnapshot,
+  ImplementationExecutedEvent,
+  ImplementationIdentifiedEvent,
+  ImplementationResizedEvent,
+  InvestmentListener,
+  StoryResolution,
+  WorkAcceptance,
   Project,
 } from '../types.js';
-import type {ImplementationWork} from './implementation-work.js';
 import type {DetectionReport} from '../detection/index.js';
 
-/** Read-only accounting of alignment needs relative to the starting state. */
-export class AlignmentReport {
-  private readonly initialIdentified: number;
-  private readonly initialActualRemaining?: number;
+/** Reports alignment needs and observes completed or cancelled implementation. */
+export class AlignmentReport implements InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent> {
+  private initialIdentified = 0;
+  private initialActualRemaining?: number;
+  private completed = 0;
+  private cancelled = 0;
+  private resolved: StoryResolution[] = [];
 
   constructor(
     private readonly project: Project,
-    private readonly implementation: ImplementationWork,
+    private readonly acceptance: WorkAcceptance,
     private readonly detection: DetectionReport,
-    initial: {fixedScope: boolean; restoredImplementation: boolean},
+    snapshot?: ImplementationSnapshot,
   ) {
-    this.initialIdentified = project.openQuestionCount +
-        (initial.restoredImplementation ? 0 : implementation.pendingCount);
-    if (initial.fixedScope) {
-      this.initialActualRemaining = project.actualRemaining;
+    this.completed = snapshot?.completed ?? 0;
+    this.cancelled = snapshot?.cancelled ?? 0;
+    this.resolved = snapshot?.resolved.map(story => ({...story})) ?? [];
+  }
+
+  initialize(fixedScope: boolean, restoredImplementation: boolean): void {
+    this.initialIdentified = this.project.openQuestionCount +
+        (restoredImplementation ? 0 : this.acceptance.pendingCount);
+    if (fixedScope) {
+      this.initialActualRemaining = this.project.actualRemaining;
     }
+  }
+
+  onExecuted(event: ImplementationExecutedEvent): void {
+    if (event.resolution) {
+      this.completed++;
+      this.resolved.push(event.resolution);
+    }
+  }
+
+  onResized(event: ImplementationResizedEvent): void {
+    if (event.cancelled) {
+      this.cancelled++;
+    }
+  }
+
+  snapshot() {
+    return {
+      added: this.project.implementationIdentified,
+      completed: this.completed,
+      cancelled: this.cancelled,
+      resolved: this.resolved.map(story => ({...story})),
+    };
   }
 
   summarizeNeeds(): AlignmentNeedsSummary {
     const {discovered, ...discoverySummary} = this.detection.discoverySummary;
     const openQuestions = this.project.openQuestionCount;
-    const implementationOpen = this.implementation.openCount;
+    const implementationOpen = this.project.openImplementationCount + this.acceptance.pendingCount;
     return {
-      identified: this.initialIdentified + this.implementation.storiesAdded + discovered,
+      identified: this.initialIdentified + this.project.implementationIdentified + discovered,
       open: implementationOpen + openQuestions,
-      implementationIdentified: this.implementation.storiesAdded,
+      implementationIdentified: this.project.implementationIdentified,
       implementationOpen,
       openQuestions,
       ...discoverySummary,
@@ -44,7 +81,7 @@ export class AlignmentReport {
     audit: DeliveryAudit | undefined,
     trace: boolean,
   ): ImplementationSummary {
-    const acceptedWork = this.implementation.acceptedWork;
+    const acceptedWork = this.project.acceptedWork;
     const actual = this.summarizeActualImplementation(acceptedWork, audit);
     return {
       acceptedWork,
@@ -52,9 +89,11 @@ export class AlignmentReport {
       builtUnits: this.project.builtUnits,
       invalidatedWork: this.project.invalidatedWork,
       scopeCorrection: this.project.correctedScope,
-      ...this.implementation.storySummary,
+      storiesCompleted: this.completed,
+      storiesCancelled: this.cancelled,
+      storiesAdded: this.project.implementationIdentified,
       ...(actual ? {initialUnderstoodScope: this.project.initialUnderstoodScope, actual} : {}),
-      ...(trace ? {resolvedStories: this.implementation.resolvedStories} : {}),
+      ...(trace ? {resolvedStories: this.resolved.map(story => ({...story}))} : {}),
     };
   }
 

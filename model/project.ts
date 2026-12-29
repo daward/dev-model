@@ -1,4 +1,4 @@
-import type {DiscoveryContext, Project, QuestionIdentifiedEvent, QuestionResolvedEvent, QuestionSnapshot} from './types.js';
+import type {DiscoveryContext, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationNeed, ImplementationResizedEvent, Project, QuestionIdentifiedEvent, QuestionResolvedEvent, QuestionSnapshot, ResolutionContext, WorkAcceptance} from './types.js';
 import {check, sum} from './common.js';
 
 export interface ProjectConfig {
@@ -15,6 +15,8 @@ export function createProject(initial: {
   understoodScope: number;
   completedWork: number;
   fixedScope: boolean;
+  implementationIdentified: number;
+  acceptance: Pick<WorkAcceptance, 'pendingWork'>;
 }): Project {
   const actualScope = initial.actualScope;
   let understoodScope = initial.understoodScope;
@@ -23,6 +25,26 @@ export function createProject(initial: {
   let correctedScope = 0;
   let builtUnits = 0;
   let initialUnderstoodScope = understoodScope;
+  let implementationIdentified = initial.implementationIdentified;
+  const identifiedImplementation = new Map<symbol, {remaining: number; started: boolean}>();
+
+  function remainingWork(): number {
+    return Math.max(0, understoodScope - completedWork);
+  }
+
+  function identifiedWork(): number {
+    // Preserve the existing sum order for a restored, partially built need.
+    const amounts = Array.from(identifiedImplementation.values());
+    const active = amounts.findIndex(need => need.started);
+    if (active > 0) {
+      amounts.unshift(amounts.splice(active, 1)[0]);
+    }
+    return sum(amounts.map(need => need.remaining));
+  }
+
+  function unidentifiedWork(): number {
+    return Math.max(0, remainingWork() - identifiedWork());
+  }
   // These are unresolved project consequences, not queued investments. Preserve
   // discovery order because each invalidation acts on the remaining valid work.
   const unresolvedConsequences = new Map<Readonly<QuestionSnapshot>, (work: number) => number>();
@@ -50,11 +72,70 @@ export function createProject(initial: {
   }
 
   return {
-    onIdentified(event: QuestionIdentifiedEvent): void {
-      unresolvedConsequences.set(event.question, event.invalidationAt);
+    onIdentified(event: QuestionIdentifiedEvent | ImplementationIdentifiedEvent): void {
+      if (event.kind === 'question') {
+        unresolvedConsequences.set(event.question, event.invalidationAt);
+      } else {
+        identifiedImplementation.set(event.identity, {
+          remaining: event.remaining, started: event.started,
+        });
+        if (!event.restored) {
+          implementationIdentified++;
+        }
+      }
     },
-    onExecuted(event: QuestionResolvedEvent): void {
-      check(unresolvedConsequences.delete(event.question), 'untracked question resolution');
+    onExecuted(event: QuestionResolvedEvent | ImplementationExecutedEvent): void {
+      if (event.kind === 'question') {
+        check(unresolvedConsequences.delete(event.question), 'untracked question resolution');
+      } else if (event.completed) {
+        check(identifiedImplementation.delete(event.identity), 'untracked implementation completion');
+      } else {
+        const fact = identifiedImplementation.get(event.identity);
+        if (!fact) {
+          throw new Error('untracked implementation progress');
+        }
+        fact.remaining = event.remaining;
+        fact.started = event.started;
+      }
+    },
+    onResized(event: ImplementationResizedEvent): void {
+      const fact = identifiedImplementation.get(event.identity);
+      if (!fact) {
+        throw new Error('untracked implementation resize');
+      }
+      if (event.cancelled) {
+        identifiedImplementation.delete(event.identity);
+      } else {
+        fact.remaining = event.remaining;
+      }
+    },
+    get acceptedWork() {
+      return completedWork - initial.acceptance.pendingWork;
+    },
+    get remainingWork() {
+      return remainingWork();
+    },
+    get identifiedWork() {
+      return identifiedWork();
+    },
+    get unidentifiedWork() {
+      return unidentifiedWork();
+    },
+    get openImplementationCount() {
+      return identifiedImplementation.size;
+    },
+    get implementationIdentified() {
+      return implementationIdentified;
+    },
+    resolutionContext(): ResolutionContext {
+      return {exposedWork: completedWork, understoodScope, remainingImplementation: remainingWork()};
+    },
+    limitImplementation(need: ImplementationNeed): ImplementationNeed | undefined {
+      const amount = Math.min(need.remaining, unidentifiedWork());
+      return amount <= 1e-9 ? undefined : need.limitTo(amount);
+    },
+    checkImplementationBalance(): void {
+      check(identifiedWork() <= remainingWork() + 1e-6, 'queue balance');
     },
     get openQuestionCount() {
       return unresolvedConsequences.size;

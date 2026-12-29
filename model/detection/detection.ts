@@ -1,5 +1,5 @@
 import {Channel, isExisting} from '../types.js';
-import type {Detection, DiscoveryContext, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener, NeedFactory} from '../types.js';
+import type {Detection, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener, NeedFactory} from '../types.js';
 import type {DetectionChannel} from './channel.js';
 import type {ProjectConfidence} from './confidence.js';
 
@@ -12,10 +12,10 @@ export interface DetectionExecutedEvent extends InvestmentExecutionEvent {
 export interface DetectionExecution {
   readonly confidence: ProjectConfidence;
   readonly questionFactory: Pick<NeedFactory, 'discoverQuestion'>;
-  discoveryContext(): DiscoveryContext;
+  readonly state: Project;
+  readonly implementationFactory: Pick<NeedFactory, 'discoverImplementation'>;
   readonly listeners: readonly InvestmentListener<DetectionExecutedEvent>[];
   reconcileScope(): void;
-  discoverImplementation(probability: number): void;
 }
 
 export interface DetectionOpportunity {
@@ -76,7 +76,7 @@ export class DetectionInvestment implements Detection {
     this.notifySpent(effort);
     const found = this.source.discoverQuestions(expected, random => {
       project.add(detection.questionFactory.discoverQuestion(
-          this.channel, random, detection.discoveryContext()));
+          this.channel, random, detection.state.discoveryContext()));
     });
     if ((this.channel === Channel.ExistingWhat || this.channel === Channel.FutureWhat) &&
         confidence.tracksActualScope && confidence.scopeKnown(1e-10)) {
@@ -90,8 +90,19 @@ export class DetectionInvestment implements Detection {
     });
 
     if (this.channel === Channel.FutureWhat) {
-      detection.discoverImplementation(
-          this.source.discoveryProbability(actualScope, effort));
+      const needs = this.source.discoverImplementation(
+          detection.state.unidentifiedWork, this.source.discoveryProbability(actualScope, effort),
+          detection.implementationFactory);
+      for (const need of needs) {
+        const identified = detection.state.limitImplementation(need);
+        if (!identified) {
+          break;
+        }
+        project.add(identified);
+        project.log('implementation_need_identified', {
+          size: identified.remaining, ...identified.complexity, channel: need.channel,
+        });
+      }
     }
     this.quote = undefined;
     this.opportunity.afterExecution?.();

@@ -38,10 +38,16 @@ export function isExisting(channel: Channel): boolean {
 }
 
 /** The scope and completed implementation of a single project. */
-export interface Project extends InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent> {
+export interface Project extends InvestmentListener<QuestionResolvedEvent | ImplementationExecutedEvent, QuestionIdentifiedEvent | ImplementationIdentifiedEvent> {
   readonly actualScope: number;
   readonly understoodScope: number;
   readonly completedWork: number;
+  readonly acceptedWork: number;
+  readonly remainingWork: number;
+  readonly identifiedWork: number;
+  readonly unidentifiedWork: number;
+  readonly openImplementationCount: number;
+  readonly implementationIdentified: number;
   readonly invalidatedWork: number;
   readonly correctedScope: number;
   readonly builtUnits: number;
@@ -60,6 +66,9 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent, Quest
   completeWork(amount: number): void;
   invalidateWork(amount: number): void;
   checkAccounting(): void;
+  checkImplementationBalance(): void;
+  resolutionContext(): ResolutionContext;
+  limitImplementation(need: ImplementationNeed): ImplementationNeed | undefined;
   discoveryContext(): DiscoveryContext;
   questionSnapshots(): QuestionSnapshot[];
   reconcileScope(): boolean;
@@ -72,7 +81,7 @@ export type InvestmentAvailability = 'immediate' | 'optional' | 'required' | 'fa
 export interface Investment {
   /** Time-dependent investments may update their readiness before selection. */
   prepare?(): void;
-  identified?(): void;
+  identified?(restored?: boolean): void;
   releaseValue?(): number | undefined;
   nextAvailability?(): {day: number; waitEvent: string} | undefined;
   availability(): InvestmentAvailability;
@@ -118,6 +127,7 @@ export interface InvestmentListener<
 > {
   onIdentified?(event: I): void;
   onSpent?(event: InvestmentSpendEvent): void;
+  onResized?(event: ImplementationResizedEvent): void;
   onExecuted?(event: E, context: InvestmentContext): void;
 }
 
@@ -174,7 +184,7 @@ export interface ImplementationExecution {
   start(): void;
   duringImplementation(effort: number, amount: number): void;
   recordProgress(amount: number): void;
-  readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent>[];
+  readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
 }
 
 /** Acceptance and feedback for completed implementation. */
@@ -187,10 +197,28 @@ export interface WorkAcceptance {
   feedback(context: InvestmentContext, completed: boolean): void;
 }
 
+/** Facts about identified and resized implementation, independent of the queue. */
+export interface ImplementationIdentifiedEvent extends InvestmentIdentifiedEvent {
+  readonly kind: 'implementation';
+  readonly identity: symbol;
+  readonly remaining: number;
+  readonly started: boolean;
+  readonly restored: boolean;
+}
+
+export interface ImplementationResizedEvent {
+  readonly identity: symbol;
+  readonly remaining: number;
+  readonly cancelled: boolean;
+}
+
 /** Progress made by one execution of an implementation need. */
 export interface ImplementationExecutedEvent extends InvestmentExecutionEvent {
   readonly kind: 'implementation';
   readonly investment: ImplementationNeed;
+  readonly identity: symbol;
+  readonly remaining: number;
+  readonly started: boolean;
   readonly amount: number;
   readonly resolution?: StoryResolution;
 }

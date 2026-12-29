@@ -26,6 +26,10 @@ export class ReleasePolicy implements ReleaseRule {
     this.legacyDecision = configuration.legacyDecision;
   }
 
+  readyForRelease(remainingWork: number, pendingWork: number): boolean {
+    return remainingWork <= 1e-9 && pendingWork <= 1e-9;
+  }
+
   /** Perform work required for release, or confirm the project can be released. */
   prepareRelease(
     state: {

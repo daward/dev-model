@@ -1,15 +1,13 @@
 import {Channel, channelRecord, detectionChannels} from '../types.js';
-import type {NeedFactory, ResolutionContext} from '../types.js';
+import type {NeedFactory} from '../types.js';
 import type {CodeReview} from './code-review.js';
 import type {DetectionExecution} from './detection.js';
 import type {DetectionPolicy} from './policy.js';
 import {planReleaseDetection} from './acceptance.js';
 
 interface InvestmentSources {
-  context(): ResolutionContext;
   readonly needs: Pick<NeedFactory, 'estimateQuestion'>;
   readonly acceptance: Pick<CodeReview, 'discoveryProbability'>;
-  requiresImplementationDiscovery(): boolean;
 }
 
 /** Offers detection investments; execution and selection belong to the investments and queue. */
@@ -23,13 +21,14 @@ export class DetectionFactory {
   investments() {
     const {confidence} = this.execution;
     const context = () => ({
-      project: this.project.context(),
+      project: this.execution.state.resolutionContext(),
       needs: this.project.needs,
       codeReview: this.project.acceptance,
     });
-    const requiresDiscovery = () => this.project.requiresImplementationDiscovery();
+    const state = this.execution.state;
+    const requiresDiscovery = () => state.remainingWork > 1e-9 && state.identifiedWork <= 1e-9;
     const implementationDiscovery = confidence.channel(Channel.FutureWhat).implementationDiscovery(
-        () => this.project.context(), this.execution,
+        () => state.resolutionContext(), this.execution,
         this.policy.implementationDiscoveryOpportunity(requiresDiscovery));
     const opportunities = detectionChannels.map(channel =>
       confidence.channel(channel).investment(

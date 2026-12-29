@@ -54,15 +54,15 @@ Paths in the check column are relative to `tests/`. These are starting points, n
 | Saved configuration, defaults and validation | `model/config/legacy.ts`, `resolve.ts` | `model-configuration.test.mjs`, named configuration test in `research.test.mjs` |
 | Domain configuration types | `model/project.ts`, `model/alignment-needs/types.ts`, `model/detection/types.ts`, `model/release/index.ts` | Compile |
 | Shared contracts | `model/types.ts` | Compile |
-| Project scope and completed work | `model/project.ts` | `model.test.mjs` (scope, accounting) |
+| Project scope, identified and completed work | `model/project.ts` | `model.test.mjs` (scope, accounting) |
 | Effort, budget, time and expenditure summary | `model/expenditure.ts` | `model.test.mjs` (accounting, budget) |
 | Investment selection | `model/investment-queue.ts` | `economic-neutrality.test.mjs` (if investigating economics) |
 | Simulation orchestration | `model/engine.ts` (specific method) | Named behavior in `model.test.mjs` |
 | Checkpoint observation | `model/checkpoint-recorder.ts` | `model-forecast.test.mjs` (checkpoint/observation) |
 | Question economics, execution and creation | `model/alignment-needs/question.ts`, `question-distribution.ts` | `model.test.mjs` (resolution, complexity) |
 | Unresolved project consequences, scope reconciliation and audit | `model/project.ts`, `model/alignment-needs/audit.ts` | `model.test.mjs` (scope, accounting) |
-| Implementation economics, sizing and progress | `model/alignment-needs/implementation.ts`, `implementation-work.ts` | `model-review.test.mjs` (need ledger, sizing), `model.test.mjs` (scope) |
-| Need factory and summaries | `model/alignment-needs/factory.ts`, `report.ts` | `model.test.mjs` (accounting), `model-review.test.mjs` (need ledger) |
+| Implementation economics, sizing and progress | `model/alignment-needs/implementation.ts`, `implementation-work.ts` (shared build-unit and trimming mechanics) | `model-review.test.mjs` (need ledger, sizing), `model.test.mjs` (scope) |
+| Need factory and implementation history | `model/alignment-needs/factory.ts`, `report.ts` | `model.test.mjs` (accounting), `model-review.test.mjs` (need ledger) |
 | Detection channels and investments | `model/detection/channel.ts`, `detection.ts`, `projection.ts` | `model-detection-loop.test.mjs`, `examination-economics.test.mjs` (only relevant case) |
 | Confidence, decay and risk transfer | `model/detection/confidence.ts` | `model-confidence.test.mjs` |
 | Detection creation and timing policy | `model/detection/factory.ts`, `policy.ts` | `model-scheduling.test.mjs`; `economic-timing.test.mjs` only for timing economics |

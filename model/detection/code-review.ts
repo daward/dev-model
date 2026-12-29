@@ -1,6 +1,6 @@
 import {check, complexityAdjustedSize, sum} from '../common.js';
 import {Channel} from '../types.js';
-import type {Investment, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener, DiscoveryContext, NeedFactory, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
+import type {Investment, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, ImplementationExecutedEvent, InvestmentListener, DiscoveryContext, NeedFactory, NeedComplexity, PendingReview, ReviewSnapshot, ReviewSummary, Snapshot, WorkAcceptance} from '../types.js';
 import {Random, seedOf} from '../random.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionChannel} from './channel.js';
@@ -163,6 +163,12 @@ export class CodeReview implements Investment, WorkAcceptance {
     // The immediate-review mandate controls selection for now.
     // Economic review timing will require its own marginal-cost calculation.
     return 0;
+  }
+
+  onExecuted(event: ImplementationExecutedEvent): void {
+    if (event.resolution) {
+      this.submit(event.resolution);
+    }
   }
 
   /** Hold completed work for review when required. */
