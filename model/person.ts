@@ -25,7 +25,7 @@ export class Person {
     return this.current;
   }
 
-  assign(investment: Investment, day: number): void {
+  assign({investment, day}: {investment: Investment; day: number}): void {
     check(!this.current && investment.canAssign(this.id), 'person is not available');
     const activity = investment.assign(this.id);
     this.current = investment;
@@ -33,7 +33,7 @@ export class Person {
     this.active = {...activity, start: day, effort: 0};
   }
 
-  restore(investment: Investment, day: number): void {
+  restore({investment, day}: {investment: Investment; day: number}): void {
     check(!this.current && investment.assignedPeople.includes(this.id), 'invalid restored assignment');
     this.current = investment;
     this.active ??= {...investment.assign(this.id, true), start: day, effort: 0};

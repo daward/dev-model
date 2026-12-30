@@ -193,13 +193,13 @@ export class DetectionChannel implements ChannelContract, Detection {
     }
     const expected = this.learnByDoing(opportunities / this.buildingRate,
         execution.confidence.scope(this.id));
-    project.log('incidental', {
+    project.log({action: 'incidental', details: {
       channel: this.id,
       found: this.discoverFeedbackQuestions(expected, random => {
         project.add(execution.questionFactory.discoverQuestion(
             DiscoverySource.Feedback, random, execution.state.discoveryContext()));
       }),
-    });
+    }});
   }
 
   get discoveredFeedbackQuestions(): number {
@@ -500,7 +500,7 @@ export class DetectionChannel implements ChannelContract, Detection {
     const progress = this.progress;
     const overhead = Math.min(allocation, progress.setupRemaining, WORK_INTERVAL);
     progress.setupRemaining -= overhead;
-    project.spend(overhead, () => {});
+    project.spend({effort: overhead, work: () => {}});
     this.notifySpent(overhead);
     const scale = this.allocatedScale ?? this.effortScaleForInterval();
     const effort = Math.min(allocation - overhead, progress.effortRemaining * scale);
@@ -508,7 +508,7 @@ export class DetectionChannel implements ChannelContract, Detection {
     const finished = progress.setupRemaining + progress.effortRemaining <= 1e-9;
     this.progress = finished ? undefined : progress;
     const actualScope = this.allocatedScope ?? confidence.actualScope(this.id);
-    project.spend(effort, () => {});
+    project.spend({effort, work: () => {}});
     this.notifySpent(effort);
     progress.spent = (progress.spent ?? 0) + effort + overhead;
     this.selectedQuote = undefined;
@@ -524,10 +524,10 @@ export class DetectionChannel implements ChannelContract, Detection {
         const milestone = !execution.readyForRelease()
             ? this.serviceMilestone(state.resolutionContext(), (this.lastUpdate ?? 0) + WORK_INTERVAL)
             : undefined;
-        project.log('review', {channel: this.id, found: progress.found, cost: progress.spent ?? 0,
-          ...(milestone !== undefined ? {milestone} : {})});
+        project.log({action: 'review', details: {channel: this.id, found: progress.found, cost: progress.spent ?? 0,
+          ...(milestone !== undefined ? {milestone} : {})}});
       } else if (found) {
-        project.log('detection_discovery', {channel: this.id, newQuestions: found});
+        project.log({action: 'detection_discovery', details: {channel: this.id, newQuestions: found}});
       }
       const needs = this.discoverImplementation(state.unidentifiedWork,
           effort > 0 ? this.discoveryProbability(actualScope, effort) : 0, execution.implementationFactory);
@@ -537,9 +537,9 @@ export class DetectionChannel implements ChannelContract, Detection {
           break;
         }
         project.add(identified);
-        project.log('implementation_need_identified', {
+        project.log({action: 'implementation_need_identified', details: {
           size: identified.remaining, ...identified.complexity, channel: need.channel,
-        });
+        }});
       }
       const event: DetectionExecutedEvent = {
         investment: this, kind: 'detection', completed: false,

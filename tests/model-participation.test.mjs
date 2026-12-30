@@ -24,11 +24,11 @@ test('free people receive marginal assignments; existing commitments are not rec
   const second=investment('question',1,[5]);
   for(const item of [detection,question,second]) queue.add(item);
   const people=Array.from({length:3},(_,id)=>new Person(id,true));
-  assert.equal(queue.assignAvailable(people,0,false,true),3);
+  assert.equal(queue.assignAvailable({people, day: 0, release: false, allowOrdinary: true}),3);
   assert.deepEqual(detection.assignedPeople,[0,2]);
   assert.deepEqual(question.assignedPeople,[1]);
   const before=evaluations;
-  assert.equal(queue.assignAvailable(people,1/32,false,true),0);
+  assert.equal(queue.assignAvailable({people, day: 1/32, release: false, allowOrdinary: true}),0);
   assert.equal(evaluations,before);
   assert.equal(people[1].investment,question);
   assert.equal(people[1].snapshot().active.kind,'question');
@@ -36,7 +36,7 @@ test('free people receive marginal assignments; existing commitments are not rec
   question.assignedPeople.length=0;
   queue.remove(question);
   people[1].update(1/32);
-  assert.equal(queue.assignAvailable(people,1/32,false,true),1);
+  assert.equal(queue.assignAvailable({people, day: 1/32, release: false, allowOrdinary: true}),1);
   assert.equal(people[1].investment,second);
   assert.deepEqual(detection.assignedPeople,[0,2]);
 });
@@ -57,7 +57,7 @@ test('optional work competes with paid idle capacity over the assignment', () =>
   const tie = item('optional', -1, 1);
   for (const investment of [useful, costly, tie, build]) queue.add(investment);
   const people = Array.from({length: 4}, (_, id) => new Person(id, false));
-  assert.equal(queue.assignAvailable(people, 0, false, true), 3);
+  assert.equal(queue.assignAvailable({people, day: 0, release: false, allowOrdinary: true}), 3);
   assert.equal(people[0].investment, build);
   assert.deepEqual(useful.assignedPeople, [1, 2]);
   assert.equal(people[3].investment, undefined);

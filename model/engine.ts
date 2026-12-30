@@ -6,6 +6,7 @@ import type {
   Snapshot,
   Project,
   Investment,
+  LogEntry,
 } from './common/types.js';
 import {check, sum} from './common/utils.js';
 import {Channel, detectionChannels, WORK_INTERVAL} from './common/types.js';
@@ -186,7 +187,7 @@ class Simulation {
       this.project.initializeUnderstoodScope(configuration.project.initialUnderstoodScope,
           this.confidence.initialScopeEstimate(this.questionFactory));
     }
-    this.queue.restoreAssignments(this.people, this.expenditure.elapsedDays);
+    this.queue.restoreAssignments({people: this.people, day: this.expenditure.elapsedDays});
     for (const person of this.people) person.update(this.expenditure.elapsedDays);
     validateReviewConfiguration(configuration.codeReview);
     if (snapshot && !snapshot.implementation && this.project.unsubmittedWork > 1e-9) {
@@ -198,7 +199,7 @@ class Simulation {
         options, () => this.checkpointState(), () => this.snapshot());
   }
 
-  private log(action: string, details: Record<string, number> = {}) {
+  private log({action, details = {}}: LogEntry) {
     if (this.options.trace || this.options.onEvent) {
       const {pendingWork, ...progress} = this.project.progress();
       const event = {
@@ -218,10 +219,6 @@ class Simulation {
     }
   }
 
-  private spend<T>(effort: number, work: () => T): T {
-    return this.expenditure.spend(effort, work);
-  }
-
   private addInvestment(investment: Investment): void {
     this.queue.add(investment);
     investment.identified?.();
@@ -229,11 +226,11 @@ class Simulation {
 
   private createInvestmentContext(): InvestmentContext {
     return {
-      spend: (effort, work) => this.spend(effort, work),
+      spend: request => this.expenditure.spend(request),
       complete: action => this.completedThisInterval.push(action),
       add: investment => this.addInvestment(investment),
       remove: investment => this.queue.remove(investment),
-      log: (action, details) => this.log(action, details),
+      log: entry => this.log(entry),
     };
   }
 
@@ -291,7 +288,7 @@ class Simulation {
 
   run(): SimulationResult {
     this.queue.updateEconomicValue(this.expenditure.elapsedDays);
-    this.log('initial', {daily: 1});
+    this.log({action: 'initial', details: {daily: 1}});
     try {
       for (let step = 0; step < 100000 / WORK_INTERVAL; step++) {
         const completed = this.step();
@@ -317,7 +314,7 @@ class Simulation {
     const needsDetection = !this.confidence.meetsConfidence(this.configuration.release.confidenceTarget);
     const day = this.expenditure.elapsedDays;
     if (this.people.some(({investment}) => !investment)) {
-      this.queue.assignAvailable(this.people, day, atRelease, needsDetection);
+      this.queue.assignAvailable({people: this.people, day, release: atRelease, allowOrdinary: needsDetection});
     }
 
     // The people themselves own commitments; group them only for executing
@@ -381,8 +378,8 @@ class Simulation {
 
   private finishReport(): void {
     if (this.reportDuration <= 0) return;
-    this.log('day_end', {allocated: this.reportAllocated, duration: this.reportDuration,
-      ...this.expenditure.finishDay()});
+    this.log({action: 'day_end', details: {allocated: this.reportAllocated, duration: this.reportDuration,
+      ...this.expenditure.finishDay()}});
     this.reportDuration = 0;
     this.reportAllocated = 0;
   }

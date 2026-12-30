@@ -253,11 +253,11 @@ class Question implements EstimatedQuestion {
       throw new Error('question has no execution dependencies');
     }
     const cost = Math.min(effort, this.cost());
-    project.spend(cost, () => {
+    project.spend({effort: cost, work: () => {
       for (const listener of this.listeners) {
         listener.onWorking?.({investment: this, kind: 'question', effort: cost, channel: this.channel});
       }
-    });
+    }});
     this.data.spent = (this.data.spent ?? 0) + cost;
     for (const listener of this.listeners) {
       listener.onSpent?.({investment: this, kind: 'question', channel: this.channel, effort: cost});
@@ -283,12 +283,12 @@ class Question implements EstimatedQuestion {
       for (const listener of this.listeners) {
         listener.onExecuted?.(event, project);
       }
-      project.log('resolve', {
+      project.log({action: 'resolve', details: {
         channel: this.source,
         n: appliedCorrection,
         invalidatedWork: resolution.implementationInvalidated,
         ...(execution.tracksActualScope ? {cost: this.resolutionCost} : {}),
-      });
+      }});
     });
   }
 

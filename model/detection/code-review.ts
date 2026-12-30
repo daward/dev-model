@@ -150,7 +150,7 @@ export class CodeReview implements ReviewInvestment {
     const complexity = this.complexity(batch);
     const cost = Math.min(effort, this.remainingCost());
     const {confidence} = execution;
-    project.spend(cost, () => {});
+    project.spend({effort: cost, work: () => {}});
     batch.spent = (batch.spent ?? 0) + cost;
     this.changed();
     for (const listener of execution.listeners) {
@@ -179,7 +179,7 @@ export class CodeReview implements ReviewInvestment {
       for (const listener of execution.listeners) {
         listener.onExecuted?.(event, project);
       }
-      project.log('code_review', {author: batch.author ?? -1, reviewer: reviewer ?? -1, accepted: batch.workUnits, found, cost: batch.spent ?? cost, ...complexity});
+      project.log({action: 'code_review', details: {author: batch.author ?? -1, reviewer: reviewer ?? -1, accepted: batch.workUnits, found, cost: batch.spent ?? cost, ...complexity}});
     });
   }
 

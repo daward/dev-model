@@ -163,14 +163,25 @@ export interface InvestmentListener<
   onExecuted?(event: E, context: InvestmentContext): void;
 }
 
+/** An action and its numeric reporting details. */
+export interface LogEntry {
+  readonly action: string;
+  readonly details?: Record<string, number>;
+}
+
+export interface SpendRequest<T> {
+  readonly effort: number;
+  work(): T;
+}
+
 /** Project state changes available to investments during execution. */
 export interface InvestmentContext {
-  spend<T>(effort: number, work: () => T): T;
+  spend<T>(request: SpendRequest<T>): T;
   /** Publish consequences after all of the interval's allocations have been worked. */
   complete(action: () => void): void;
   add(investment: Investment): void;
   remove(investment: Investment): void;
-  log(action: string, details?: Record<string, number>): void;
+  log(entry: LogEntry): void;
 }
 
 /** Channel information required by discovered questions. */

@@ -288,12 +288,12 @@ class Implementation implements ImplementationNeed {
         break;
       }
       const cost = amount * unitCost;
-      const completedUnit = project.spend(cost, () => {
+      const completedUnit = project.spend({effort: cost, work: () => {
         for (const listener of this.#listeners) {
           listener.onWorking?.({investment: this, kind: 'implementation', effort: cost, amount});
         }
         return state.completeWork(amount);
-      });
+      }});
       if (review.required) {
         this.unsubmittedReview.workUnits += amount;
       }
@@ -310,7 +310,7 @@ class Implementation implements ImplementationNeed {
         listener.onExecuted?.(event, project);
       }
       if (resolution || completedUnit) {
-        project.log('build', {person: this.author ?? -1});
+        project.log({action: 'build', details: {person: this.author ?? -1}});
       }
       if (completedUnit && execution.feedbackOpportunity()) {
         if (review.required) {
