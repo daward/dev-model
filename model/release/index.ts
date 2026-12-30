@@ -36,25 +36,17 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
   };
 
   private readonly detection?: ReleaseDetection;
-  private readonly strict: boolean;
-  private readonly buildingRate: number;
-  private readonly resolutionPriority: number;
-  private readonly confidenceTarget: number;
-  private readonly legacyDecision: boolean;
+  private readonly configuration: ReleaseConfig;
 
   constructor({
-    configuration: {strict, buildingRate, resolutionPriority, confidenceTarget, legacyDecision},
+    configuration,
     detection,
   }: {
     configuration: ReleaseConfig;
     detection?: ReleaseDetection;
   }) {
+    this.configuration = configuration;
     this.detection = detection;
-    this.strict = strict;
-    this.buildingRate = buildingRate;
-    this.resolutionPriority = resolutionPriority;
-    this.confidenceTarget = confidenceTarget;
-    this.legacyDecision = legacyDecision;
   }
 
   readyForRelease({remainingWork, pendingWork}: {remainingWork: number; pendingWork: number}): boolean {
@@ -65,20 +57,21 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
     if (!this.requiresResolution({need, context})) {
       return undefined;
     }
-    return this.legacyDecision
+    const {legacyDecision, resolutionPriority} = this.configuration;
+    return legacyDecision
         ? -need.cost()
-        : this.consequenceValue({need, context}) - this.resolutionPriority * need.cost();
+        : this.consequenceValue({need, context}) - resolutionPriority * need.cost();
   }
 
   consequenceValue({need, context}: {need: AlignmentNeed; context: ResolutionContext}): number {
     const {implementationInvalidated, scopeCorrection} = need.resolve(context);
     return (implementationInvalidated + Math.abs(scopeCorrection))
-        / this.buildingRate;
+        / this.configuration.buildingRate;
   }
 
   requiresResolution({need, context}: {need: AlignmentNeed; context: ResolutionContext}): boolean {
-    return this.strict ||
-        this.consequenceValue({need, context}) > this.resolutionPriority * need.cost();
+    const {strict, resolutionPriority} = this.configuration;
+    return strict || this.consequenceValue({need, context}) > resolutionPriority * need.cost();
   }
 
   private get detectionState(): ReleaseDetection {
@@ -92,7 +85,7 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
         + channels[Channel.ExistingHow].expectedHiddenNeeds;
     const future = channels[Channel.FutureWhat].expectedHiddenNeeds
         + channels[Channel.FutureHow].expectedHiddenNeeds;
-    return Math.max(existing, future) <= -Math.log(this.confidenceTarget) + 1e-10;
+    return Math.max(existing, future) <= -Math.log(this.configuration.confidenceTarget) + 1e-10;
   }
 
   /** Target for this channel if its companion's uncertainty stays unchanged. */
@@ -103,14 +96,14 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
       [Channel.FutureWhat]: Channel.FutureHow,
       [Channel.FutureHow]: Channel.FutureWhat,
     } as const;
-    return -Math.log(this.confidenceTarget) - this.detectionState.channels[companion[channel]].expectedHiddenNeeds;
+    return -Math.log(this.configuration.confidenceTarget) - this.detectionState.channels[companion[channel]].expectedHiddenNeeds;
   }
 
   /** Reuse the same observed state while competing investments are valued. */
   private releaseState() {
     const {project, channels} = this.detectionState;
     const {exposedWork, understoodScope} = project.resolutionContext();
-    const target = -Math.log(this.confidenceTarget);
+    const target = -Math.log(this.configuration.confidenceTarget);
     const previous = this.releaseBaseline;
     const sameScope = previous && previous.exposedWork === exposedWork &&
         previous.understoodScope === understoodScope;

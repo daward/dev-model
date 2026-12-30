@@ -53,7 +53,6 @@ export function simulateProject(
 class Simulation {
   private readonly releasePolicy: ReleasePolicy;
   private readonly releaseReport: ReleaseReport;
-  private readonly fixedScope: boolean;
   private readonly project: Project;
   private readonly reviewReport: ReviewReport;
   private readonly detectionReport: DetectionReport;
@@ -84,7 +83,7 @@ class Simulation {
     this.people = Array.from({length: configuration.project.capacity}, (_, id) =>
       new Person({id, trace: !!options.trace, snapshot: snapshot?.people?.find(({id: personId}) => personId === id)}));
     this.initialParticipantEffort = sum(this.people.map(({totalEffort}) => totalEffort));
-    this.fixedScope = configuration.project.fixedScope;
+    const {fixedScope} = configuration.project;
     this.releaseReport = new ReleaseReport({
       actualScope: configuration.project.actualScope,
       buildingRate: configuration.implementation.buildingRate,
@@ -101,7 +100,7 @@ class Simulation {
         scope: initialScope,
         acceptedWork: initialAccepted,
         actualScope: configuration.project.actualScope,
-        fixedScope: this.fixedScope,
+        fixedScope,
         snapshot,
       },
       seed,
@@ -113,7 +112,7 @@ class Simulation {
       actualScope: configuration.project.actualScope,
       understoodScope: initialScope,
       completedWork: initialAccepted + initialPending,
-      fixedScope: this.fixedScope,
+      fixedScope,
       implementationIdentified: snapshot?.implementation?.added ?? 0,
       reviewsRequired: configuration.codeReview.required,
       unsubmittedWork: snapshot?.unsubmittedWork ?? 0,
@@ -161,12 +160,12 @@ class Simulation {
       configuration: configuration.resolution,
       planImplementation: implementationFactory.planImplementation,
       context: {
-        fixedScope: this.fixedScope,
+        fixedScope,
         releasePolicy: this.releasePolicy,
         channels,
         readContext: () => this.project.resolutionContext(),
         execution: {
-          tracksActualScope: this.fixedScope,
+          tracksActualScope: fixedScope,
           state: this.project,
           listeners: [this.expenditure, ...channelInvestments, this.project],
         },
@@ -200,7 +199,7 @@ class Simulation {
         this.queue.add(review);
         review.identified();
       }
-      const scopeGap = this.fixedScope
+      const scopeGap = fixedScope
           ? this.project.actualScope - snapshot.understoodScope : undefined;
       for (const question of this.questionFactory.restoreQuestions({snapshots: snapshot.knownNeeds ?? [], scopeGap})) {
         this.addInvestment(question);
@@ -210,7 +209,7 @@ class Simulation {
         need.identified?.(true);
       }
     }
-    if (this.fixedScope && !snapshot) {
+    if (fixedScope && !snapshot) {
       this.project.initializeUnderstoodScope({
         explicitScope: configuration.project.initialUnderstoodScope,
         questions: this.questionFactory,
@@ -223,7 +222,7 @@ class Simulation {
       throw Error('Snapshot must include active implementation need');
     }
     this.investmentContext = this.createInvestmentContext();
-    this.alignmentReport.initialize({fixedScope: this.fixedScope, restoredImplementation: !!snapshot?.implementation});
+    this.alignmentReport.initialize({fixedScope, restoredImplementation: !!snapshot?.implementation});
     this.checkpoints = new CheckpointRecorder(
         {options, capture: () => this.checkpointState(), snapshot: () => this.snapshot()});
   }
@@ -302,7 +301,7 @@ class Simulation {
     return {
       days: this.expenditure.elapsedDays,
       people: this.people.map(person => person.snapshot()),
-      expenditure: this.expenditure.summarize(this.fixedScope ? audit?.repairEffort : undefined),
+      expenditure: this.expenditure.summarize(this.configuration.project.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
           {audit, trace: this.options.trace ?? false}),
       confidence: this.detectionReport.summarizeConfidence({elapsedDays: confidenceDays, hasElapsed: elapsed > 0}),

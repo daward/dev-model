@@ -40,6 +40,8 @@ interface DetectionContext {
   readonly requiredForRelease: boolean;
 }
 
+const DEFAULT_SCHEDULE: DetectionScheduleConfig = {trigger: 'economic'};
+
 interface InitialExposure {
   readonly scope: number;
   readonly expectedHiddenNeeds?: number;
@@ -56,24 +58,13 @@ export class DetectionChannel implements ChannelContract, Detection {
   private progress?: DetectionProgress;
   private readonly listeners: InvestmentListener<DetectionExecutedEvent>[] = [];
   readonly id: Channel;
-  readonly setupCost: number;
-  readonly questionComplexity: number;
-  private readonly priority: number;
-  private readonly schedule: DetectionScheduleConfig;
+  private readonly configuration: DetectionChannelConfig;
   private nextMilestone = 0;
   private scheduledSessions = 0;
   private readonly rate: number;
   private readonly dailyDecay: number;
-  private readonly capacity: number;
-  private readonly density: number;
   private readonly incidentalRate: number;
-  private readonly riskTransfersOnBuild: boolean;
-  private readonly actionDependentDecay: boolean;
-  private readonly initialConfidence: number | null;
   private companion?: DetectionChannel;
-  private readonly reviewRequired: boolean;
-  private readonly reviewOpportunitiesPerWork: number;
-  private readonly buildingRate: number;
   // What and how share the initial and newly accumulated hidden needs.
   private readonly share = 0.5;
   private hiddenNeedExpectation: number;
@@ -84,29 +75,10 @@ export class DetectionChannel implements ChannelContract, Detection {
   private readonly feedbackRandom?: Random;
   private feedbackDiscoveries = 0;
   private readonly implementationRandom?: Random;
-  private readonly implementationDiscoveryWeight: number;
 
   constructor(
     {
-      configuration: {
-        implementationDiscoveryWeight,
-        riskTransfersOnBuild,
-        actionDependentDecay,
-        reviewRequired,
-        reviewOpportunitiesPerWork,
-        buildingRate,
-        priority,
-        schedule,
-        setupCost,
-        effectiveness,
-        dailyDecay,
-        capacity,
-        questionComplexity,
-        density,
-        incidentalRate,
-        incidentalScale,
-        initialConfidence,
-      },
+      configuration,
       id,
       initial: {expectedHiddenNeeds, scope},
       seed = 0,
@@ -117,6 +89,11 @@ export class DetectionChannel implements ChannelContract, Detection {
       seed?: number;
     },
   ) {
+    this.configuration = configuration;
+    const {
+      implementationDiscoveryWeight, schedule, setupCost, priority, effectiveness,
+      dailyDecay, incidentalRate, incidentalScale, initialConfidence,
+    } = configuration;
     // Preserve the historical, independent discovery and consequence sequences.
     const offsets: Record<Channel, {discovery: number; consequence: number; implementation: number; feedback?: number}> = {
       [Channel.ExistingWhat]: {discovery: 2, consequence: 4, implementation: 711},
@@ -132,42 +109,29 @@ export class DetectionChannel implements ChannelContract, Detection {
       this.feedbackProcess = new PoissonProcess(new Random(seedOf(seed, 16, feedback)));
       this.feedbackRandom = new Random(seedOf(seed, 16, feedback + 1));
     }
-    this.implementationDiscoveryWeight = implementationDiscoveryWeight;
-    check(Number.isFinite(this.implementationDiscoveryWeight) &&
-        this.implementationDiscoveryWeight >= 0 && this.implementationDiscoveryWeight <= 1,
+    check(Number.isFinite(implementationDiscoveryWeight) &&
+        implementationDiscoveryWeight >= 0 && implementationDiscoveryWeight <= 1,
         'invalid implementation discovery weight');
-    if (this.implementationDiscoveryWeight > 0) {
+    if (implementationDiscoveryWeight > 0) {
       this.implementationRandom = new Random(seedOf(seed, 1000037, implementation));
     }
     this.id = id;
-    this.riskTransfersOnBuild = riskTransfersOnBuild;
-    this.actionDependentDecay = actionDependentDecay;
-    this.initialConfidence = initialConfidence;
-    this.reviewRequired = reviewRequired;
-    this.reviewOpportunitiesPerWork = reviewOpportunitiesPerWork;
-    this.buildingRate = buildingRate;
-    this.priority = priority;
-    this.schedule = schedule ?? {trigger: 'economic'};
-    const {trigger, interval} = this.schedule;
+    const {trigger, interval} = schedule ?? DEFAULT_SCHEDULE;
     check(['economic', 'progress', 'time'].includes(trigger) &&
         (trigger === 'economic' ? interval === undefined :
           interval !== undefined && Number.isFinite(interval) &&
           interval >= 0.01 && (trigger !== 'progress' || interval <= 100)),
         'invalid examination policy');
-    this.setupCost = setupCost;
     const name = Object.entries(Channel).find(([, channel]) => channel === id)?.[0];
     check(Number.isFinite(effectiveness) && effectiveness >= 0 && effectiveness <= 1,
         `invalid configuration: ${name} detection effectiveness must be between 0 and 1`);
-    check(Number.isFinite(this.setupCost) && this.setupCost >= 0,
+    check(Number.isFinite(setupCost) && setupCost >= 0,
         `invalid configuration: ${name} detection setup cost must be finite and nonnegative`);
-    check(Number.isFinite(this.priority) && this.priority > 0,
+    check(Number.isFinite(priority) && priority > 0,
         `invalid configuration: ${name} detection priority must be finite and positive`);
     this.rate = -Math.log1p(-Math.min(1 - Number.EPSILON, effectiveness))
         * DETECTION_REFERENCE_SIZE;
     this.dailyDecay = this.share * dailyDecay;
-    this.capacity = capacity;
-    this.questionComplexity = questionComplexity;
-    this.density = density;
     this.incidentalRate = incidentalRate
         ?? (this.rate * incidentalScale);
     this.hiddenNeedExpectation = expectedHiddenNeeds
@@ -200,7 +164,7 @@ export class DetectionChannel implements ChannelContract, Detection {
     }
     return factory.discoverImplementation({
       availableWork,
-      probability: probability * this.implementationDiscoveryWeight,
+      probability: probability * this.configuration.implementationDiscoveryWeight,
       rng: this.implementationRandom,
     });
   }
@@ -224,7 +188,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       return;
     }
     const expected = this.learnByDoing({
-      effort: opportunities / this.buildingRate,
+      effort: opportunities / this.configuration.buildingRate,
       scope: this.scope,
     });
     project.log({action: 'incidental', details: {
@@ -249,8 +213,16 @@ export class DetectionChannel implements ChannelContract, Detection {
 
   private initialNeeds({confidence, scope}: {confidence: number | null; scope: number}): number {
     return confidence === null
-        ? this.share * (this.density * scope)
+        ? this.share * (this.configuration.density * scope)
         : this.share * -Math.log(confidence);
+  }
+
+  get setupCost(): number {
+    return this.configuration.setupCost;
+  }
+
+  get questionComplexity(): number {
+    return this.configuration.questionComplexity;
   }
 
   get expectedHiddenNeeds(): number {
@@ -267,12 +239,13 @@ export class DetectionChannel implements ChannelContract, Detection {
   }
 
   projection(scope: number): DetectionProjection {
+    const {questionComplexity, capacity, setupCost} = this.configuration;
     return new DetectionProjection({
-      size: complexityAdjustedSize(scope, this.questionComplexity),
+      size: complexityAdjustedSize(scope, questionComplexity),
       rate: this.rate,
       dailyDecay: this.dailyDecay,
-      capacity: this.capacity,
-      setupCost: this.setupCost,
+      capacity,
+      setupCost,
     });
   }
 
@@ -303,7 +276,7 @@ export class DetectionChannel implements ChannelContract, Detection {
   decayEnabled(workBuilt = 0): boolean {
     const {state} = this.execution!;
     return !state.fixedScope || !isExisting(this.id) ||
-        this.initialConfidence !== null ||
+        this.configuration.initialConfidence !== null ||
         state.resolutionContext().exposedWork > 1e-9 || workBuilt > 0;
   }
 
@@ -314,11 +287,12 @@ export class DetectionChannel implements ChannelContract, Detection {
   }
 
   onWorking(event: InvestmentWorkEvent): void {
+    const {actionDependentDecay, riskTransfersOnBuild} = this.configuration;
     const amount = event.kind === 'implementation' ? event.amount : 0;
-    if (this.actionDependentDecay && this.decayEnabled(amount)) {
+    if (actionDependentDecay && this.decayEnabled(amount)) {
       this.addDependentDecay({effort: event.effort, futureConfidence: this.companion!.confidence});
     }
-    if (isExisting(this.id) || !this.riskTransfersOnBuild || amount <= 0) return;
+    if (isExisting(this.id) || !riskTransfersOnBuild || amount <= 0) return;
     const {state} = this.execution!;
     const remaining = state.fixedScope ? state.actualRemaining : Math.max(0, this.scope);
     const fraction = remaining > 0 ? Math.min(1, amount / remaining) : 1;
@@ -340,6 +314,10 @@ export class DetectionChannel implements ChannelContract, Detection {
 
   get channel(): Channel {
     return this.id;
+  }
+
+  private get schedule(): DetectionScheduleConfig {
+    return this.configuration.schedule ?? DEFAULT_SCHEDULE;
   }
 
   restoreSchedule({
@@ -392,7 +370,7 @@ export class DetectionChannel implements ChannelContract, Detection {
    */
   private scheduledDiscoveryValue(project: ResolutionContext): number {
     return this.dueMilestone({project, day: this.lastUpdate ?? 0}) === undefined ? 0 :
-        project.understoodScope / this.buildingRate;
+        project.understoodScope / this.configuration.buildingRate;
   }
 
   private serviceMilestone({project, day}: {project: ResolutionContext; day: number}): number | undefined {
@@ -454,7 +432,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       const quote = this.selectedQuote ?? this.currentQuote();
       if (!quote) throw Error('detection is unavailable');
       this.progress = {
-        setupRemaining: this.setupCost,
+        setupRemaining: this.configuration.setupCost,
         effortRemaining: quote.effort,
         implementationDiscovery: quote.implementationDiscovery,
         assignees: [],
@@ -482,7 +460,7 @@ export class DetectionChannel implements ChannelContract, Detection {
               progress.effortRemaining - this.assignedPeople.length * WORK_INTERVAL))
           : progress.setupRemaining + progress.effortRemaining;
     }
-    return this.selectedQuote ? this.setupCost + this.selectedQuote.effort : 0;
+    return this.selectedQuote ? this.configuration.setupCost + this.selectedQuote.effort : 0;
   }
 
   marginalEconomicValue(): number {
@@ -510,7 +488,7 @@ export class DetectionChannel implements ChannelContract, Detection {
     });
     return (value + this.scheduledDiscoveryValue(state.resolutionContext())) *
         (after.expectedDiscoveries - before.expectedDiscoveries) +
-        saved - this.priority * (next - effort);
+        saved - this.configuration.priority * (next - effort);
   }
 
   private get needsImplementationDiscovery(): boolean {
@@ -527,7 +505,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       return 'required';
     }
     if (this.assignedPeople.length) return 'optional';
-    if (this.needsImplementationDiscovery && this.implementationDiscoveryWeight > 0 &&
+    if (this.needsImplementationDiscovery && this.configuration.implementationDiscoveryWeight > 0 &&
         this.economicValue() <= 0) {
       return 'required';
     }
@@ -549,7 +527,7 @@ export class DetectionChannel implements ChannelContract, Detection {
     }
     const requiredForRelease = execution.readyForRelease();
     const needsImplementation = !requiredForRelease && this.needsImplementationDiscovery &&
-        this.implementationDiscoveryWeight > 0;
+        this.configuration.implementationDiscoveryWeight > 0;
     const ordinary = this.ordinaryQuote(execution);
     // Preserve the former optional detection versus required implementation
     // discovery choices without placing two investments for the same channel.
@@ -681,7 +659,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       // person-days. Once detection is mandatory, favor savings per effort,
       // even if none of the options has a positive net return.
       value: requiredForRelease ? releaseSavings / cost
-        : expectedDiscoveries * value + releaseSavings - this.priority * cost,
+        : expectedDiscoveries * value + releaseSavings - this.configuration.priority * cost,
     }));
     return bestBy(investments, ({value}) => value);
   }
@@ -691,7 +669,7 @@ export class DetectionChannel implements ChannelContract, Detection {
     const {project, needs} = context;
     const {exposedWork, understoodScope} = project;
     const scopeNow = isExisting(this.id) ? exposedWork : understoodScope - exposedWork;
-    const scopeLater = isExisting(this.id) || this.riskTransfersOnBuild
+    const scopeLater = isExisting(this.id) || this.configuration.riskTransfersOnBuild
         ? understoodScope : 0;
     const early = needs.estimateQuestion({source: this.id, size: scopeNow}).remainingExpenditure(project);
     const late = needs.estimateQuestion({source: this.id, size: scopeLater}).remainingExpenditure(project);
@@ -708,9 +686,11 @@ export class DetectionChannel implements ChannelContract, Detection {
       waiting: number;
     },
   ): number {
+    const {riskTransfersOnBuild, reviewRequired, reviewOpportunitiesPerWork, buildingRate} =
+        this.configuration;
     const reviewCanDiscover = this.id === Channel.ExistingHow ||
-        (this.id === Channel.FutureHow && this.riskTransfersOnBuild);
-    if (!this.reviewRequired || !reviewCanDiscover ||
+        (this.id === Channel.FutureHow && riskTransfersOnBuild);
+    if (!reviewRequired || !reviewCanDiscover ||
         understoodScope <= exposedWork) {
       return waiting;
     }
@@ -723,23 +703,23 @@ export class DetectionChannel implements ChannelContract, Detection {
     const probability = reviewDiscoveryProbability({
       configuration: codeReview,
       exposedWork: reviewExposure,
-      opportunities: this.reviewOpportunitiesPerWork * availableWork,
+      opportunities: reviewOpportunitiesPerWork * availableWork,
     });
     const review = needs.estimateQuestion({source: DiscoverySource.Feedback, size: reviewExposure})
         .remainingExpenditure({exposedWork: reviewExposure, understoodScope});
-    const feedbackCost = (reviewExposure - exposedWork) / this.buildingRate
+    const feedbackCost = (reviewExposure - exposedWork) / buildingRate
         + Math.min(review.now, review.later);
     // Code review is paid in either alternative.
     return waiting + probability * (feedbackCost - waiting);
   }
 
   private addScope(scope: number): void {
-    this.hiddenNeedExpectation += this.share * this.density * scope;
+    this.hiddenNeedExpectation += this.share * this.configuration.density * scope;
   }
 
   /** Future hidden needs can contribute to existing hidden needs. */
   private addDependentDecay({effort, futureConfidence}: {effort: number; futureConfidence: number}): void {
-    const additionalHiddenNeeds = this.dailyDecay * effort / this.capacity;
+    const additionalHiddenNeeds = this.dailyDecay * effort / this.configuration.capacity;
     this.hiddenNeedExpectation += Math.max(
         0, additionalHiddenNeeds
         + futureConfidence * Math.expm1(-additionalHiddenNeeds));
@@ -754,7 +734,7 @@ export class DetectionChannel implements ChannelContract, Detection {
   }
 
   learnByDoing({effort, scope}: {effort: number; scope: number}): number {
-    const size = complexityAdjustedSize(scope, this.questionComplexity);
+    const size = complexityAdjustedSize(scope, this.configuration.questionComplexity);
     return this.applyDetection(
         -Math.expm1(-this.incidentalRate * effort / size));
   }

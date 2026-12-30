@@ -176,14 +176,13 @@ class Question implements EstimatedQuestion {
   private readonly planImplementation: ImplementationPlanner;
   private readonly readContext: () => ResolutionContext;
   private readonly releasePolicy: ReleaseRule;
-  private readonly buildingRate: number;
-  private readonly resolutionPriority: number;
+  private readonly configuration: ResolutionConfig;
   private readonly execution?: QuestionExecution;
   private readonly listeners: readonly InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent>[];
 
   constructor(
     {
-      configuration: {setupCost, resolutionRate, buildingRate, priority},
+      configuration,
       data,
       context: {complexity, planImplementation, readContext, releasePolicy, execution},
     }: {
@@ -199,6 +198,8 @@ class Question implements EstimatedQuestion {
     },
   ) {
     const {channel, resolutionWork} = data;
+    const {setupCost, resolutionRate} = configuration;
+    this.configuration = configuration;
     this.data = {...data};
     this.source = channel;
     this.channel = channelOf(this.source);
@@ -208,8 +209,6 @@ class Question implements EstimatedQuestion {
     this.planImplementation = planImplementation;
     this.readContext = readContext;
     this.releasePolicy = releasePolicy;
-    this.buildingRate = buildingRate;
-    this.resolutionPriority = priority;
     this.execution = execution;
     this.listeners = execution?.listeners.slice() ?? [];
   }
@@ -240,7 +239,7 @@ class Question implements EstimatedQuestion {
 
   economicValue(): number {
     const {now, later} = this.remainingExpenditure(this.readContext());
-    return later - now + this.cost() - this.resolutionPriority * this.cost();
+    return later - now + this.cost() - this.configuration.priority * this.cost();
   }
 
   get assignedPeople(): readonly number[] {
@@ -347,7 +346,7 @@ class Question implements EstimatedQuestion {
         ? this.cost() : 0;
     return {
       now: this.cost() + this.remainingBuildCost(context),
-      later: costAtRelease + (finalExposure - exposedWork) / this.buildingRate
+      later: costAtRelease + (finalExposure - exposedWork) / this.configuration.buildingRate
           + this.remainingBuildCost(releaseContext),
     };
   }
@@ -356,7 +355,7 @@ class Question implements EstimatedQuestion {
     const {implementationInvalidated, scopeCorrection} = this.resolve(context);
     const scope = Math.max(0, context.understoodScope + scopeCorrection);
     return Math.max(0, scope - context.exposedWork + implementationInvalidated)
-        / this.buildingRate;
+        / this.configuration.buildingRate;
   }
 
   resolve(context: ResolutionContext): Resolution {

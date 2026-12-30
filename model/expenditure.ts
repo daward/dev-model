@@ -6,7 +6,6 @@ import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentStartedEvent, I
 /** Tracks paid team capacity, productive effort and elapsed time. */
 export class Expenditure implements InvestmentListener {
   readonly limit: number;
-  private readonly capacity: number;
   private readonly initialEffort: number;
   private readonly initialDay: number;
   private spent: number;
@@ -39,10 +38,9 @@ export class Expenditure implements InvestmentListener {
       options: Pick<SimulationOptions, 'snapshot' | 'budget'>;
     },
   ) {
-    this.capacity = capacity;
     this.limit = budget ?? 10 * actualScope / buildingRate;
     this.spent = snapshot?.expenditure ?? 0;
-    this.day = snapshot?.elapsedDays ?? this.spent / this.capacity;
+    this.day = snapshot?.elapsedDays ?? this.spent / capacity;
     this.initialEffort = this.spent;
     this.initialDay = this.day;
   }

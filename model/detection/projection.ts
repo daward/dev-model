@@ -15,22 +15,19 @@ interface DiscoveryProjection {
 
 /** A projection of detection against a particular extent of work. */
 export class DetectionProjection {
-  readonly setupCost: number;
-  private readonly size: number;
-  private readonly rate: number;
+  private readonly parameters: DetectionParameters;
   private readonly ratePerEffort: number;
-  private readonly dailyDecay: number;
-  private readonly capacity: number;
   private readonly decayPerEffort: number;
 
-  constructor({size, rate, dailyDecay, capacity, setupCost}: DetectionParameters) {
-    this.size = size;
-    this.rate = rate;
-    this.ratePerEffort = this.rate / this.size;
-    this.dailyDecay = dailyDecay;
-    this.capacity = capacity;
-    this.decayPerEffort = this.dailyDecay / this.capacity;
-    this.setupCost = setupCost;
+  constructor(parameters: DetectionParameters) {
+    const {size, rate, dailyDecay, capacity} = parameters;
+    this.parameters = parameters;
+    this.ratePerEffort = rate / size;
+    this.decayPerEffort = dailyDecay / capacity;
+  }
+
+  get setupCost(): number {
+    return this.parameters.setupCost;
   }
 
   get possible(): boolean {
@@ -38,12 +35,13 @@ export class DetectionProjection {
   }
 
   /** Convert estimated effort to the actual extent of work. */
-  effortScaleTo({size}: DetectionProjection): number {
-    return size / this.size;
+  effortScaleTo({parameters: {size}}: DetectionProjection): number {
+    return size / this.parameters.size;
   }
 
   discoveryProbability(effort: number): number {
-    return -Math.expm1(-this.rate * effort / this.size);
+    const {rate, size} = this.parameters;
+    return -Math.expm1(-rate * effort / size);
   }
 
   /** Project expected hidden needs and discoveries, excluding setup cost. */
@@ -83,7 +81,7 @@ export class DetectionProjection {
   }
 
   hiddenNeedsAfterDays({expectedHiddenNeeds, days}: {expectedHiddenNeeds: number; days: number}): number {
-    return expectedHiddenNeeds + this.dailyDecay * days;
+    return expectedHiddenNeeds + this.parameters.dailyDecay * days;
   }
 
   /** Remaining expected hidden needs under indefinitely sustained detection. */
@@ -96,7 +94,7 @@ export class DetectionProjection {
     if (expectedHiddenNeeds <= target + 1e-12) {
       return 0;
     }
-    if (this.size <= 0 || !this.possible) {
+    if (this.parameters.size <= 0 || !this.possible) {
       return Infinity;
     }
     const floor = this.minimumHiddenNeeds();
@@ -105,7 +103,7 @@ export class DetectionProjection {
     }
     return this.setupCost
         + Math.log((expectedHiddenNeeds
-          + this.dailyDecay * this.setupCost - floor)
+          + this.parameters.dailyDecay * this.setupCost - floor)
           / (target - floor)) / this.ratePerEffort
         + 1e-8;
   }
