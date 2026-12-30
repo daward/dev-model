@@ -8,7 +8,6 @@ export interface ReviewExecution {
   readonly channel: DetectionChannel;
   readonly state: Project;
   restoreComplexity(amount: number): NeedComplexity;
-  elapsed(): number;
   readonly listeners: readonly InvestmentListener<CodeReviewExecutedEvent, CodeReviewIdentifiedEvent>[];
 }
 
@@ -79,7 +78,7 @@ export class CodeReview implements ReviewInvestment {
     this.execution = execution;
     this.batch = {
       ...batch,
-      readyDay: batch.readyDay ?? execution.elapsed() + configuration.latency,
+      readyDay: batch.readyDay ?? execution.state.elapsedDays + configuration.latency,
     };
   }
 
@@ -116,7 +115,7 @@ export class CodeReview implements ReviewInvestment {
 
   availability(): InvestmentAvailability {
     const next = this.nextAvailability();
-    return next && next.day <= this.execution.elapsed() + 1e-9
+    return next && next.day <= this.execution.state.elapsedDays + 1e-9
         ? 'immediate' : 'unavailable';
   }
 

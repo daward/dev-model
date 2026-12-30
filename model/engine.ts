@@ -112,6 +112,8 @@ class Simulation {
       actualScope: configuration.project.actualScope,
       understoodScope: initialScope,
       completedWork: initialAccepted + initialPending,
+      // Older snapshots recorded expenditure but not elapsed time.
+      elapsedDays: snapshot?.elapsedDays ?? (snapshot?.expenditure ?? 0) / configuration.project.capacity,
       fixedScope,
       implementationIdentified: snapshot?.implementation?.added ?? 0,
       reviewsRequired: configuration.codeReview.required,
@@ -175,7 +177,6 @@ class Simulation {
       channel: channels[Channel.ExistingHow],
       state: this.project,
       restoreComplexity: amount => implementationFactory.restoreImplementation(amount).complexity,
-      elapsed: () => this.expenditure.elapsedDays,
       listeners: [this.expenditure, this.project, this.reviewReport],
     };
     const detectionExecution: DetectionExecution = {
@@ -214,8 +215,8 @@ class Simulation {
         questions: this.questionFactory,
       });
     }
-    this.queue.restoreAssignments({people: this.people, day: this.expenditure.elapsedDays});
-    for (const person of this.people) person.update(this.expenditure.elapsedDays);
+    this.queue.restoreAssignments({people: this.people, day: this.project.elapsedDays});
+    for (const person of this.people) person.update(this.project.elapsedDays);
     validateReviewConfiguration(configuration.codeReview);
     if (snapshot && !snapshot.implementation && this.project.unsubmittedWork > 1e-9) {
       throw Error('Snapshot must include active implementation need');
@@ -233,7 +234,7 @@ class Simulation {
         action,
         expenditure: this.expenditure.effort,
         ...progress,
-        day: this.expenditure.elapsedDays,
+        day: this.project.elapsedDays,
         ...(this.configuration.codeReview.required ? {pendingWork} : {}),
         ...this.project.confidenceState,
         ...this.alignmentReport.eventState(this.detectionReport.discoverySummary.discovered),
@@ -289,16 +290,16 @@ class Simulation {
           seed: this.seed,
         })
         : undefined;
-    const release = this.releaseReport.summarize(this.expenditure);
+    const release = this.releaseReport.summarize({effort: this.expenditure.effort, elapsedDays: this.project.elapsedDays});
     const timing = this.detectionReport.summarizeTiming();
-    const elapsed = this.expenditure.elapsedSinceStart;
+    const elapsed = this.project.elapsedSinceStart;
     const reviews = this.configuration.codeReview.required
         ? this.reviewReport.summarize({elapsedDays: elapsed, effort: this.expenditure.reviewEffort}) : undefined;
     const checkpoints = this.checkpoints.results;
     const confidenceDays = elapsed;
     const {discovered, ...discoverySummary} = this.detectionReport.discoverySummary;
     return {
-      days: this.expenditure.elapsedDays,
+      days: this.project.elapsedDays,
       people: this.people.map(person => person.snapshot()),
       expenditure: this.expenditure.summarize(this.configuration.project.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
@@ -318,7 +319,7 @@ class Simulation {
   }
 
   run(): SimulationResult {
-    this.queue.updateEconomicValue(this.expenditure.elapsedDays);
+    this.queue.updateEconomicValue(this.project.elapsedDays);
     this.log({action: 'initial', details: {daily: 1}});
     try {
       for (let step = 0; step < 100000 / WORK_INTERVAL; step++) {
@@ -343,7 +344,7 @@ class Simulation {
     this.checkpoints.observe(this.expenditure.effort);
     const atRelease = this.releasePolicy.readyForRelease({remainingWork: this.project.remainingWork, pendingWork: this.project.pendingWork});
     const needsDetection = !this.releasePolicy.meetsConfidence();
-    const day = this.expenditure.elapsedDays;
+    const day = this.project.elapsedDays;
     if (this.people.some(({investment}) => !investment)) {
       this.queue.assignAvailable({people: this.people, day, release: atRelease, allowOrdinary: needsDetection});
     }
@@ -380,7 +381,7 @@ class Simulation {
     this.detectionReport.observe({
       days: WORK_INTERVAL,
       action: () => {
-        this.expenditure.advanceInterval();
+        this.project.advanceInterval();
         this.reviewReport.observeInterval({days: WORK_INTERVAL, idle: !allocations.length, action: () => {
           const beforeInterval = this.expenditure.effort;
           for (const {investment, effort, people} of allocations) {
@@ -398,7 +399,7 @@ class Simulation {
           this.expenditure.recordIdle(Math.max(0, intervalCost - (this.expenditure.effort - beforeInterval)));
           for (const complete of this.completedThisInterval) complete();
           this.completedThisInterval.length = 0;
-          const end = this.expenditure.elapsedDays;
+          const end = this.project.elapsedDays;
           for (const person of this.people) person.update(end);
           this.queue.updateEconomicValue(end);
         }});
@@ -419,7 +420,11 @@ class Simulation {
   }
 
   private recordProgress(remainingWork: number): void {
-    this.releaseReport.observe({remainingWork, progress: this.expenditure, confidence: this.project});
+    this.releaseReport.observe({
+      remainingWork,
+      progress: {effort: this.expenditure.effort, elapsedDays: this.project.elapsedDays},
+      confidence: this.project,
+    });
     this.project.checkImplementationBalance();
 
   }

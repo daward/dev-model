@@ -1,4 +1,4 @@
-import {Channel, detectionChannels} from './common/types.js';
+import {Channel, detectionChannels, WORK_INTERVAL} from './common/types.js';
 import {channelRecord} from './common/channels.js';
 import type {DetectionChannel} from './detection/index.js';
 import type {ChannelValues, NeedFactory} from './common/types.js';
@@ -13,15 +13,17 @@ export interface ProjectConfig {
   readonly capacity: number;
 }
 
-/** A project owns its fixed target, current understanding and completed work. */
+/** A project owns its time, fixed target, current understanding and completed work. */
 export function createProject({
   actualScope, understoodScope: initialScope, completedWork: initialCompletedWork,
+  elapsedDays: initialDay = 0,
   fixedScope, implementationIdentified: initialIdentified, reviewsRequired,
   unsubmittedWork: initialUnsubmittedWork, totalBuiltUnits: initialBuiltUnits,
   nextBuildUnit: initialNextBuildUnit, carriedBuildRate: initialBuildRate,
   buildingMultiplier: calculateBuildingMultiplier, channels,
 }: {
   actualScope: number;
+  elapsedDays?: number;
   understoodScope: number;
   completedWork: number;
   fixedScope: boolean;
@@ -34,6 +36,7 @@ export function createProject({
   buildingMultiplier(index: number): number;
   channels: Readonly<ChannelValues<DetectionChannel>>;
 }): Project {
+  let day = initialDay;
   let understoodScope = initialScope;
   let completedWork = initialCompletedWork;
   let unsubmittedWork = initialUnsubmittedWork;
@@ -115,6 +118,15 @@ export function createProject({
   }
 
   return {
+    get elapsedDays() {
+      return day;
+    },
+    get elapsedSinceStart() {
+      return day - initialDay;
+    },
+    advanceInterval(): void {
+      day += WORK_INTERVAL;
+    },
     onIdentified(event: QuestionIdentifiedEvent | ImplementationIdentifiedEvent | CodeReviewIdentifiedEvent): void {
       if (event.kind === 'question') {
         const {question, invalidationAt} = event;
@@ -226,6 +238,7 @@ export function createProject({
         if (next !== undefined) detectionSchedule[id] = next;
       }
       return {
+        elapsedDays: day,
         // Retain the retired feedback slot in serialized snapshots.
         hiddenNeeds: [hidden[Channel.ExistingWhat], hidden[Channel.FutureWhat], 0,
           hidden[Channel.ExistingHow], hidden[Channel.FutureHow]],

@@ -379,7 +379,7 @@ export class DetectionChannel implements ChannelContract, Detection {
    * process preference, not an estimate of additional realized savings.
    */
   private scheduledDiscoveryValue(project: ResolutionContext): number {
-    return this.dueMilestone({project, day: this.lastUpdate ?? 0}) === undefined ? 0 :
+    return this.dueMilestone({project, day: this.execution!.state.elapsedDays}) === undefined ? 0 :
         project.understoodScope / this.configuration.buildingRate;
   }
 
@@ -590,7 +590,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       progress.found = (progress.found ?? 0) + found;
       if (finished) {
         const milestone = !execution.readyForRelease()
-            ? this.serviceMilestone({project: state.resolutionContext(), day: (this.lastUpdate ?? 0) + WORK_INTERVAL})
+            ? this.serviceMilestone({project: state.resolutionContext(), day: state.elapsedDays})
             : undefined;
         project.log({action: 'review', details: {channel: this.id, found: progress.found, cost: progress.spent ?? 0,
           ...(milestone !== undefined ? {milestone} : {})}});

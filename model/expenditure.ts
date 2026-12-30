@@ -1,15 +1,13 @@
 import {check} from './common/utils.js';
-import {Channel, WORK_INTERVAL} from './common/types.js';
+import {Channel} from './common/types.js';
 import {channelRecord, isExisting} from './common/channels.js';
 import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentStartedEvent, InvestmentListener, SimulationOptions, Snapshot, ResearchCheckpoint, SpendRequest} from './common/types.js';
 
-/** Tracks paid team capacity, productive effort and elapsed time. */
+/** Tracks paid team capacity and productive and idle effort. */
 export class Expenditure implements InvestmentListener {
   readonly limit: number;
   private readonly initialEffort: number;
-  private readonly initialDay: number;
   private spent: number;
-  private day: number;
   private firstBuild?: number;
   private resolutionSpent = 0;
   private buildingSpent = 0;
@@ -23,12 +21,11 @@ export class Expenditure implements InvestmentListener {
 
   constructor(
     {
-      configuration: {project: {capacity, actualScope}, implementation: {buildingRate}},
+      configuration: {project: {actualScope}, implementation: {buildingRate}},
       options: {budget, snapshot},
     }: {
       configuration: {
         readonly project: {
-          readonly capacity: number;
           readonly actualScope: number;
         };
         readonly implementation: {
@@ -40,9 +37,7 @@ export class Expenditure implements InvestmentListener {
   ) {
     this.limit = budget ?? 10 * actualScope / buildingRate;
     this.spent = snapshot?.expenditure ?? 0;
-    this.day = snapshot?.elapsedDays ?? this.spent / capacity;
     this.initialEffort = this.spent;
-    this.initialDay = this.day;
   }
 
   onSpent({kind, effort, channel}: InvestmentSpendEvent): void {
@@ -114,24 +109,16 @@ export class Expenditure implements InvestmentListener {
     return this.spent;
   }
 
-  get elapsedDays(): number {
-    return this.day;
-  }
-
   get effortSinceStart(): number {
     return this.spent - this.initialEffort;
-  }
-
-  get elapsedSinceStart(): number {
-    return this.day - this.initialDay;
   }
 
   onExecutionStarted({kind}: InvestmentStartedEvent): void {
     if (kind === 'implementation') this.firstBuild ??= this.spent;
   }
 
-  snapshot(): Pick<Snapshot, 'expenditure' | 'elapsedDays'> {
-    return {expenditure: this.spent, elapsedDays: this.day};
+  snapshot(): Pick<Snapshot, 'expenditure'> {
+    return {expenditure: this.spent};
   }
 
   checkpointState(): Pick<ResearchCheckpoint, 'expenditure' | 'buildingEffort' |
@@ -174,10 +161,6 @@ export class Expenditure implements InvestmentListener {
     this.spend({effort, work: () => {}});
     this.idleSpent += effort;
     this.today.idle += effort;
-  }
-
-  advanceInterval(): void {
-    this.day += WORK_INTERVAL;
   }
 
   finishDay() {

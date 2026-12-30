@@ -26,9 +26,12 @@ export const detectionChannels = [
   Channel.FutureHow,
 ] as const;
 
-/** The scope and completed implementation of a single project. */
+/** The time, scope and completed implementation of a single project. */
 export interface Project extends InvestmentListener<QuestionResolvedEvent | ImplementationExecutedEvent | CodeReviewExecutedEvent, QuestionIdentifiedEvent | ImplementationIdentifiedEvent | CodeReviewIdentifiedEvent> {
   readonly fixedScope: boolean;
+  readonly elapsedDays: number;
+  readonly elapsedSinceStart: number;
+  advanceInterval(): void;
   readonly existingConfidence: number;
   readonly futureConfidence: number;
   readonly confidenceState: {
@@ -94,7 +97,7 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   snapshot(): Pick<Snapshot, 'acceptedWork' | 'understoodScope' | 'knownNeeds' |
     'totalBuiltUnits' | 'nextBuildUnit' | 'unsubmittedReviewOpportunities' |
     'carriedBuildRate' | 'remainingImplementation' | 'pendingReviews' | 'unsubmittedWork' |
-    'hiddenNeeds' | 'detectionProgress' | 'detectionSchedule'> & {
+    'hiddenNeeds' | 'detectionProgress' | 'detectionSchedule' | 'elapsedDays'> & {
       implementations: ImplementationNeed[];
     };
   discoveryContext(): DiscoveryContext;
