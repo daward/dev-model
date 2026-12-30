@@ -314,6 +314,17 @@ export class DetectionChannel implements ChannelContract, Detection {
     return Math.min(capacity, progress.setupRemaining + progress.effortRemaining * this.allocatedScale);
   }
 
+  assignmentEffort(): number {
+    const progress = this.progress;
+    if (progress) {
+      return this.assignedPeople.length
+          ? Math.max(0, Math.min(WORK_INTERVAL,
+              progress.effortRemaining - this.assignedPeople.length * WORK_INTERVAL))
+          : progress.setupRemaining + progress.effortRemaining;
+    }
+    return this.selectedQuote ? this.setupCost + this.selectedQuote.effort : 0;
+  }
+
   marginalEconomicValue(): number {
     const execution = this.execution;
     const progress = this.progress;

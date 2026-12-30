@@ -6,7 +6,7 @@ import {migrateEnvironment} from '../dist/ui/configuration.js';
 import {questionStatistics} from '../dist/model/alignment-needs/index.js';
 import {near,simple} from './model-fixtures.mjs';
 
-test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.expenditure.total,a.expenditure.building+a.expenditure.existingDetection+a.expenditure.futureDetection+a.expenditure.resolution+a.reviews?.effort);near(a.reviews?.pendingWork,0);near(a.confidence.existing,a.confidence.existingWhat*a.confidence.existingHow);near(a.confidence.future,a.confidence.futureWhat*a.confidence.futureHow);assert.ok(a.confidence.existing>=p.CG-1e-8&&a.confidence.future>=p.CG-1e-8);});
+test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.expenditure.total,a.expenditure.building+a.expenditure.existingDetection+a.expenditure.futureDetection+a.expenditure.resolution+a.reviews?.effort+a.expenditure.idle);near(a.reviews?.pendingWork,0);near(a.confidence.existing,a.confidence.existingWhat*a.confidence.existingHow);near(a.confidence.future,a.confidence.futureWhat*a.confidence.futureHow);assert.ok(a.confidence.existing>=p.CG-1e-8&&a.confidence.future>=p.CG-1e-8);});
 
 test('optional review and single-person validation',()=>{const p=config({...simple,reviewRequired:false,R:1});const r=simulate(p,1);near(r.expenditure.total,10);near(r.days,10);assert.throws(()=>simulate(config({...simple,R:1}),1),/invalid review configuration/);});
 
@@ -22,7 +22,7 @@ test('wrong what and how decisions invalidate actual work according to their own
   near(a.implementation.invalidatedWork,isWhat?1:100);near(b.implementation.invalidatedWork,isWhat?100:1);
   near(a.expenditure.building,a.implementation.invalidatedWork);near(b.expenditure.building,b.implementation.invalidatedWork);
   near(a.implementation.acceptedWork,100);near(b.implementation.acceptedWork,100);
-  near(a.expenditure.total,a.expenditure.building+a.expenditure.resolution);near(b.expenditure.total,b.expenditure.building+b.expenditure.resolution);
+  near(a.expenditure.total,a.expenditure.building+a.expenditure.resolution+a.expenditure.idle);near(b.expenditure.total,b.expenditure.building+b.expenditure.resolution+b.expenditure.idle);
  }
 });
 
@@ -30,7 +30,7 @@ test('resolution work depends only on appropriate complexity and relevant size',
 
 test('one scope magnitude scales expected absolute scope changes in every channel',()=>{for(const j of [0,1,2,3,4]){const normal=questionStatistics(resolveConfiguration(config({scope_change_magnitude:1})).resolution,j),large=questionStatistics(resolveConfiguration(config({scope_change_magnitude:2})).resolution,j),zero=questionStatistics(resolveConfiguration(config({scope_change_magnitude:0})).resolution,j);near(large.expectedAbsoluteScopeCorrection,normal.expectedAbsoluteScopeCorrection*2);near(zero.expectedAbsoluteScopeCorrection,0);near(large.consequenceProbability,normal.consequenceProbability);}});
 
-test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.release?.implementationEffort,first.expenditure);near(r.release?.panicEffort,r.expenditure.total-first.expenditure);near(r.release?.panicPercentage,100*(r.expenditure.total-first.expenditure)/(p.T0/p.kB));assert.ok(r.release?.panicDays>=0);});
+test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.release?.implementationEffort,first.day*p.R);near(r.release?.panicEffort,r.expenditure.total-r.release?.implementationEffort);near(r.release?.panicPercentage,100*(r.expenditure.total-r.release?.implementationEffort)/(p.T0/p.kB));assert.ok(r.release?.panicDays>=0);});
 
 test('actual scope remains fixed across discovery and resolution',()=>{
  const p=config({...simple,T0:104,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
@@ -40,7 +40,7 @@ test('actual scope remains fixed across discovery and resolution',()=>{
  assert.ok(r.events.some(e=>e.action==='review'));
  assert.ok(r.events.every(e=>e.actualScope===104));
  near(r.implementation.actual?.scope,104);
- near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution);
+ near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.expenditure.idle);
 });
 
 test('future examination uses realized remaining work while selection uses the existing estimate',()=>{

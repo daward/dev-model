@@ -24,7 +24,7 @@ test('progress examination starts once per milestone, not on every build or rewo
  if(e.action==='build')assert.equal(active,false);
  }
  assert.equal(active,false);assert.ok(r.confidence.existing>=p.CG-1e-8&&r.confidence.future>=p.CG-1e-8);
- near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.reviews?.effort);
+ near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.reviews?.effort+r.expenditure.idle);
 });
 
 test('100 percent schedule permits only initial discretionary examination and normal release',()=>{

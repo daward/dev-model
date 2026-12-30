@@ -2,7 +2,7 @@ import {activityTrace,type ActivityRun} from './activity.js';
 import { simulate, type Event } from '../model.js';
 import { scenarioConfig, type Job } from './configuration.js';
 import { forecastSchedule, type ForecastObservation } from './forecast-charts.js';
-export type Run = { scenario: number; seed: number; complete: boolean; effort?: number; days?: number; rework?: number; qa?: number; open?: number; questions?: number; reviews?: number; build?: number; detection?: number; resolution?: number; other?: number; reviewEffort?:number; idleDays?:number; meanPending?:number; error?: number; width?: number; coverage?: number; branchCompletion?: number; events?: Event[]; comparison?: Event[]; forecastSamples?: number[]; forecastAt?: number; evolution?: ForecastObservation[]; reason?: string; activity?:ActivityRun };
+export type Run = { scenario: number; seed: number; complete: boolean; effort?: number; days?: number; rework?: number; qa?: number; open?: number; questions?: number; reviews?: number; build?: number; detection?: number; resolution?: number; idle?: number; reviewEffort?:number; idleDays?:number; meanPending?:number; error?: number; width?: number; coverage?: number; branchCompletion?: number; events?: Event[]; comparison?: Event[]; forecastSamples?: number[]; forecastAt?: number; evolution?: ForecastObservation[]; reason?: string; activity?:ActivityRun };
 export function executeExperiment(j:Job, emit:(row:Run)=>void):void {
  for(let s=0;s<j.scenarios.length;s++){
    const p=scenarioConfig(j,j.scenarios[s]),budget=(j.expenditure_multiplier??10)*p.T0/p.kB;
@@ -34,9 +34,7 @@ export function executeExperiment(j:Job, emit:(row:Run)=>void):void {
          reviewEffort,
          idleDays: reviews?.idleDays ?? 0,
          meanPending: reviews?.meanPending ?? 0,
-         other: Math.max(0, expenditure.total - expenditure.building -
-             expenditure.existingDetection - expenditure.futureDetection -
-             expenditure.resolution - reviewEffort),
+         idle: expenditure.idle,
          error: usable ? Math.abs(expenditure.total - f.meanEffort) : undefined,
          width: usable ? f.upperEffort - f.lowerEffort : undefined,
          coverage: usable ? Number(expenditure.total >= f.lowerEffort &&

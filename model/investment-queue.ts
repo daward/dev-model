@@ -69,7 +69,9 @@ export class InvestmentQueue {
     if (investment.assignedPeople.length) {
       if (release && !allowOrdinary) return undefined;
       const value = investment.marginalEconomicValue?.() ?? -Infinity;
-      return value > 0 ? {investment, rank: 2, value} : undefined;
+      // Release values are savings per effort, not net person-days.
+      if (release) return value > 0 ? {investment, rank: 2, value} : undefined;
+      return this.optionalCandidate(investment, value);
     }
     const availability = investment.availability();
     if (availability === 'unavailable') return undefined;
@@ -78,9 +80,17 @@ export class InvestmentQueue {
     if (releaseValue !== undefined) return {investment, rank: 1, value: releaseValue};
     if (release && !allowOrdinary) return undefined;
     const value = investment.economicValue();
-    if (value === -Infinity || (availability === 'optional' && value <= 0)) return undefined;
-    return {investment, rank: availability === 'optional' ? 2 :
-      availability === 'required' ? 3 : 4, value};
+    if (availability === 'optional') return this.optionalCandidate(investment, value);
+    if (value === -Infinity) return undefined;
+    return {investment, rank: availability === 'required' ? 3 : 4, value};
+  }
+
+  private optionalCandidate(investment: Investment, value: number):
+      {investment: Investment; rank: number; value: number} | undefined {
+    if (value > 0) return {investment, rank: 2, value};
+    // An otherwise idle person costs one person-day per person-day committed.
+    if (value > -investment.assignmentEffort()) return {investment, rank: 5, value};
+    return undefined;
   }
 
   immediate(): Investment | undefined {
@@ -103,7 +113,8 @@ export class InvestmentQueue {
     return this.immediate() ??
         (allowOptional ? this.bestAvailable('optional', 0) : undefined) ??
         this.bestAvailable('required') ??
-        this.bestAvailable('fallback');
+        this.bestAvailable('fallback') ??
+        (allowOptional ? this.bestAvailable('optional', -Infinity, true) : undefined);
   }
 
   /** Select required release work using the investments’ own release values. */
@@ -128,6 +139,7 @@ export class InvestmentQueue {
   private bestAvailable(
     availability: InvestmentAvailability,
     minimumValue = -Infinity,
+    compareWithIdle = false,
   ): Investment | undefined {
     let selected: Investment | undefined;
     let highest = minimumValue;
@@ -136,7 +148,7 @@ export class InvestmentQueue {
         continue;
       }
       const value = investment.economicValue();
-      if (value > highest) {
+      if (value > highest && (!compareWithIdle || value > -investment.assignmentEffort())) {
         selected = investment;
         highest = value;
       }

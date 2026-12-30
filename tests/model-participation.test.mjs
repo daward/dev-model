@@ -13,6 +13,7 @@ test('free people receive marginal assignments; existing commitments are not rec
     canAssign() { return this.assignedPeople.length < limit; },
     assign(person) { this.assignedPeople.push(person); },
     intervalCapacity: () => 1/32,
+    assignmentEffort: () => 1/32,
     availability: () => 'optional',
     economicValue() { evaluations++; return values[0]; },
     marginalEconomicValue() { evaluations++; return values[this.assignedPeople.length] ?? 0; },
@@ -36,6 +37,30 @@ test('free people receive marginal assignments; existing commitments are not rec
   assert.equal(queue.assignAvailable(people,1/32,false,true),1);
   assert.equal(people[1].investment,second);
   assert.deepEqual(detection.assignedPeople,[0,2]);
+});
+
+test('optional work competes with paid idle capacity over the assignment', () => {
+  const queue = new InvestmentQueue();
+  const item = (availability, value, effort, marginal = -Infinity) => ({
+    kind: 'detection', assignedPeople: [],
+    availability: () => availability, economicValue: () => value,
+    assignmentEffort() { return this.assignedPeople.length ? 1/32 : effort; },
+    marginalEconomicValue: () => marginal,
+    canAssign(person) { return this.assignedPeople.length < 2 && !this.assignedPeople.includes(person); },
+    assign(person) { this.assignedPeople.push(person); },
+  });
+  const build = item('fallback', 0, 1);
+  const useful = item('optional', -.6, 1, -.02);
+  const costly = item('optional', -.1, .05);
+  const tie = item('optional', -1, 1);
+  for (const investment of [useful, costly, tie, build]) queue.add(investment);
+  const people = Array.from({length: 4}, (_, id) => new Person(id, false));
+  assert.equal(queue.assignAvailable(people, 0, false, true), 3);
+  assert.equal(people[0].investment, build);
+  assert.deepEqual(useful.assignedPeople, [1, 2]);
+  assert.equal(people[3].investment, undefined);
+  assert.deepEqual(costly.assignedPeople, []);
+  assert.deepEqual(tie.assignedPeople, []);
 });
 
 test('quarter-hour execution retains people, serial setup, independent review and partial work', () => {
@@ -69,6 +94,8 @@ test('quarter-hour execution retains people, serial setup, independent review an
   assert.ok(maxActive>1);
   assert.equal(result.days*32,Math.round(result.days*32));
   assert.ok(result.events.filter(e=>e.action==='code_review').every(e=>e.author>=0&&e.reviewer>=0&&e.author!==e.reviewer));
+  assert.ok(result.expenditure.idle>0);
+  assert.ok(Math.abs(result.expenditure.total-p.R*result.days)<1e-8);
   const personEffort=result.people.reduce((sum,p)=>sum+Object.values(p.effort).reduce((a,b)=>a+b,0),0);
   assert.ok(Math.abs(personEffort-result.expenditure.total)<1e-8);
   for(const person of result.people){
@@ -83,8 +110,8 @@ test('quarter-hour execution retains people, serial setup, independent review an
   for(const [i,day] of days.entries()){
     assert.equal(day.day,Math.min(i+1,result.days));
     const effort=day.expenditure-previous;
-    assert.ok(effort<=p.R*day.duration+1e-8 && effort<=day.allocated+1e-8);
-    assert.ok(Math.abs(effort-['building','resolution','review','existingWhat','futureWhat','existingHow','futureHow'].reduce((sum,k)=>sum+day[k],0))<1e-8);
+    assert.ok(Math.abs(effort-p.R*day.duration)<1e-8 && effort-day.idle<=day.allocated+1e-8);
+    assert.ok(Math.abs(effort-['building','resolution','review','existingWhat','futureWhat','existingHow','futureHow','idle'].reduce((sum,k)=>sum+day[k],0))<1e-8);
     previous=day.expenditure;
   }
   assert.ok(Math.abs(result.reviews.pendingWork)<1e-8);

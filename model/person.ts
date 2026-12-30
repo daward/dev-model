@@ -6,7 +6,7 @@ export class Person {
   private current?: Investment;
   private active?: Participation;
   private readonly effort: PersonSnapshot['effort'] = {
-    implementation: 0, question: 0, detection: 0, codeReview: 0,
+    implementation: 0, question: 0, detection: 0, codeReview: 0, idle: 0,
   };
   private assignments = 0;
   private readonly history: Participation[] = [];
@@ -46,6 +46,10 @@ export class Person {
     if (!active) throw Error('effort without assignment');
     active.effort += effort;
     this.effort[active.kind] += effort;
+  }
+
+  recordIdle(effort: number): void {
+    this.effort.idle += effort;
   }
 
   update(day: number): void {

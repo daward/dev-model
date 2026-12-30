@@ -86,6 +86,8 @@ export interface Investment {
   assign(person: number): void;
   /** Maximum person-days its assigned people can use in this interval. */
   intervalCapacity(): number;
+  /** Estimated effort of the proposed assignment (person-days). */
+  assignmentEffort(): number;
   /** Incremental value of admitting another person to an already staffed investment. */
   marginalEconomicValue?(): number;
   identified?(restored?: boolean): void;
@@ -461,6 +463,7 @@ export interface ExpenditureSummary {
   limit: number;
   building: number;
   resolution: number;
+  idle: number;
   existingDetection: number;
   futureDetection: number;
   existingWhatDetection: number;
@@ -594,7 +597,7 @@ export interface Participation {
 
 export interface PersonSnapshot {
   id: number;
-  effort: Record<InvestmentSpendEvent['kind'], number>;
+  effort: Record<InvestmentSpendEvent['kind'] | 'idle', number>;
   assignments: number;
   active?: Participation;
   history?: Participation[];

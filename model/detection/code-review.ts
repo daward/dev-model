@@ -125,6 +125,10 @@ export class CodeReview implements ReviewInvestment {
 
   updateEconomicValue(_day: number): void {}
 
+  assignmentEffort(): number {
+    return this.remainingCost();
+  }
+
   intervalCapacity(): number {
     return Math.min(WORK_INTERVAL, this.remainingCost());
   }

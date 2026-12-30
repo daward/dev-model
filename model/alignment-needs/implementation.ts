@@ -227,9 +227,13 @@ class Implementation implements ImplementationNeed {
 
   updateEconomicValue(_day: number): void {}
 
+  assignmentEffort(): number {
+    return this.remaining * this.buildingCost / this.amount *
+        (this.#execution?.multiplier() ?? 1);
+  }
+
   intervalCapacity(): number {
-    return Math.min(WORK_INTERVAL, this.remaining * this.buildingCost / this.amount *
-        (this.#execution?.multiplier() ?? 1));
+    return Math.min(WORK_INTERVAL, this.assignmentEffort());
   }
 
   execute(project: InvestmentContext, allocation = this.intervalCapacity()): void {

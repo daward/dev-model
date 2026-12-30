@@ -3,7 +3,7 @@ import {Channel, WORK_INTERVAL} from './common/types.js';
 import {channelRecord, isExisting} from './common/channels.js';
 import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentListener, SimulationOptions} from './common/types.js';
 
-/** Tracks paid effort and elapsed time, including unpaid waiting. */
+/** Tracks paid team capacity, productive effort and elapsed time. */
 export class Expenditure implements InvestmentListener {
   readonly limit: number;
   private readonly capacity: number;
@@ -15,9 +15,10 @@ export class Expenditure implements InvestmentListener {
   private resolutionSpent = 0;
   private buildingSpent = 0;
   private reviewSpent = 0;
+  private idleSpent = 0;
   private readonly detectionByChannel = channelRecord(() => 0);
   private existingDetectionSpent = 0;
-  private today = {building: 0, resolution: 0, review: 0,
+  private today = {building: 0, resolution: 0, review: 0, idle: 0,
     existingWhat: 0, futureWhat: 0, existingHow: 0, futureHow: 0};
   private futureDetectionSpent = 0;
 
@@ -100,7 +101,7 @@ export class Expenditure implements InvestmentListener {
   checkAccounting(): void {
     check(Math.abs(this.effortSinceStart - this.buildingSpent -
         this.existingDetectionSpent - this.futureDetectionSpent -
-        this.resolutionSpent - this.reviewSpent) < 1e-6, 'accounting');
+        this.resolutionSpent - this.reviewSpent - this.idleSpent) < 1e-6, 'accounting');
   }
 
   get resolutionEffort(): number {
@@ -133,6 +134,7 @@ export class Expenditure implements InvestmentListener {
       limit: this.limit,
       building: this.buildingSpent,
       resolution: this.resolutionSpent,
+      idle: this.idleSpent,
       ...this.detectionEffort,
       beforeFirstBuild: this.firstBuild ?? 0,
       ...(remainingBuildEffort !== undefined ? {
@@ -150,13 +152,19 @@ export class Expenditure implements InvestmentListener {
     return result;
   }
 
+  recordIdle(effort: number): void {
+    this.spend(effort, () => {});
+    this.idleSpent += effort;
+    this.today.idle += effort;
+  }
+
   advanceInterval(): void {
     this.day += WORK_INTERVAL;
   }
 
   finishDay() {
     const effort = this.today;
-    this.today = {building: 0, resolution: 0, review: 0,
+    this.today = {building: 0, resolution: 0, review: 0, idle: 0,
       existingWhat: 0, futureWhat: 0, existingHow: 0, futureHow: 0};
     return effort;
   }

@@ -409,26 +409,35 @@ class Simulation {
       this.finishReport();
       return this.result(true);
     }
-    let budget = Math.max(0, this.expenditure.limit - this.expenditure.effort);
-    if (budget <= 1e-9) throw Error('resource limit');
+    const intervalCost = this.people.length * WORK_INTERVAL;
+    if (this.expenditure.effort + intervalCost > this.expenditure.limit + 1e-8) {
+      throw Error('resource limit');
+    }
     if (!groups.size && !this.queue.nextAvailability() &&
         !Number.isFinite(this.detectionPolicy.nextTime)) {
       throw Error(atRelease ? 'resource limit' : 'building requires detected implementation work');
     }
     const allocations = Array.from(groups, ([investment, people]) => {
-      const effort = Math.min(budget, people.length * WORK_INTERVAL, investment.intervalCapacity());
-      budget -= effort;
+      const effort = Math.min(people.length * WORK_INTERVAL, investment.intervalCapacity());
       return {investment, people, effort};
     });
     this.detectionReport.observe(WORK_INTERVAL, () => {
       this.expenditure.advanceInterval();
       this.reviewReport.observeInterval(WORK_INTERVAL, !allocations.length, () => {
+        const beforeInterval = this.expenditure.effort;
         for (const {investment, effort, people} of allocations) {
           const before = this.expenditure.effort;
           investment.execute(this.investmentContext, effort);
           const spent = this.expenditure.effort - before;
-          for (const person of people) person.record(spent / people.length);
+          for (const person of people) {
+            person.record(spent / people.length);
+            person.recordIdle(Math.max(0, WORK_INTERVAL - spent / people.length));
+          }
         }
+        for (const person of this.people) {
+          if (!person.investment) person.recordIdle(WORK_INTERVAL);
+        }
+        this.expenditure.recordIdle(Math.max(0, intervalCost - (this.expenditure.effort - beforeInterval)));
         for (const complete of this.completedThisInterval) complete();
         this.completedThisInterval.length = 0;
         const end = this.expenditure.elapsedDays;

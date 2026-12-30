@@ -237,6 +237,10 @@ class Question implements EstimatedQuestion {
 
   updateEconomicValue(_day: number): void {}
 
+  assignmentEffort(): number {
+    return this.cost();
+  }
+
   intervalCapacity(): number {
     return Math.min(WORK_INTERVAL, this.cost());
   }
