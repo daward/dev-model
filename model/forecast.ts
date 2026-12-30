@@ -10,7 +10,7 @@ import type {Forecast, ForecastOptions, Snapshot, Options, Result, SimulationRes
 function forecastConfig(
   {
     configuration,
-    snapshot: {understoodScope, hiddenNeeds, knownNeeds},
+    snapshot: {understoodScope, hiddenNeeds: confidenceDeficits, knownNeeds},
     expectedScopeCorrection,
   }: {
     configuration: ModelConfiguration;
@@ -22,7 +22,7 @@ function forecastConfig(
     return configuration;
   }
   const discovered = sum(knownNeeds.map(({scopeCorrection}) => scopeCorrection));
-  const undiscovered = sum([Channel.ExistingWhat, Channel.FutureWhat].map(channel => hiddenNeeds[channel]
+  const undiscovered = sum([Channel.ExistingWhat, Channel.FutureWhat].map(channel => confidenceDeficits[channel]
     * expectedScopeCorrection(channel)));
   const gap = discovered < 0
     ? Math.min(discovered, discovered + undiscovered)
@@ -118,7 +118,7 @@ function sampleForecast(
 function summarizeForecast(
   {
     configuration: {codeReview},
-    snapshot: {acceptedWork, hiddenNeeds, expenditure, unsubmittedWork, pendingReviews},
+    snapshot: {acceptedWork, hiddenNeeds: confidenceDeficits, expenditure, unsubmittedWork, pendingReviews},
     samples: {effort, days},
     options: {checkpoint, budget},
   }: {
@@ -136,13 +136,13 @@ function summarizeForecast(
     acceptedWork,
     expenditure,
     existingConfidence: Math.exp(-(
-      hiddenNeeds[Channel.ExistingWhat] + hiddenNeeds[Channel.ExistingHow])),
+      confidenceDeficits[Channel.ExistingWhat] + confidenceDeficits[Channel.ExistingHow])),
     futureConfidence: Math.exp(-(
-      hiddenNeeds[Channel.FutureWhat] + hiddenNeeds[Channel.FutureHow])),
-    existingWhatConfidence: Math.exp(-hiddenNeeds[Channel.ExistingWhat]),
-    existingHowConfidence: Math.exp(-hiddenNeeds[Channel.ExistingHow]),
-    futureWhatConfidence: Math.exp(-hiddenNeeds[Channel.FutureWhat]),
-    futureHowConfidence: Math.exp(-hiddenNeeds[Channel.FutureHow]),
+      confidenceDeficits[Channel.FutureWhat] + confidenceDeficits[Channel.FutureHow])),
+    existingWhatConfidence: Math.exp(-confidenceDeficits[Channel.ExistingWhat]),
+    existingHowConfidence: Math.exp(-confidenceDeficits[Channel.ExistingHow]),
+    futureWhatConfidence: Math.exp(-confidenceDeficits[Channel.FutureWhat]),
+    futureHowConfidence: Math.exp(-confidenceDeficits[Channel.FutureHow]),
     meanEffort: sum(effort.map(value => Math.min(budget, value))) / branches,
     lowerEffort: effort[lowerIndex],
     upperEffort: effort[upperIndex],

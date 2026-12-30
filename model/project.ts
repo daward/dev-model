@@ -234,7 +234,7 @@ export function createProject({
     },
     snapshot() {
       const needs = implementationNeeds();
-      const hidden = this.hiddenNeeds;
+      const deficits = this.confidenceDeficits;
       const detectionSchedule: Partial<ChannelValues<number>> = {};
       for (const id of detectionChannels) {
         const next = channels[id].snapshotSchedule();
@@ -243,8 +243,8 @@ export function createProject({
       return {
         elapsedDays: day,
         // Retain the retired feedback slot in serialized snapshots.
-        hiddenNeeds: [hidden[Channel.ExistingWhat], hidden[Channel.FutureWhat], 0,
-          hidden[Channel.ExistingHow], hidden[Channel.FutureHow]],
+        hiddenNeeds: [deficits[Channel.ExistingWhat], deficits[Channel.FutureWhat], 0,
+          deficits[Channel.ExistingHow], deficits[Channel.FutureHow]],
         detectionProgress: Object.fromEntries(detectionChannels.map(id =>
           [id, channels[id].snapshotProgress()])),
         detectionSchedule: Object.keys(detectionSchedule).length ? detectionSchedule : undefined,
@@ -317,8 +317,8 @@ export function createProject({
         futureHowConfidence: channels[Channel.FutureHow].confidence,
       };
     },
-    get hiddenNeeds() {
-      return channelRecord(channel => channels[channel].expectedHiddenNeeds);
+    get confidenceDeficits() {
+      return channelRecord(channel => channels[channel].confidenceDeficit);
     },
     get actualScope() {
       return actualScope;
@@ -358,9 +358,9 @@ export function createProject({
         questions: Pick<NeedFactory, 'questionStatistics'>;
       }): void {
       // Preserve the historical prior: future-what contributes expected scope correction.
-      const futureWhat = channels[Channel.FutureWhat].expectedHiddenNeeds;
+      const futureWhat = channels[Channel.FutureWhat].confidenceDeficit;
       const expectedCorrection = futureWhat * questions.questionStatistics(Channel.FutureWhat).expectedScopeCorrection;
-      const scopeKnown = channels[Channel.ExistingWhat].expectedHiddenNeeds + futureWhat <= 1e-12;
+      const scopeKnown = channels[Channel.ExistingWhat].confidenceDeficit + futureWhat <= 1e-12;
       const scope = explicitScope ?? Math.max(
           this.acceptedWork, actualScope - expectedCorrection);
       check(Number.isFinite(scope) && scope >= this.acceptedWork, 'invalid initial understood scope');

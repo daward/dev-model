@@ -20,15 +20,15 @@ export interface Config {
   I0: number;
   /** Optional starting team estimate; T0 is the fixed true scope in fixed_scope mode. */
   initial_understood_scope?: number;
-  /** Initial existing-work confidence; null derives it from hidden-need density. */
+  /** Initial existing-work confidence; null derives it from the initial confidence-deficit density. */
   CI0: number | null;
-  /** Initial future-work confidence; null derives it from hidden-need density. */
+  /** Initial future-work confidence; null derives it from the initial confidence-deficit density. */
   CF0: number | null;
   /** Required release confidence for existing and future work. */
   CG: number;
   /** Implementation units built per person-day. */
   kB: number;
-  /** Fraction of hidden needs discovered in one active person-day at reference scope/complexity. */
+  /** Fraction of the confidence deficit removed by one active person-day at reference scope/complexity. */
   kD: number;
   /** Override of detection effectiveness for existing work. */
   kDI?: number;
@@ -69,7 +69,7 @@ export interface Config {
   thetaFH?: number;
   /** Resolution sensitivity (inverse priority). */
   thetaR: number;
-  /** Initial expected hidden needs per implementation unit. */
+  /** Initial confidence deficit (-log confidence) per implementation unit. */
   density: number;
   /** Multiplier of the historical scope-correction distribution. */
   scope_change_magnitude: number;

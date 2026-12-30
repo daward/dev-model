@@ -38,10 +38,10 @@ interface QuestionDiscovery {
 
 interface InitialExposure {
   readonly scope: number;
-  readonly expectedHiddenNeeds?: number;
+  readonly confidenceDeficit?: number;
 }
 
-/** A source of hidden alignment needs and the capability to discover them. */
+/** Maintains confidence in an area of the project and detects alignment needs. */
 export class DetectionChannel implements ChannelContract, Investment {
   private execution?: DetectionExecution;
   // Undefined: not evaluated this interval; null: no available quote.
@@ -57,9 +57,10 @@ export class DetectionChannel implements ChannelContract, Investment {
   private readonly dailyDecay: number;
   private readonly incidentalRate: number;
   private companion?: DetectionChannel;
-  // What and how share the initial and newly accumulated hidden needs.
+  // What and how share the initial confidence deficit and subsequent decay.
   private readonly share = 0.5;
-  private hiddenNeedExpectation: number;
+  /** Negative log confidence; also used as the discovery-process mean. */
+  private deficit: number;
   private readonly questionDiscovery: QuestionDiscovery;
   private readonly feedbackDiscovery?: QuestionDiscovery;
   private readonly implementationRandom?: Random;
@@ -68,7 +69,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     {
       configuration,
       id,
-      initial: {expectedHiddenNeeds, scope},
+      initial: {confidenceDeficit, scope},
       seed = 0,
     }: {
       configuration: DetectionChannelConfig;
@@ -112,8 +113,8 @@ export class DetectionChannel implements ChannelContract, Investment {
     this.dailyDecay = this.share * dailyDecay;
     this.incidentalRate = incidentalRate
         ?? (this.rate * incidentalScale);
-    this.hiddenNeedExpectation = expectedHiddenNeeds
-        ?? this.initialNeeds({confidence: initialConfidence, scope});
+    this.deficit = confidenceDeficit
+        ?? this.initialDeficit({confidence: initialConfidence, scope});
   }
 
   /** Realize discoveries in order, preserving the process for each source. */
@@ -165,8 +166,8 @@ export class DetectionChannel implements ChannelContract, Investment {
 
   /** Discover existing uncertainty through implementation or review feedback. */
   discoverFeedback({probability, project}: {probability: number; project: InvestmentContext}): number {
-    const expected = this.hiddenNeedExpectation * probability;
-    this.hiddenNeedExpectation -= expected;
+    const expected = this.deficit * probability;
+    this.deficit -= expected;
     return this.discoverQuestions({expected, source: DiscoverySource.Feedback, project});
   }
 
@@ -192,7 +193,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     return this.questionDiscovery.discovered;
   }
 
-  private initialNeeds({confidence, scope}: {confidence: number | null; scope: number}): number {
+  private initialDeficit({confidence, scope}: {confidence: number | null; scope: number}): number {
     return confidence === null
         ? this.share * (this.configuration.density * scope)
         : this.share * -Math.log(confidence);
@@ -202,17 +203,17 @@ export class DetectionChannel implements ChannelContract, Investment {
     return this.configuration.questionComplexity;
   }
 
-  get expectedHiddenNeeds(): number {
-    return this.hiddenNeedExpectation;
+  get confidenceDeficit(): number {
+    return this.deficit;
   }
 
   get confidence(): number {
-    return Math.exp(-this.hiddenNeedExpectation);
+    return Math.exp(-this.deficit);
   }
 
-  confidenceWith({hiddenNeedExpectation}: DetectionChannel): number {
+  confidenceWith({deficit}: DetectionChannel): number {
     return Math.exp(-(
-        this.hiddenNeedExpectation + hiddenNeedExpectation));
+        this.deficit + deficit));
   }
 
   private detectionSize(scope: number): number {
@@ -224,78 +225,78 @@ export class DetectionChannel implements ChannelContract, Investment {
     return this.rate / this.detectionSize(Math.max(0, this.scope));
   }
 
-  /** Hypothetical uncertainty after detection, without changing this channel. */
+  /** Forecast confidence deficit and expected discoveries without changing this channel. */
   forecastDetection({
-    expectedHiddenNeeds, effort, includeDecay = true, scope = Math.max(0, this.scope),
+    confidenceDeficit, effort, includeDecay = true, scope = Math.max(0, this.scope),
   }: {
-    expectedHiddenNeeds: number;
+    confidenceDeficit: number;
     effort: number;
     includeDecay?: boolean;
     scope?: number;
-  }): {remainingHiddenNeeds: number; expectedDiscoveries: number} {
+  }): {remainingConfidenceDeficit: number; expectedDiscoveries: number} {
     const rate = this.rate / this.detectionSize(scope);
     const decay = includeDecay ? this.dailyDecay / this.configuration.capacity : 0;
     if (rate === 0) {
-      return {remainingHiddenNeeds: expectedHiddenNeeds + decay * effort, expectedDiscoveries: 0};
+      return {remainingConfidenceDeficit: confidenceDeficit + decay * effort, expectedDiscoveries: 0};
     }
     const probability = -Math.expm1(-rate * effort);
-    const remainingHiddenNeeds = expectedHiddenNeeds * (1 - probability) + decay / rate * probability;
+    const remainingConfidenceDeficit = confidenceDeficit * (1 - probability) + decay / rate * probability;
     return {
-      remainingHiddenNeeds,
-      expectedDiscoveries: Math.max(0, expectedHiddenNeeds + decay * effort - remainingHiddenNeeds),
+      remainingConfidenceDeficit,
+      expectedDiscoveries: Math.max(0, confidenceDeficit + decay * effort - remainingConfidenceDeficit),
     };
   }
 
-  hiddenNeedsAfterWaiting({expectedHiddenNeeds, effort}: {expectedHiddenNeeds: number; effort: number}): number {
-    return expectedHiddenNeeds + this.dailyDecay / this.configuration.capacity * effort;
+  confidenceDeficitAfterWaiting({confidenceDeficit, effort}: {confidenceDeficit: number; effort: number}): number {
+    return confidenceDeficit + this.dailyDecay / this.configuration.capacity * effort;
   }
 
-  hiddenNeedsAfterDays({expectedHiddenNeeds, days}: {expectedHiddenNeeds: number; days: number}): number {
-    return expectedHiddenNeeds + this.dailyDecay * days;
+  confidenceDeficitAfterDays({confidenceDeficit, days}: {confidenceDeficit: number; days: number}): number {
+    return confidenceDeficit + this.dailyDecay * days;
   }
 
   /** Effort to reach a local target, including setup and decay during setup. */
-  private effortToReach({expectedHiddenNeeds, target}: {expectedHiddenNeeds: number; target: number}): number {
-    if (expectedHiddenNeeds <= target + 1e-12) return 0;
+  private effortToReach({confidenceDeficit, target}: {confidenceDeficit: number; target: number}): number {
+    if (confidenceDeficit <= target + 1e-12) return 0;
     const rate = this.ratePerEffort;
     if (!(rate > 0)) return Infinity;
     const floor = (this.dailyDecay / this.configuration.capacity) / rate;
     if (floor >= target) return Infinity;
     const {setupCost} = this.configuration;
-    return setupCost + Math.log((expectedHiddenNeeds + this.dailyDecay * setupCost - floor)
+    return setupCost + Math.log((confidenceDeficit + this.dailyDecay * setupCost - floor)
         / (target - floor)) / rate + 1e-8;
   }
 
   /** Outstanding effort without further decay, for the release obligation. */
-  effortWithoutDecay({hiddenNeeds, target}: {hiddenNeeds: number; target: number}): number {
-    if (hiddenNeeds <= target + 1e-12) return 0;
+  effortWithoutDecay({confidenceDeficit, target}: {confidenceDeficit: number; target: number}): number {
+    if (confidenceDeficit <= target + 1e-12) return 0;
     const rate = this.ratePerEffort;
     return target <= 0 || !(rate > 0) ? Infinity
-        : this.configuration.setupCost + Math.log(hiddenNeeds / target) / rate;
+        : this.configuration.setupCost + Math.log(confidenceDeficit / target) / rate;
   }
 
   private durations(rate: number): number[] {
     return [0.125, 0.25, 0.5, 1, 2, 4].map(factor => factor / rate);
   }
 
-  private estimate({expectedHiddenNeeds, effort, cost}: {
-    expectedHiddenNeeds: number; effort: number; cost: number;
+  private estimate({confidenceDeficit, effort, cost}: {
+    confidenceDeficit: number; effort: number; cost: number;
   }): DetectionEstimate {
     return {
       effort, cost,
-      expectedDiscoveries: this.forecastDetection({expectedHiddenNeeds, effort, includeDecay: false}).expectedDiscoveries,
+      expectedDiscoveries: this.forecastDetection({confidenceDeficit, effort, includeDecay: false}).expectedDiscoveries,
     };
   }
 
   /** Candidate investments, including the effort to reach the local confidence target. */
-  private opportunities({expectedHiddenNeeds, target}: {expectedHiddenNeeds: number; target: number}): DetectionEstimate[] {
+  private opportunities({confidenceDeficit, target}: {confidenceDeficit: number; target: number}): DetectionEstimate[] {
     const {setupCost} = this.configuration;
     const estimates = this.durations(this.ratePerEffort).map(effort => this.estimate({
-      expectedHiddenNeeds, effort, cost: setupCost + effort,
+      confidenceDeficit, effort, cost: setupCost + effort,
     }));
-    const total = this.effortToReach({expectedHiddenNeeds, target});
+    const total = this.effortToReach({confidenceDeficit, target});
     if (Number.isFinite(total) && total > setupCost) {
-      estimates.push(this.estimate({expectedHiddenNeeds, effort: total - setupCost, cost: total}));
+      estimates.push(this.estimate({confidenceDeficit, effort: total - setupCost, cost: total}));
     }
     return estimates;
   }
@@ -333,7 +334,7 @@ export class DetectionChannel implements ChannelContract, Investment {
         state.resolutionContext().exposedWork > 1e-9 || workBuilt > 0;
   }
 
-  /** Existing and future uncertainty of the same kind share the work boundary. */
+  /** Existing and future confidence of the same kind share the work boundary. */
   connectCompanion(channel: DetectionChannel): void {
     check(!this.companion, 'detection companion already connected');
     this.companion = channel;
@@ -349,7 +350,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     const {state} = this.execution!;
     const remaining = state.fixedScope ? state.actualRemaining : Math.max(0, this.scope);
     const fraction = remaining > 0 ? Math.min(1, amount / remaining) : 1;
-    this.transferTo({target: this.companion!, fractionOfHiddenNeeds: fraction});
+    this.transferTo({target: this.companion!, fractionOfDeficit: fraction});
   }
 
   onExecuted({event}: {event: QuestionResolvedEvent | ImplementationExecutedEvent}): void {
@@ -413,7 +414,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   /** Refresh the persistent investment after each decision. */
   updateEconomicValue(day: number): void {
     if (this.lastUpdate !== undefined && this.execution && this.decayEnabled()) {
-      this.idle(day - this.lastUpdate);
+      this.decayConfidence(day - this.lastUpdate);
     }
     this.lastUpdate = day;
     this.selectedQuote = undefined;
@@ -499,7 +500,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     if (next <= effort + 1e-9 || progress.setupRemaining > 1e-9) return -Infinity;
     const {releasePolicy, state} = execution;
     const estimates = [effort, next].map(effort => this.estimate({
-      expectedHiddenNeeds: this.expectedHiddenNeeds, effort, cost: effort,
+      confidenceDeficit: this.confidenceDeficit, effort, cost: effort,
     }));
     const [before, after] = releasePolicy.releaseSavings({channel: this.id, estimates, interval: WORK_INTERVAL});
     const requiredForRelease = execution.readyForRelease();
@@ -633,14 +634,14 @@ export class DetectionChannel implements ChannelContract, Investment {
     const {releasePolicy} = this.execution!;
     if ((!requiredForRelease && this.scope <= 1e-9) || !(this.ratePerEffort > 0)) return undefined;
 
-    const expectedHiddenNeeds = this.expectedHiddenNeeds;
+    const confidenceDeficit = this.confidenceDeficit;
     const valuePerDiscovery = requiredForRelease ? 0 : this.valuePerDiscovery(project);
     const progress = this.progress;
     const estimates = progress ? [this.estimate({
-      expectedHiddenNeeds,
+      confidenceDeficit,
       effort: progress.effortRemaining,
       cost: progress.effortRemaining + progress.setupRemaining,
-    })] : this.opportunities({expectedHiddenNeeds, target: releasePolicy.detectionTarget(this.id)});
+    })] : this.opportunities({confidenceDeficit, target: releasePolicy.detectionTarget(this.id)});
     const offers = releasePolicy.releaseSavings({channel: this.id, estimates});
     return bestBy(offers.map(offer => ({
       effort: offer.effort,
@@ -696,7 +697,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     }
 
     // Approximate feedback at the midpoint of available review exposure.
-    // Future hidden needs transfer during building and see half the opportunities.
+    // Future confidence deficit transfers during building and sees half the feedback opportunities.
     const availableWork = (understoodScope - exposedWork)
         * (this.id === Channel.FutureHow ? 0.5 : 1);
     const reviewExposure = understoodScope - availableWork / 2;
@@ -714,36 +715,36 @@ export class DetectionChannel implements ChannelContract, Investment {
   }
 
   private addScope(scope: number): void {
-    this.hiddenNeedExpectation += this.share * this.configuration.density * scope;
+    this.deficit += this.share * this.configuration.density * scope;
   }
 
-  /** Future hidden needs can contribute to existing hidden needs. */
+  /** Low future confidence contributes to existing-work confidence decay. */
   private addDependentDecay({effort, futureConfidence}: {effort: number; futureConfidence: number}): void {
-    const additionalHiddenNeeds = this.dailyDecay * effort / this.configuration.capacity;
-    this.hiddenNeedExpectation += Math.max(
-        0, additionalHiddenNeeds
-        + futureConfidence * Math.expm1(-additionalHiddenNeeds));
+    const additionalDeficit = this.dailyDecay * effort / this.configuration.capacity;
+    this.deficit += Math.max(
+        0, additionalDeficit
+        + futureConfidence * Math.expm1(-additionalDeficit));
   }
 
   private transferTo(
-    {target, fractionOfHiddenNeeds}: {target: DetectionChannel; fractionOfHiddenNeeds: number},
+    {target, fractionOfDeficit}: {target: DetectionChannel; fractionOfDeficit: number},
   ): void {
-    const transferred = this.hiddenNeedExpectation * fractionOfHiddenNeeds;
-    this.hiddenNeedExpectation -= transferred;
-    target.hiddenNeedExpectation += transferred;
+    const transferred = this.deficit * fractionOfDeficit;
+    this.deficit -= transferred;
+    target.deficit += transferred;
   }
 
-  private idle(days: number): void {
-    this.hiddenNeedExpectation += this.dailyDecay * days;
+  private decayConfidence(days: number): void {
+    this.deficit += this.dailyDecay * days;
   }
 
-  /** Apply detection while hidden needs accumulate during the effort. */
+  /** Apply detection while allowing for confidence decay during the effort. */
   private applyDetectionDuringEffort(
     {scope, effort, decayEnabled}: {scope: number; effort: number; decayEnabled: boolean},
   ): number {
-    const {remainingHiddenNeeds, expectedDiscoveries} = this.forecastDetection(
-        {expectedHiddenNeeds: this.hiddenNeedExpectation, scope, effort, includeDecay: decayEnabled});
-    this.hiddenNeedExpectation = remainingHiddenNeeds;
+    const {remainingConfidenceDeficit, expectedDiscoveries} = this.forecastDetection(
+        {confidenceDeficit: this.deficit, scope, effort, includeDecay: decayEnabled});
+    this.deficit = remainingConfidenceDeficit;
     return expectedDiscoveries;
   }
 }
@@ -770,7 +771,7 @@ export function createDetectionChannels({
     const channel = new DetectionChannel({
       configuration: channels[id],
       id,
-      initial: {scope, expectedHiddenNeeds: initial ? initial.snapshot?.hiddenNeeds[id] : 0},
+      initial: {scope, confidenceDeficit: initial ? initial.snapshot?.hiddenNeeds[id] : 0},
       seed,
     });
     if (initial) {

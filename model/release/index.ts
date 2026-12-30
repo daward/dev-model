@@ -15,45 +15,45 @@ export interface ReleaseConfig {
 }
 
 interface ReleaseDetectionChannel {
-  readonly expectedHiddenNeeds: number;
+  readonly confidenceDeficit: number;
   readonly ratePerEffort: number;
-  forecastDetection(options: {expectedHiddenNeeds: number; effort: number; includeDecay?: boolean}):
-    {remainingHiddenNeeds: number; expectedDiscoveries: number};
-  hiddenNeedsAfterWaiting(options: {expectedHiddenNeeds: number; effort: number}): number;
-  hiddenNeedsAfterDays(options: {expectedHiddenNeeds: number; days: number}): number;
-  effortWithoutDecay(options: {hiddenNeeds: number; target: number}): number;
+  forecastDetection(options: {confidenceDeficit: number; effort: number; includeDecay?: boolean}):
+    {remainingConfidenceDeficit: number; expectedDiscoveries: number};
+  confidenceDeficitAfterWaiting(options: {confidenceDeficit: number; effort: number}): number;
+  confidenceDeficitAfterDays(options: {confidenceDeficit: number; days: number}): number;
+  effortWithoutDecay(options: {confidenceDeficit: number; target: number}): number;
   decayEnabled(): boolean;
 }
 
 interface ReleaseDetection {
-  readonly project: Pick<Project, 'resolutionContext' | 'hiddenNeeds' | 'hasOutstandingResolution' | 'pendingReviewCount'>;
+  readonly project: Pick<Project, 'resolutionContext' | 'confidenceDeficits' | 'hasOutstandingResolution' | 'pendingReviewCount'>;
   readonly channels: Readonly<ChannelValues<ReleaseDetectionChannel>>;
 }
 
 /** Minimum outstanding effort across a pair, ignoring further decay. */
 export function combinedDetectionEffort({
-  first, second, firstHiddenNeeds, secondHiddenNeeds, target,
+  first, second, firstDeficit, secondDeficit, target,
 }: {
   first: ReleaseDetectionChannel;
   second: ReleaseDetectionChannel;
-  firstHiddenNeeds: number;
-  secondHiddenNeeds: number;
+  firstDeficit: number;
+  secondDeficit: number;
   target: number;
 }): number {
-  if (firstHiddenNeeds + secondHiddenNeeds <= target + 1e-12) return 0;
+  if (firstDeficit + secondDeficit <= target + 1e-12) return 0;
   const candidates = [
-    first.effortWithoutDecay({hiddenNeeds: firstHiddenNeeds, target: target - secondHiddenNeeds}),
-    second.effortWithoutDecay({hiddenNeeds: secondHiddenNeeds, target: target - firstHiddenNeeds}),
+    first.effortWithoutDecay({confidenceDeficit: firstDeficit, target: target - secondDeficit}),
+    second.effortWithoutDecay({confidenceDeficit: secondDeficit, target: target - firstDeficit}),
   ];
   const firstRate = first.ratePerEffort;
   const secondRate = second.ratePerEffort;
   if (firstRate > 0 && secondRate > 0) {
     // Equal marginal costs when both channels are used, bounded by their
-    // current uncertainty. Also consider paying setup on only one channel.
-    const remaining = Math.max(Math.max(0, target - secondHiddenNeeds),
-        Math.min(firstHiddenNeeds, target * secondRate / (firstRate + secondRate)));
-    candidates.push(first.effortWithoutDecay({hiddenNeeds: firstHiddenNeeds, target: remaining}) +
-        second.effortWithoutDecay({hiddenNeeds: secondHiddenNeeds, target: target - remaining}));
+    // current confidence deficits. Also consider paying setup on only one channel.
+    const remaining = Math.max(Math.max(0, target - secondDeficit),
+        Math.min(firstDeficit, target * secondRate / (firstRate + secondRate)));
+    candidates.push(first.effortWithoutDecay({confidenceDeficit: firstDeficit, target: remaining}) +
+        second.effortWithoutDecay({confidenceDeficit: secondDeficit, target: target - remaining}));
   }
   return Math.min(...candidates);
 }
@@ -64,7 +64,7 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
     readonly exposedWork: number;
     readonly understoodScope: number;
     readonly target: number;
-    readonly hidden: ChannelValues<number>;
+    readonly deficits: ChannelValues<number>;
     readonly decay: ChannelValues<boolean>;
     readonly effort: number;
   };
@@ -121,14 +121,14 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
 
   meetsConfidence(): boolean {
     const {channels} = this.detectionState;
-    const existing = channels[Channel.ExistingWhat].expectedHiddenNeeds
-        + channels[Channel.ExistingHow].expectedHiddenNeeds;
-    const future = channels[Channel.FutureWhat].expectedHiddenNeeds
-        + channels[Channel.FutureHow].expectedHiddenNeeds;
+    const existing = channels[Channel.ExistingWhat].confidenceDeficit
+        + channels[Channel.ExistingHow].confidenceDeficit;
+    const future = channels[Channel.FutureWhat].confidenceDeficit
+        + channels[Channel.FutureHow].confidenceDeficit;
     return Math.max(existing, future) <= -Math.log(this.configuration.confidenceTarget) + 1e-10;
   }
 
-  /** Target for this channel if its companion's uncertainty stays unchanged. */
+  /** Target for this channel if its companion's confidence stays unchanged. */
   detectionTarget(channel: Channel): number {
     const companion = {
       [Channel.ExistingWhat]: Channel.ExistingHow,
@@ -136,7 +136,7 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
       [Channel.FutureWhat]: Channel.FutureHow,
       [Channel.FutureHow]: Channel.FutureWhat,
     } as const;
-    return -Math.log(this.configuration.confidenceTarget) - this.detectionState.channels[companion[channel]].expectedHiddenNeeds;
+    return -Math.log(this.configuration.confidenceTarget) - this.detectionState.channels[companion[channel]].confidenceDeficit;
   }
 
   /** Reuse the same observed state while competing investments are valued. */
@@ -148,15 +148,15 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
     const sameScope = previous && previous.exposedWork === exposedWork &&
         previous.understoodScope === understoodScope;
     if (sameScope && previous.target === target && detectionChannels.every(
-        id => previous.hidden[id] === channels[id].expectedHiddenNeeds)) {
+        id => previous.deficits[id] === channels[id].confidenceDeficit)) {
       return previous;
     }
-    const hidden = project.hiddenNeeds;
-    // Decay eligibility depends on observed scope, not hidden needs.
+    const deficits = project.confidenceDeficits;
+    // Decay eligibility depends on observed scope, not confidence deficits.
     const decay = sameScope ? previous.decay : channelRecord(id => channels[id].decayEnabled());
     return this.releaseBaseline = {
-      exposedWork, understoodScope, target, hidden, decay,
-      effort: this.releaseDetectionEffort({hidden, target}),
+      exposedWork, understoodScope, target, deficits, decay,
+      effort: this.releaseDetectionEffort({deficits, target}),
     };
   }
 
@@ -172,9 +172,9 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
       interval?: number;
     },
   ): (DetectionEstimate & {releaseSavings: number})[] {
-    const {target, hidden, decay, effort: before} = this.releaseState();
+    const {target, deficits, decay, effort: before} = this.releaseState();
     const {channels} = this.detectionState;
-    const after = {...hidden};
+    const after = {...deficits};
     return estimates.map(estimate => {
       const {cost, effort} = estimate;
       const setupCost = cost - effort;
@@ -183,37 +183,37 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
         if (interval !== undefined) {
           // Additional participants work during the same interval, not
           // additional elapsed time. Apply decay at the common boundary.
-          const needs = id === channel ? detection.forecastDetection(
-              {expectedHiddenNeeds: hidden[id], effort, includeDecay: false}).remainingHiddenNeeds : hidden[id];
-          after[id] = decay[id] ? detection.hiddenNeedsAfterDays({expectedHiddenNeeds: needs, days: interval}) : needs;
+          const deficit = id === channel ? detection.forecastDetection(
+              {confidenceDeficit: deficits[id], effort, includeDecay: false}).remainingConfidenceDeficit : deficits[id];
+          after[id] = decay[id] ? detection.confidenceDeficitAfterDays({confidenceDeficit: deficit, days: interval}) : deficit;
         } else {
           // Setup is serial; active effort still uses the historical pooled
           // rate approximation for longer-run valuation.
-          const afterSetup = decay[id] ? detection.hiddenNeedsAfterDays({expectedHiddenNeeds: hidden[id], days: setupCost}) : hidden[id];
+          const afterSetup = decay[id] ? detection.confidenceDeficitAfterDays({confidenceDeficit: deficits[id], days: setupCost}) : deficits[id];
           after[id] = id === channel
-            ? detection.forecastDetection({expectedHiddenNeeds: afterSetup, effort, includeDecay: decay[id]}).remainingHiddenNeeds
-            : decay[id] ? detection.hiddenNeedsAfterWaiting({expectedHiddenNeeds: afterSetup, effort}) : afterSetup;
+            ? detection.forecastDetection({confidenceDeficit: afterSetup, effort, includeDecay: decay[id]}).remainingConfidenceDeficit
+            : decay[id] ? detection.confidenceDeficitAfterWaiting({confidenceDeficit: afterSetup, effort}) : afterSetup;
         }
       }
-      const remaining = this.releaseDetectionEffort({hidden: after, target});
+      const remaining = this.releaseDetectionEffort({deficits: after, target});
       return {...estimate, releaseSavings: Number.isFinite(before) && Number.isFinite(remaining)
         ? before - remaining : 0};
     });
   }
 
-  private releaseDetectionEffort({hidden, target}: {hidden: ChannelValues<number>; target: number}): number {
+  private releaseDetectionEffort({deficits, target}: {deficits: ChannelValues<number>; target: number}): number {
     const {channels} = this.detectionState;
     return combinedDetectionEffort({
       first: channels[Channel.ExistingWhat],
       second: channels[Channel.ExistingHow],
-      firstHiddenNeeds: hidden[Channel.ExistingWhat],
-      secondHiddenNeeds: hidden[Channel.ExistingHow],
+      firstDeficit: deficits[Channel.ExistingWhat],
+      secondDeficit: deficits[Channel.ExistingHow],
       target,
     }) + combinedDetectionEffort({
       first: channels[Channel.FutureWhat],
       second: channels[Channel.FutureHow],
-      firstHiddenNeeds: hidden[Channel.FutureWhat],
-      secondHiddenNeeds: hidden[Channel.FutureHow],
+      firstDeficit: deficits[Channel.FutureWhat],
+      secondDeficit: deficits[Channel.FutureHow],
       target,
     });
   }

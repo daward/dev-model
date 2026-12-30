@@ -22,18 +22,18 @@ const channel=(rate,setupCost=0)=>{
 
 test('release effort does not force equal confidence targets on an expensive and cheap channel',()=>{
   const expensive=channel(.001),cheap=channel(.5);
-  const estimate=combinedDetectionEffort({first:expensive,second:cheap,firstHiddenNeeds:.07,secondHiddenNeeds:.07,target:goal});
+  const estimate=combinedDetectionEffort({first:expensive,second:cheap,firstDeficit:.07,secondDeficit:.07,target:goal});
   const cheaperChannelOnly=Math.log(.07/(goal-.07))/.5;
   assert.ok(Math.abs(estimate-cheaperChannelOnly)<1e-10);
 });
 
 test('there is no outstanding detection effort for a pair already meeting its combined target',()=>{
-  assert.equal(combinedDetectionEffort({first:channel(1),second:channel(1),firstHiddenNeeds:.09,secondHiddenNeeds:.01,target:goal}),0);
+  assert.equal(combinedDetectionEffort({first:channel(1),second:channel(1),firstDeficit:.09,secondDeficit:.01,target:goal}),0);
 });
 
 test('release effort estimate can use both channels without inventing equal individual targets',()=>{
   const a=channel(1,.25),b=channel(.5,.25);
-  const estimated=combinedDetectionEffort({first:a,second:b,firstHiddenNeeds:.4,secondHiddenNeeds:.3,target:goal});
+  const estimated=combinedDetectionEffort({first:a,second:b,firstDeficit:.4,secondDeficit:.3,target:goal});
   const remaining=goal/3;
   const expected=.5+Math.log(.4/remaining)+Math.log(.3/(goal-remaining))/.5;
   assert.ok(Math.abs(estimated-expected)<1e-10);

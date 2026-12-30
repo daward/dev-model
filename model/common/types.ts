@@ -10,7 +10,7 @@ export const Channel = {
 export type Channel = typeof Channel[keyof typeof Channel];
 
 /** Discovery provenance uses the historical serialized indices. Feedback
- * (review or incidental) discovers ExistingHow needs, not a fifth uncertainty.
+ * (review or incidental) discovers ExistingHow needs, not a fifth confidence channel.
  */
 export const DiscoverySource = {...Channel, Feedback: 2} as const;
 export type DiscoverySource = typeof DiscoverySource[keyof typeof DiscoverySource];
@@ -42,7 +42,8 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
     futureWhatConfidence: number;
     futureHowConfidence: number;
   };
-  readonly hiddenNeeds: ChannelValues<number>;
+  /** Negative log confidence by detection channel. */
+  readonly confidenceDeficits: ChannelValues<number>;
   readonly actualScope: number;
   readonly understoodScope: number;
   readonly completedWork: number;
@@ -472,7 +473,7 @@ export interface Snapshot extends ReviewSnapshot {
   acceptedWork: number;
   /** Understood scope (work units). */
   understoodScope: number;
-  /** Expected hidden alignment needs, indexed by detection channel. */
+  /** Negative log confidence by detection channel; legacy serialized field name. */
   hiddenNeeds: number[];
   /** Expenditure (person-days). */
   expenditure: number;

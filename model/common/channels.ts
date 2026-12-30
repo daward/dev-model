@@ -15,7 +15,7 @@ export function isExisting(channel: Channel): boolean {
       channel === Channel.ExistingHow;
 }
 
-/** The uncertainty represented by a discovery, independent of its mechanism. */
+/** The detection channel associated with a discovery, independent of its mechanism. */
 export function channelOf(source: DiscoverySource): Channel {
   return source === DiscoverySource.Feedback ? Channel.ExistingHow : source;
 }

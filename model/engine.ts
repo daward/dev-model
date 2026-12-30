@@ -88,8 +88,8 @@ class Simulation {
       actualScope: configuration.project.actualScope,
       buildingRate: configuration.implementation.buildingRate,
     });
-    // Hidden needs are a Poisson mean. Confidence is the probability of zero
-    // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
+    // The confidence deficit (-log(confidence)) also serves as the Poisson
+    // expectation for discoveries. It is not a count of actual needs.
     const initialAccepted = snapshot?.acceptedWork ?? configuration.project.initialAcceptedWork;
     const initialScope = snapshot?.understoodScope ?? configuration.project.actualScope;
     const initialPending = (snapshot?.unsubmittedWork ?? 0) +
@@ -105,7 +105,7 @@ class Simulation {
       },
       seed,
     });
-    // Existing channels observe pre-transfer uncertainty before their future counterparts.
+    // Existing channels observe pre-transfer confidence deficit before their future counterparts.
     const channelInvestments = detectionChannels.map(id => channels[id]);
     this.project = createProject({
       channels,
@@ -284,7 +284,7 @@ class Simulation {
             acceptedWork: this.project.acceptedWork,
             understoodScope: this.project.understoodScope,
             knownNeeds: this.questionFactory.restoreQuestions({snapshots: this.project.questionSnapshots()}),
-            hiddenNeeds: this.project.hiddenNeeds,
+            confidenceDeficits: this.project.confidenceDeficits,
           },
           factory: this.questionFactory,
           seed: this.seed,
