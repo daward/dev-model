@@ -26,7 +26,7 @@ interface ReleaseDetectionChannel {
 }
 
 interface ReleaseDetection {
-  readonly project: Pick<Project, 'resolutionContext' | 'hiddenNeeds'>;
+  readonly project: Pick<Project, 'resolutionContext' | 'hiddenNeeds' | 'hasOutstandingResolution' | 'pendingReviewCount'>;
   readonly channels: Readonly<ChannelValues<ReleaseDetectionChannel>>;
 }
 
@@ -85,6 +85,12 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
 
   readyForRelease({remainingWork, pendingWork}: {remainingWork: number; pendingWork: number}): boolean {
     return remainingWork <= 1e-9 && pendingWork <= 1e-9;
+  }
+
+  /** Detection in progress is not itself a release obligation. */
+  hasOutstandingWork(): boolean {
+    const {project} = this.detectionState;
+    return project.hasOutstandingResolution || project.pendingReviewCount > 0;
   }
 
   releaseValue({need, context}: {need: AlignmentNeed; context: ResolutionContext}): number | undefined {

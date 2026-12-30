@@ -63,6 +63,7 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   readonly buildingMultiplier: number;
   readonly initialUnderstoodScope: number;
   readonly openQuestionCount: number;
+  readonly hasOutstandingResolution: boolean;
   readonly actualRemaining: number;
   readonly actualState: {
     actualScope: number;
@@ -152,6 +153,7 @@ export interface QuestionIdentifiedEvent extends InvestmentIdentifiedEvent {
   readonly kind: 'question';
   readonly question: Readonly<QuestionSnapshot>;
   invalidationAt(exposedWork: number): number;
+  requiredForRelease(): boolean;
 }
 
 export interface QuestionResolvedEvent extends InvestmentExecutionEvent {

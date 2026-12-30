@@ -57,3 +57,22 @@ test('release detection remains available for economic and scheduled processes',
     assert.ok(result.confidence.future>=p.CG-1e-10,scenario.name);
   }
 });
+
+test('release does not wait for an assigned detection session, but still resolves required questions',()=>{
+  const p=config({T0:10,R:1,reviewRequired:false,confidence_decay:0,CG:.9,fR:1/32});
+  const snapshot={
+    acceptedWork:10,understoodScope:10,hiddenNeeds:[0,0,0,0,0],
+    expenditure:10,elapsedDays:10,knownNeeds:[],totalBuiltUnits:10,nextBuildUnit:11,
+    detectionProgress:{[Channel.ExistingWhat]:{setupRemaining:0,effortRemaining:1/32,assignees:[0]}},
+  };
+  const released=simulate(p,42,{snapshot,trace:true,budget:20});
+  assert.equal(released.days,10);
+  assert.equal(released.expenditure.total,10);
+  assert.equal(released.people[0].active,undefined);
+  const unresolved={...snapshot,knownNeeds:[{channel:Channel.ExistingWhat,
+    resolutionWork:0,severity:0,scopeCorrection:0}]};
+  const resolved=simulate(p,42,{snapshot:unresolved,trace:true,budget:20});
+  assert.ok(resolved.days>10);
+  assert.equal(resolved.alignmentNeeds.openQuestions,0);
+  assert.ok(resolved.events.some(e=>e.action==='resolve'));
+});

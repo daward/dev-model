@@ -93,7 +93,10 @@ export function createProject({
   }
   // These are unresolved project consequences, not queued investments. Preserve
   // discovery order because each invalidation acts on the remaining valid work.
-  const unresolvedConsequences = new Map<Readonly<QuestionSnapshot>, (work: number) => number>();
+  const unresolvedConsequences = new Map<Readonly<QuestionSnapshot>, {
+    invalidationAt(work: number): number;
+    requiredForRelease(): boolean;
+  }>();
 
   function knownScopeCorrection(): number {
     return sum(Array.from(unresolvedConsequences.keys(), ({scopeCorrection}) => scopeCorrection));
@@ -101,7 +104,7 @@ export function createProject({
 
   function validImplementation(): number {
     let validWork = completedWork;
-    for (const invalidationAt of unresolvedConsequences.values()) {
+    for (const {invalidationAt} of unresolvedConsequences.values()) {
       validWork -= invalidationAt(validWork);
     }
     return validWork;
@@ -129,8 +132,8 @@ export function createProject({
     },
     onIdentified(event: QuestionIdentifiedEvent | ImplementationIdentifiedEvent | CodeReviewIdentifiedEvent): void {
       if (event.kind === 'question') {
-        const {question, invalidationAt} = event;
-        unresolvedConsequences.set(question, invalidationAt);
+        const {question, invalidationAt, requiredForRelease} = event;
+        unresolvedConsequences.set(question, {invalidationAt, requiredForRelease});
       } else if (event.kind === 'codeReview') {
         const {identity, review} = event;
         pendingReviews.set(identity, {...review});
@@ -263,6 +266,13 @@ export function createProject({
     },
     get openQuestionCount() {
       return unresolvedConsequences.size;
+    },
+    get hasOutstandingResolution() {
+      for (const [question, {requiredForRelease}] of unresolvedConsequences) {
+        // Preserve existing resolution commitments, including permissive ones.
+        if (question.assignee !== undefined || requiredForRelease()) return true;
+      }
+      return false;
     },
     get actualRemaining() {
       return actualRemaining();

@@ -57,12 +57,17 @@ export class Person {
 
   update(day: number): void {
     if ((!this.current && this.active) || (this.current && !this.current.assignedPeople.includes(this.id))) {
-      if (this.active && this.trace) {
-        this.history.push({...this.active, end: day});
-      }
-      this.active = undefined;
-      this.current = undefined;
+      this.finish(day);
     }
+  }
+
+  /** The project ending also ends any remaining participation. */
+  finish(day: number): void {
+    if (this.active && this.trace) {
+      this.history.push({...this.active, end: day});
+    }
+    this.active = undefined;
+    this.current = undefined;
   }
 
   get totalEffort(): number {

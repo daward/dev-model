@@ -345,6 +345,14 @@ class Simulation {
     const atRelease = this.releasePolicy.readyForRelease({remainingWork: this.project.remainingWork, pendingWork: this.project.pendingWork});
     const needsDetection = !this.releasePolicy.meetsConfidence();
     const day = this.project.elapsedDays;
+    if (atRelease && !needsDetection && !this.releasePolicy.hasOutstandingWork()) {
+      this.checkAccounting();
+      check(Math.abs(sum(this.people.map(({totalEffort}) => totalEffort)) -
+        this.initialParticipantEffort - this.expenditure.effortSinceStart) < 1e-6, 'participant effort accounting');
+      for (const person of this.people) person.finish(day);
+      this.finishReport();
+      return this.result(true);
+    }
     if (this.people.some(({investment}) => !investment)) {
       this.queue.assignAvailable({people: this.people, day, release: atRelease, allowOrdinary: needsDetection});
     }
@@ -359,13 +367,6 @@ class Simulation {
         participants.push(person);
         groups.set(investment, participants);
       }
-    }
-    if (!groups.size && atRelease && !needsDetection) {
-      this.checkAccounting();
-      check(Math.abs(sum(this.people.map(({totalEffort}) => totalEffort)) -
-        this.initialParticipantEffort - this.expenditure.effortSinceStart) < 1e-6, 'participant effort accounting');
-      this.finishReport();
-      return this.result(true);
     }
     const intervalCost = this.people.length * WORK_INTERVAL;
     if (this.expenditure.effort + intervalCost > this.expenditure.limit + 1e-8) {

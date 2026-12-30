@@ -219,6 +219,7 @@ class Question implements EstimatedQuestion {
     const event: QuestionIdentifiedEvent = {
       investment: this, kind: 'question', question: this.data,
       invalidationAt: work => affectedWork({size: work, complexity, severity}),
+      requiredForRelease: () => this.releasePolicy.requiresResolution({need: this, context: this.readContext()}),
     };
     for (const listener of this.listeners) {
       listener.onIdentified?.(event);
