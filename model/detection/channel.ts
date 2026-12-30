@@ -47,7 +47,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   // Undefined: not evaluated this interval; null: no available quote.
   private selectedQuote?: DetectionQuote | null;
   private lastUpdate?: number;
-  private intervalAllocation?: {scope: number; scale: number};
+  private intervalScope?: number;
   private progress?: DetectionProgress;
   readonly id: Channel;
   private readonly configuration: DetectionChannelConfig;
@@ -418,7 +418,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     }
     this.lastUpdate = day;
     this.selectedQuote = undefined;
-    this.intervalAllocation = undefined;
+    this.intervalScope = undefined;
   }
 
   restoreProgress(progress?: DetectionProgress): void {
@@ -427,13 +427,6 @@ export class DetectionChannel implements ChannelContract, Investment {
 
   snapshotProgress(): DetectionProgress | undefined {
     return this.progress && {...this.progress, assignees: [...(this.progress.assignees ?? [])]};
-  }
-
-  private effortScaleForInterval(): number {
-    const actual = this.actualScope;
-    const scale = this.execution!.state.fixedScope && !isExisting(this.id)
-        ? this.detectionSize(actual) / this.detectionSize(this.scope) : 1;
-    return scale;
   }
 
   get assignedPeople(): readonly number[] {
@@ -470,12 +463,10 @@ export class DetectionChannel implements ChannelContract, Investment {
   intervalCapacity(): number {
     const progress = this.progress;
     if (!progress) return 0;
-    const scope = this.actualScope;
-    const scale = this.effortScaleForInterval();
-    this.intervalAllocation = {scope, scale};
+    this.intervalScope = this.actualScope;
     const capacity = this.assignedPeople.length * WORK_INTERVAL;
     // Setup is serial; an active session can use all its participants.
-    return Math.min(capacity, progress.setupRemaining + progress.effortRemaining * scale);
+    return Math.min(capacity, progress.setupRemaining + progress.effortRemaining);
   }
 
   assignmentEffort(): number {
@@ -566,16 +557,15 @@ export class DetectionChannel implements ChannelContract, Investment {
   execute({context, effort: allocation = this.intervalCapacity()}: {context: InvestmentContext; effort?: number}): void {
     const progress = this.progress;
     if (!this.execution || !progress) throw Error('detection is unavailable');
-    const scale = this.intervalAllocation?.scale ?? this.effortScaleForInterval();
-    const scope = this.intervalAllocation?.scope ?? this.actualScope;
+    const scope = this.intervalScope ?? this.actualScope;
     const setup = Math.min(allocation, progress.setupRemaining, WORK_INTERVAL);
-    const effort = Math.min(allocation - setup, progress.effortRemaining * scale);
+    const effort = Math.min(allocation - setup, progress.effortRemaining);
     const cost = setup + effort;
 
     context.spend(cost);
     this.notifySpent(cost);
     progress.setupRemaining -= setup;
-    progress.effortRemaining = scale > 0 ? Math.max(0, progress.effortRemaining - effort / scale) : 0;
+    progress.effortRemaining = Math.max(0, progress.effortRemaining - effort);
     progress.spent = (progress.spent ?? 0) + effort + setup;
     const finished = progress.setupRemaining + progress.effortRemaining <= 1e-9;
     this.progress = finished ? undefined : progress;

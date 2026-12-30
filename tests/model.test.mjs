@@ -44,7 +44,7 @@ test('actual scope remains fixed across discovery and resolution',()=>{
  near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.expenditure.idle);
 });
 
-test('future detection selects effort using understood scope and executes against actual scope',()=>{
+test('future detection commits effort using understood scope and detects against actual scope',()=>{
  const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1,0,0,0],
   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
  const observe=T0=>{
@@ -56,7 +56,7 @@ test('future detection selects effort using understood scope and executes agains
    onCheckpoint:(checkpoint,state)=>{
     const progress=state.detectionProgress[1];
     assert.ok(progress);near(progress.setupRemaining,0);
-    observations.push({checkpoint,progress});
+    observations.push({checkpoint,progress,deficit:state.hiddenNeeds[1]});
    }}),/resource limit/);
   assert.equal(observations.length,2);
   return observations;
@@ -68,10 +68,10 @@ test('future detection selects effort using understood scope and executes agains
  near(largerSetup.checkpoint.actualRemainingWork,70);
  near(knownWorked.progress.spent-knownSetup.progress.spent,.125);
  near(largerWorked.progress.spent-largerSetup.progress.spent,.125);
- // At requirements complexity 1, realizing the same normalized detection
- // effort against 70 rather than 50 work units costs 70/50 as much.
+ // Both commitments spend the same effort; detection covers less of a larger actual scope.
  near(knownSetup.progress.effortRemaining-knownWorked.progress.effortRemaining,.125);
- near(largerSetup.progress.effortRemaining-largerWorked.progress.effortRemaining,.125*50/70);
+ near(largerSetup.progress.effortRemaining-largerWorked.progress.effortRemaining,.125);
+ assert.ok(largerWorked.deficit>knownWorked.deficit);
 });
 
 test('release sizing uses physical scope consistently and avoids cycling just below the threshold',()=>{
