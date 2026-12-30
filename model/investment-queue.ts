@@ -45,15 +45,18 @@ export class InvestmentQueue {
       const candidate = this.candidate({investment, release, allowOrdinary});
       return candidate ? [candidate] : [];
     });
+    const personFor = ({investment, rank, value}: {investment: Investment; rank: number; value: number}) =>
+      free.findIndex(person => investment.canAssign(person.id) &&
+        (rank !== 5 || person.prefersInvestment({value, effort: investment.assignmentEffort()})));
     let assigned = 0;
     while (free.length) {
       candidates.sort(({rank: aRank, value: aValue}, {rank: bRank, value: bValue}) =>
         aRank - bRank || bValue - aValue);
-      const index = candidates.findIndex(({investment}) =>
-        free.some(({id}) => investment.canAssign(id)));
+      const index = candidates.findIndex(candidate => personFor(candidate) >= 0);
       if (index < 0) break;
-      const [{investment}] = candidates.splice(index, 1);
-      const personIndex = free.findIndex(({id}) => investment.canAssign(id));
+      const [candidate] = candidates.splice(index, 1);
+      const {investment} = candidate;
+      const personIndex = personFor(candidate);
       const [person] = free.splice(personIndex, 1);
       person.assign({investment, day});
       assigned++;
@@ -91,8 +94,8 @@ export class InvestmentQueue {
   private optionalCandidate({investment, value}: {investment: Investment; value: number}):
       {investment: Investment; rank: number; value: number} | undefined {
     if (value > 0) return {investment, rank: 2, value};
-    // An otherwise idle person costs one person-day per person-day committed.
-    if (value > -investment.assignmentEffort()) return {investment, rank: 5, value};
+    // Free people compare optional investments with their individual waiting preference.
+    if (Number.isFinite(value)) return {investment, rank: 5, value};
     return undefined;
   }
 

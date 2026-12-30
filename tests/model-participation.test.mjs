@@ -66,6 +66,30 @@ test('optional work competes with paid idle capacity over the assignment', () =>
   assert.deepEqual(tie.assignedPeople, []);
 });
 
+test('individual waiting preference increases only while unassigned and resets on assignment', () => {
+  const queue = new InvestmentQueue();
+  const investment = {
+    assignedPeople: [],
+    availability: () => 'optional',
+    economicValue: () => -2.5,
+    assignmentEffort: () => 1,
+    canAssign() { return this.assignedPeople.length === 0; },
+    assign({person}) { this.assignedPeople.push(person); return {kind: 'detection'}; },
+  };
+  queue.add(investment);
+  const fresh = new Person({id: 0, trace: false});
+  const waiting = new Person({id: 1, trace: false});
+  waiting.recordIdle(2);
+  const restored = new Person({id: 1, trace: false, snapshot: waiting.snapshot()});
+  assert.equal(queue.assignAvailable({people: [fresh, restored], day: 2, release: false, allowOrdinary: true}), 1);
+  assert.deepEqual(investment.assignedPeople, [1]);
+  assert.equal(restored.snapshot().waiting, 0);
+  assert.equal(restored.snapshot().effort.idle, 2);
+  restored.recordIdle(0.25);
+  assert.equal(restored.snapshot().waiting, 0);
+  assert.equal(restored.snapshot().effort.idle, 2.25);
+});
+
 test('quarter-hour execution retains people, serial setup, independent review and partial work', () => {
   const p = config({R:5,T0:60,reviewRequired:true,tDB:2,fDB:1,kDB:5,confidence_decay:.01});
   let concurrent = 0, question = false, review = false, detection = false;

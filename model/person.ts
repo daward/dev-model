@@ -9,6 +9,7 @@ export class Person {
     implementation: 0, question: 0, detection: 0, codeReview: 0, idle: 0,
   };
   private assignments = 0;
+  private waiting = 0;
   private readonly history: Participation[] = [];
 
   readonly id: number;
@@ -18,9 +19,10 @@ export class Person {
     this.id = id;
     this.trace = trace;
     if (snapshot) {
-      const {effort, assignments, active, history} = snapshot;
+      const {effort, assignments, active, history, waiting = 0} = snapshot;
       Object.assign(this.effort, effort);
       this.assignments = assignments;
+      this.waiting = waiting;
       this.active = active && {...active};
       this.history.push(...(trace ? history ?? [] : []).map(item => ({...item})));
     }
@@ -34,6 +36,7 @@ export class Person {
     check(!this.current && investment.canAssign(this.id), 'person is not available');
     const activity = investment.assign({person: this.id});
     this.current = investment;
+    this.waiting = 0;
     this.assignments++;
     this.active = {...activity, start: day, effort: 0};
   }
@@ -53,6 +56,13 @@ export class Person {
 
   recordIdle(effort: number): void {
     this.effort.idle += effort;
+    if (!this.current) this.waiting += effort;
+  }
+
+  /** Expended waiting time lowers the preference for remaining unassigned.
+   * This is a behavioral preference, not additional paid expenditure. */
+  prefersInvestment({value, effort}: {value: number; effort: number}): boolean {
+    return effort > 0 && value > -(effort + this.waiting);
   }
 
   update(day: number): void {
@@ -75,7 +85,7 @@ export class Person {
   }
 
   snapshot(): PersonSnapshot {
-    return {id: this.id, effort: {...this.effort}, assignments: this.assignments,
+    return {id: this.id, effort: {...this.effort}, assignments: this.assignments, waiting: this.waiting,
       ...(this.active ? {active: {...this.active}} : {}),
       ...(this.trace ? {history: this.history.map(item => ({...item}))} : {})};
   }

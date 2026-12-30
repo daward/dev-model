@@ -681,6 +681,8 @@ export interface PersonSnapshot {
   id: number;
   effort: Record<InvestmentSpendEvent['kind'] | 'idle', number>;
   assignments: number;
+  /** Consecutive unassigned time in person-days, not extra expenditure. */
+  waiting?: number;
   active?: Participation;
   history?: Participation[];
 }
