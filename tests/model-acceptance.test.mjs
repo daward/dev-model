@@ -4,7 +4,9 @@ import {config,simulate} from '../dist/model.js';
 import {DetectionChannel, legacyDetectionEffectiveness} from '../dist/model/detection/index.js';
 import {combinedDetectionEffort} from '../dist/model/release/index.js';
 import {resolveConfiguration} from '../dist/model/config.js';
-import {Channel} from '../dist/model.js';
+import {Channel, DiscoverySource} from '../dist/model.js';
+import {createQuestionFactory, snapshotQuestion} from '../dist/model/alignment-needs/index.js';
+import {createDetectionChannels} from '../dist/model/detection/index.js';
 import {defaultJob} from '../dist/ui/presets.js';
 import {scenarioConfig} from '../dist/ui/configuration.js';
 
@@ -105,4 +107,67 @@ test('release does not wait for an assigned detection session, but still resolve
   assert.ok(resolved.days>10);
   assert.equal(resolved.alignmentNeeds.openQuestions,0);
   assert.ok(resolved.events.some(e=>e.action==='resolve'));
+});
+
+
+test('urgent resolution preserves its research commitment and returns skipped research to the affected channels',()=>{
+  const {resolution,detection}=resolveConfiguration(config({R:10,fR:.25,kR:1,density:.025,confidence_decay:0,action_dependent_decay:false}));
+  const channels=createDetectionChannels({configuration:detection});
+  const state={
+    fixedScope:true,openQuestionCount:1,openImplementationCount:0,pendingReviewCount:0,
+    resolutionContext:()=>({exposedWork:50,understoodScope:100,remainingImplementation:50}),
+    invalidateWork:()=>{},correctUnderstoodScope:()=>0,excessImplementation:()=>undefined,
+  };
+  const factory=createQuestionFactory({
+    configuration:resolution,planImplementation:()=>()=>[],
+    context:{readContext:state.resolutionContext,fixedScope:true,channels,
+      releasePolicy:{requiresResolution:()=>true},
+      execution:{tracksActualScope:true,state,listeners:Object.values(channels)}},
+  });
+  const data={channel:Channel.FutureWhat,resolutionWork:10,severity:0,scopeCorrection:0,
+    futureExposure:{exposedWork:0,remainingWork:100}};
+  let [question]=factory.restoreQuestions({snapshots:[data]});
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
+  near(question.cost(),1.25);
+  question.assign({person:0});
+  let paid=0;
+  const events=[];
+  const context={spend:effort=>paid+=effort,defer:action=>action(),remove:()=>{},log:entry=>events.push(entry)};
+  question.execute({context,effort:.25});
+  const snapshot=snapshotQuestion(question);
+  near(snapshot.urgency,.9);
+  state.openImplementationCount=9;
+  [question]=factory.restoreQuestions({snapshots:[snapshot]});
+  question.assign({person:0,restored:true});
+  near(question.cost(),1);
+  for(let i=0;i<32;i++)question.execute({context,effort:1/32});
+  near(paid,1.25);
+  near(events.at(-1).details.skippedResearch,9);
+  near(channels[Channel.ExistingWhat].confidenceDeficit,.025/2*4.5);
+  near(channels[Channel.FutureWhat].confidenceDeficit,.025/2*4.5);
+  near(channels[Channel.ExistingHow].confidenceDeficit,0);
+  near(channels[Channel.FutureHow].confidenceDeficit,0);
+});
+
+test('sufficient actionable work or severe consequences retain full research; feedback haste affects existing how only',()=>{
+  const {resolution,detection}=resolveConfiguration(config({R:10,fR:.25,kR:1,density:.025,confidence_decay:0,action_dependent_decay:false}));
+  const channels=createDetectionChannels({configuration:detection});
+  const state={fixedScope:true,openQuestionCount:1,openImplementationCount:9,pendingReviewCount:0,
+    resolutionContext:()=>({exposedWork:100,understoodScope:100,remainingImplementation:0}),
+    invalidateWork:()=>{},correctUnderstoodScope:()=>0,excessImplementation:()=>undefined};
+  const factory=createQuestionFactory({configuration:resolution,planImplementation:()=>()=>[],
+    context:{readContext:state.resolutionContext,fixedScope:true,channels,
+      releasePolicy:{requiresResolution:()=>true},
+      execution:{tracksActualScope:true,state,listeners:Object.values(channels)}}});
+  const data={channel:DiscoverySource.Feedback,resolutionWork:10,severity:0,scopeCorrection:0};
+  assert.equal(factory.restoreQuestions({snapshots:[data]})[0].cost(),10.25);
+  state.openImplementationCount=0;
+  assert.equal(factory.restoreQuestions({snapshots:[{...data,severity:1}]})[0].cost(),10.25);
+  assert.equal(factory.restoreQuestions({snapshots:[{...data,assignee:0,spent:.25}]})[0].cost(),10);
+  const [question]=factory.restoreQuestions({snapshots:[data]});
+  question.assign({person:0});
+  const context={spend:()=>{},defer:action=>action(),remove:()=>{},log:()=>{}};
+  for(let i=0;i<40;i++)question.execute({context,effort:1/32});
+  assert.ok(Math.abs(channels[Channel.ExistingHow].confidenceDeficit-.1125)<1e-9);
+  for(const id of [Channel.ExistingWhat,Channel.FutureWhat,Channel.FutureHow])assert.equal(channels[id].confidenceDeficit,0);
 });

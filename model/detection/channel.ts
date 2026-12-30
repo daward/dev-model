@@ -304,7 +304,11 @@ export class DetectionChannel implements ChannelContract, Investment {
   }
 
   onExecuted({event}: {event: QuestionResolvedEvent | ImplementationExecutedEvent}): void {
-    if (event.kind === 'question' && event.scopeCorrection > 0 && !this.execution!.state.fixedScope) {
+    if (event.kind !== 'question') return;
+    // A provisional decision leaves part of its affected area without research.
+    // This adds to the confidence gap independently of environmental decay.
+    this.deficit += this.share * this.configuration.density * (event.unresearchedWork?.[this.id] ?? 0);
+    if (event.scopeCorrection > 0 && !this.execution!.state.fixedScope) {
       this.addScope(event.scopeCorrection);
     }
   }

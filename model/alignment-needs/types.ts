@@ -6,6 +6,7 @@ export interface ImplementationConfig {
 }
 
 export interface ResolutionConfig {
+  readonly capacity: number;
   readonly setupCost: number;
   readonly resolutionRate: number;
   readonly priority: number;

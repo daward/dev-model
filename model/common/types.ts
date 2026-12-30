@@ -162,6 +162,8 @@ export interface QuestionResolvedEvent extends InvestmentExecutionEvent {
   readonly completed: true;
   readonly channel: Channel;
   readonly question: Readonly<QuestionSnapshot>;
+  /** Affected work left without the full research associated with resolution. */
+  readonly unresearchedWork: Partial<ChannelValues<number>>;
   readonly invalidatedWork: number;
   readonly scopeCorrection: number;
 }
@@ -366,6 +368,10 @@ export interface QuestionSnapshot {
   resolutionWork: number;
   scopeCorrection: number;
   severity: number;
+  /** Urgency fixed when resolution begins; absent for unassigned or legacy questions. */
+  urgency?: number;
+  /** Observed boundary when a future-work question was discovered. */
+  futureExposure?: {exposedWork: number; remainingWork: number};
   spent?: number;
   assignee?: number;
 }

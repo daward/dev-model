@@ -1,5 +1,5 @@
 import {Channel, WORK_INTERVAL} from '../common/types.js';
-import {channelOf} from '../common/channels.js';
+import {channelOf, isExisting} from '../common/channels.js';
 import {check, complexityAdjustedSize} from '../common/utils.js';
 import type {ResolutionConfig} from './types.js';
 import type {Random} from '../common/random.js';
@@ -132,6 +132,9 @@ export function createQuestionFactory(
         severity,
         scopeCorrection,
         resolutionWork: affectedWork({size, complexity}),
+        ...(!isExisting(channel) ? {futureExposure: {
+          exposedWork, remainingWork: Math.max(0, understoodScope - exposedWork),
+        }} : {}),
       });
     },
 
@@ -140,6 +143,8 @@ export function createQuestionFactory(
         channel: source,
         severity: distribution.meanSeverity(source),
         scopeCorrection: 0,
+        // Hypothetical questions are not yet actionable commitments.
+        urgency: 0,
         resolutionWork: affectedWork(
             {size, complexity: channels[channelOf(source)].questionComplexity}),
       });
@@ -201,6 +206,10 @@ class Question implements EstimatedQuestion {
     const {setupCost, resolutionRate} = configuration;
     this.configuration = configuration;
     this.data = {...data};
+    // In-flight legacy snapshots already committed to their full research cost.
+    if (this.data.assignee !== undefined || (this.data.spent ?? 0) > 0) {
+      this.data.urgency ??= 0;
+    }
     this.source = channel;
     this.channel = channelOf(this.source);
     this.resolutionCost =
@@ -230,8 +239,39 @@ class Question implements EstimatedQuestion {
     return this.releasePolicy.releaseValue?.({need: this, context: this.readContext()});
   }
 
+  /** Pressure to decide grows with the shortage of independent actionable work. */
+  private get urgency(): number {
+    if (this.data.urgency !== undefined) return this.data.urgency;
+    if (!this.execution) return 0;
+    const {openQuestionCount, openImplementationCount, pendingReviewCount} = this.execution.state;
+    const needs = Math.max(1, openQuestionCount + openImplementationCount + pendingReviewCount);
+    return Math.max(0, 1 - needs / this.configuration.capacity);
+  }
+
+  private get plannedCost(): number {
+    const {setupCost} = this.configuration;
+    // The most severe questions retain their full research even under pressure.
+    const skippedFraction = this.urgency * (1 - this.data.severity);
+    const cost = setupCost + (this.resolutionCost - setupCost) * (1 - skippedFraction);
+    return Math.min(this.resolutionCost, Math.max(WORK_INTERVAL, cost));
+  }
+
   cost(): number {
-    return Math.max(0, this.resolutionCost - (this.data.spent ?? 0));
+    return Math.max(0, this.plannedCost - (this.data.spent ?? 0));
+  }
+
+  /** Attribute the skipped research to the subject of the decision at resolution.
+   * For future questions, work built since discovery is now existing exposure. */
+  private unresearchedWork({exposedWork, understoodScope}: ResolutionContext): Partial<ChannelValues<number>> {
+    const amount = Math.max(0, this.resolutionCost - this.plannedCost) * this.configuration.resolutionRate;
+    if (amount <= 1e-9) return {};
+    if (isExisting(this.channel)) return {[this.channel]: amount};
+    const {futureExposure} = this.data;
+    const builtFraction = futureExposure && futureExposure.remainingWork > 1e-9
+        ? Math.min(1, Math.max(0, exposedWork - futureExposure.exposedWork) / futureExposure.remainingWork)
+        : understoodScope - exposedWork <= 1e-9 ? 1 : 0;
+    const existing = this.channel === Channel.FutureWhat ? Channel.ExistingWhat : Channel.ExistingHow;
+    return {[existing]: amount * builtFraction, [this.channel]: amount * (1 - builtFraction)};
   }
 
   availability(): InvestmentAvailability {
@@ -254,6 +294,7 @@ class Question implements EstimatedQuestion {
       check(this.data.assignee === person, 'invalid restored question assignment');
     } else {
       check(this.canAssign(person), 'question already assigned');
+      this.data.urgency = this.urgency;
       this.data.assignee = person;
     }
     return {kind: 'question', channel: this.channel};
@@ -289,7 +330,9 @@ class Question implements EstimatedQuestion {
     context.defer(() => {
       delete this.data.assignee;
       context.remove(this);
-      const resolution = this.resolve(this.readContext());
+      const state = this.readContext();
+      const unresearchedWork = this.unresearchedWork(state);
+      const resolution = this.resolve(state);
       const appliedCorrection = this.applyResolution({resolution, execution, project: context});
       const event: QuestionResolvedEvent = {
         investment: this,
@@ -298,6 +341,7 @@ class Question implements EstimatedQuestion {
         effort: cost,
         channel: this.channel,
         question: this.data,
+        unresearchedWork,
         invalidatedWork: resolution.implementationInvalidated,
         scopeCorrection: appliedCorrection,
       };
@@ -308,7 +352,9 @@ class Question implements EstimatedQuestion {
         channel: this.source,
         n: appliedCorrection,
         invalidatedWork: resolution.implementationInvalidated,
-        ...(execution.tracksActualScope ? {cost: this.resolutionCost} : {}),
+        ...(execution.tracksActualScope ? {cost: this.plannedCost} : {}),
+        urgency: this.urgency, fullCost: this.resolutionCost,
+        skippedResearch: Math.max(0, this.resolutionCost - this.plannedCost) * this.configuration.resolutionRate,
       }});
     });
   }

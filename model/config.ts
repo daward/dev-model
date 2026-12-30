@@ -59,6 +59,7 @@ export function resolveConfiguration({
   };
   const dailyDecay = effectiveConfidenceDecay({confidence_decay, R});
   const resolution = {
+    capacity: R,
     setupCost: fR,
     resolutionRate: kR,
     priority: thetaR,
