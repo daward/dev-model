@@ -1,13 +1,12 @@
 import {check, complexityAdjustedSize} from '../common/utils.js';
-import {DiscoverySource, WORK_INTERVAL} from '../common/types.js';
-import type {AssignmentActivity, ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedFactory, NeedComplexity, PendingReview, Project, ReviewSubmission} from '../common/types.js';
+import {WORK_INTERVAL} from '../common/types.js';
+import type {AssignmentActivity, ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedComplexity, PendingReview, Project, ReviewSubmission} from '../common/types.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionChannel} from './channel.js';
 
 export interface ReviewExecution {
   readonly channel: DetectionChannel;
   readonly state: Project;
-  readonly questionFactory: Pick<NeedFactory, 'discoverQuestion'>;
   restoreComplexity(amount: number): NeedComplexity;
   elapsed(): number;
   readonly listeners: readonly InvestmentListener<CodeReviewExecutedEvent, CodeReviewIdentifiedEvent>[];
@@ -181,18 +180,12 @@ export class CodeReview implements ReviewInvestment {
     }
     const reviewer = batch.assignee;
     project.complete(() => {
-      const expected = channel.applyDetection(reviewDiscoveryProbability({
+      const probability = reviewDiscoveryProbability({
         configuration: this.configuration,
         exposedWork: execution.state.resolutionContext().exposedWork,
         opportunities: batch.feedbackOpportunities,
-      }));
-      const found = channel.discoverFeedbackQuestions({
-        expected,
-        addQuestion: random => {
-          project.add(execution.questionFactory.discoverQuestion(
-              {source: DiscoverySource.Feedback, rng: random, context: execution.state.discoveryContext()}));
-        },
       });
+      const found = channel.discoverFeedback({probability, project});
       this.completed = true;
       delete batch.assignee;
       this.unsubscribe?.();

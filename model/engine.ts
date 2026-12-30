@@ -176,7 +176,6 @@ class Simulation {
       state: this.project,
       restoreComplexity: amount => implementationFactory.restoreImplementation(amount).complexity,
       elapsed: () => this.expenditure.elapsedDays,
-      questionFactory: this.questionFactory,
       listeners: [this.expenditure, this.project, this.reviewReport],
     };
     const detectionExecution: DetectionExecution = {
