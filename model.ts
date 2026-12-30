@@ -6,13 +6,12 @@ import {
 } from './model/alignment-needs/index.js';
 import {ReleasePolicy, auditDelivery} from './model/release/index.js';
 import {channelRecord} from './model/common/channels.js';
-import {CodeReview as Review, createDetectionChannels} from './model/detection/index.js';
-import type {ReviewExecution} from './model/detection/index.js';
+import {createDetectionChannels} from './model/detection/index.js';
 import {simulateProject as runProject} from './model/engine.js';
 import {
   forecast as projectForecast, simulateWithForecasts,
 } from './model/forecast.js';
-import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, PendingReview, SimulationOptions, Snapshot} from './model/common/types.js';
+import type {AlignmentNeed, ForecastOptions, NeedFactoryContext, Options, SimulationOptions, Snapshot} from './model/common/types.js';
 
 export { config, defaults } from './model/config.js';
 export type {
@@ -23,13 +22,6 @@ export type {
 } from './model/config.js';
 export {legacyDetectionEffectiveness} from './model/detection/index.js';
 export {effectiveConfidenceDecay} from './model/config.js';
-
-/** A review uses the public saved configuration format. */
-export class CodeReview extends Review {
-  constructor(configuration: Config, batch?: PendingReview, execution?: ReviewExecution) {
-    super({configuration: resolveConfiguration(configuration).codeReview, batch, execution});
-  }
-}
 
 export type {
   AlignmentNeed,

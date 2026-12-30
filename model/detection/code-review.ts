@@ -1,6 +1,6 @@
 import {check, complexityAdjustedSize} from '../common/utils.js';
 import {DiscoverySource, WORK_INTERVAL} from '../common/types.js';
-import type {AssignmentActivity, ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedFactory, NeedComplexity, PendingReview, Project} from '../common/types.js';
+import type {AssignmentActivity, ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedFactory, NeedComplexity, PendingReview, Project, ReviewSubmission} from '../common/types.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionChannel} from './channel.js';
 
@@ -39,15 +39,31 @@ export function validateReviewConfiguration({required, minimumCost, discoveryRat
   }
 }
 
+/** Review cost depends on the completed need's own complexity. */
+export function reviewCost({
+  configuration: {minimumCost, buildingRate},
+  amount,
+  complexity: {requirements_complexity, code_complexity},
+}: {
+  configuration: Pick<CodeReviewConfig, 'minimumCost' | 'buildingRate'>;
+  amount: number;
+  complexity: NeedComplexity;
+}): number {
+  const multiplier = 1 + Math.max(0, amount) / buildingRate
+      * (1 + requirements_complexity + code_complexity);
+  // Observed team-61 gross review-session P90/P10 = 147.2/6, rounded.
+  return minimumCost * Math.min(24.5, multiplier);
+}
+
 /** One review of submitted implementation. It completes and leaves the queue. */
 export class CodeReview implements ReviewInvestment {
   private readonly identity = Symbol();
-  private readonly batch?: PendingReview;
+  private readonly batch: PendingReview;
   private unsubscribe?: () => void;
   private completed = false;
 
   private readonly configuration: CodeReviewConfig;
-  private readonly execution?: ReviewExecution;
+  private readonly execution: ReviewExecution;
 
   constructor(
     {
@@ -56,35 +72,26 @@ export class CodeReview implements ReviewInvestment {
       execution,
     }: {
       configuration: CodeReviewConfig;
-      batch?: Omit<PendingReview, 'readyDay'> & {readyDay?: number};
-      execution?: ReviewExecution;
+      batch: ReviewSubmission;
+      execution: ReviewExecution;
     },
   ) {
     this.configuration = configuration;
     this.execution = execution;
-    if (batch) {
-      this.batch = {...batch, readyDay: batch.readyDay ?? this.dependencies.elapsed() + configuration.latency};
-    }
-  }
-
-  private get dependencies(): ReviewExecution {
-    if (!this.execution) {
-      throw Error('code review has no execution dependencies');
-    }
-    return this.execution;
+    this.batch = {
+      ...batch,
+      readyDay: batch.readyDay ?? execution.elapsed() + configuration.latency,
+    };
   }
 
   identified(): void {
-    if (!this.batch) {
-      throw Error('code review has no submitted work');
-    }
-    const execution = this.dependencies;
+    const {batch, execution} = this;
     this.unsubscribe = execution.state.onInvalidation(fraction => {
-      this.batch!.workUnits *= 1 - fraction;
+      batch.workUnits *= 1 - fraction;
       this.changed();
     });
     const event: CodeReviewIdentifiedEvent = {
-      investment: this, kind: 'codeReview', identity: this.identity, review: {...this.batch},
+      investment: this, kind: 'codeReview', identity: this.identity, review: {...batch},
     };
     for (const listener of execution.listeners) {
       listener.onIdentified?.(event);
@@ -92,7 +99,7 @@ export class CodeReview implements ReviewInvestment {
   }
 
   addFeedback(opportunities: number): void {
-    if (!this.batch || this.completed) {
+    if (this.completed) {
       throw Error('code review is not pending');
     }
     this.batch.feedbackOpportunities += opportunities;
@@ -100,17 +107,17 @@ export class CodeReview implements ReviewInvestment {
   }
 
   private changed(): void {
-    this.dependencies.state.reviewChanged({identity: this.identity, review: this.batch!});
+    this.execution.state.reviewChanged({identity: this.identity, review: this.batch});
   }
 
   nextAvailability(): {day: number; waitEvent: string} | undefined {
-    return this.configuration.required && this.batch && !this.completed
+    return this.configuration.required && !this.completed
         ? {day: this.batch.readyDay, waitEvent: 'wait_review'} : undefined;
   }
 
   availability(): InvestmentAvailability {
     const next = this.nextAvailability();
-    return next && this.execution && next.day <= this.execution.elapsed() + 1e-9
+    return next && next.day <= this.execution.elapsed() + 1e-9
         ? 'immediate' : 'unavailable';
   }
 
@@ -119,26 +126,18 @@ export class CodeReview implements ReviewInvestment {
     return 0;
   }
 
-  /** Review cost depends on the completed need's own complexity. */
-  cost({amount, complexity: {requirements_complexity, code_complexity}}: {amount: number; complexity: NeedComplexity}): number {
-    const multiplier = 1 + Math.max(0, amount) / this.configuration.buildingRate
-        * (1 + requirements_complexity + code_complexity);
-    // Observed team-61 gross review-session P90/P10 = 147.2/6, rounded.
-    return this.configuration.minimumCost * Math.min(24.5, multiplier);
-  }
-
   get assignedPeople(): readonly number[] {
-    return this.batch?.assignee === undefined ? [] : [this.batch.assignee];
+    return this.batch.assignee === undefined ? [] : [this.batch.assignee];
   }
   canAssign(person: number): boolean {
-    return !!this.batch && this.batch.assignee === undefined && this.batch.author !== person;
+    return this.batch.assignee === undefined && this.batch.author !== person;
   }
   assign({person, restored = false}: {person: number; restored?: boolean}): AssignmentActivity {
     if (restored) {
       check(this.assignedPeople.includes(person), 'invalid restored review assignment');
     } else {
       check(this.canAssign(person), 'ineligible reviewer');
-      this.batch!.assignee = person;
+      this.batch.assignee = person;
       this.changed();
     }
     return {kind: 'codeReview'};
@@ -155,16 +154,20 @@ export class CodeReview implements ReviewInvestment {
   }
 
   private remainingCost(): number {
-    return this.batch ? Math.max(0, this.cost({amount: this.batch.workUnits, complexity: this.complexity(this.batch)}) - (this.batch.spent ?? 0)) : 0;
+    const {configuration, batch: {workUnits, spent = 0}} = this;
+    return Math.max(0, reviewCost({
+      configuration,
+      amount: workUnits,
+      complexity: this.complexity(),
+    }) - spent);
   }
 
   execute({project, effort = this.intervalCapacity()}: {project: InvestmentContext; effort?: number}): void {
-    const batch = this.batch;
-    if (!batch || this.availability() !== 'immediate') {
+    const {batch, execution} = this;
+    if (this.availability() !== 'immediate') {
       throw Error('code review is unavailable');
     }
-    const execution = this.dependencies;
-    const complexity = this.complexity(batch);
+    const complexity = this.complexity();
     const cost = Math.min(effort, this.remainingCost());
     const {channel} = execution;
     project.spend({effort: cost, work: () => {}});
@@ -205,12 +208,12 @@ export class CodeReview implements ReviewInvestment {
     });
   }
 
-  private complexity(batch: PendingReview): NeedComplexity {
-    const {requirementsComplexity, codeComplexity} = batch;
+  private complexity(): NeedComplexity {
+    const {requirementsComplexity, codeComplexity, workUnits} = this.batch;
     if (requirementsComplexity !== undefined && codeComplexity !== undefined) {
       return {requirements_complexity: requirementsComplexity, code_complexity: codeComplexity};
     }
-    const restored = this.dependencies.restoreComplexity(batch.workUnits);
+    const restored = this.execution.restoreComplexity(workUnits);
     return {
       requirements_complexity: requirementsComplexity ?? restored.requirements_complexity,
       code_complexity: codeComplexity ?? restored.code_complexity,

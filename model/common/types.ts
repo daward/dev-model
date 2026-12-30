@@ -239,7 +239,7 @@ export interface ImplementationExecution {
   readonly review: {
     readonly required: boolean;
     readonly feedbackProbability: number;
-    create(batch: Omit<PendingReview, 'readyDay'>): ReviewInvestment;
+    create(batch: ReviewSubmission): ReviewInvestment;
     incidentalFeedback({context, opportunities}: {context: InvestmentContext; opportunities: number}): void;
   };
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
@@ -418,12 +418,12 @@ export interface StoryResolution extends NeedComplexity {
   effort: number;
 }
 
-/** Implementation awaiting mandatory review before it can be accepted. */
-export interface PendingReview {
+/** Implementation submitted for review, including restored review work. */
+export interface ReviewSubmission {
   /** Implementation awaiting review, in work units. */
   workUnits: number;
   /** Earliest elapsed day on which the review can occur. */
-  readyDay: number;
+  readyDay?: number;
   /** Feedback opportunities accumulated during implementation. */
   feedbackOpportunities: number;
   spent?: number;
@@ -432,6 +432,11 @@ export interface PendingReview {
   /** If omitted, complexity is estimated from the review's scope. */
   requirementsComplexity?: number;
   codeComplexity?: number;
+}
+
+/** Submitted work with its assigned review date. */
+export interface PendingReview extends ReviewSubmission {
+  readyDay: number;
 }
 
 /** Review state carried across simulation checkpoints. */

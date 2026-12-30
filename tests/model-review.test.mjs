@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate,CodeReview,createNeedFactory} from '../dist/model.js';
+import {config,simulate,createNeedFactory} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
 import {resolveConfiguration} from '../dist/model/config.js';
-import {createDetectionChannels} from '../dist/model/detection/index.js';
+import {createDetectionChannels,reviewCost} from '../dist/model/detection/index.js';
 import {createProject} from '../dist/model/project.js';
 
 test('pending review latency delays acceptance and consumes paid idle capacity',()=>{
@@ -15,7 +15,7 @@ test('pending review latency delays acceptance and consumes paid idle capacity',
   return simulate(p,1,{snapshot,trace:true,checkpoints:[1],branches:2});
  };
  const a=run(0),b=run(3);
- const expected=new CodeReview(config({...simple,R:2})).cost({amount: 10,
+ const expected=reviewCost({configuration: resolveConfiguration(config({...simple,R:2})).codeReview, amount: 10,
   complexity: {requirements_complexity:1,code_complexity:1}});
  for(const [result,readyDay] of [[a,0],[b,3]]){
   near(result.reviews.effort,expected);
@@ -40,19 +40,19 @@ test('code review changes existing how only, absent decay',()=>{const r=simulate
 
 test('review expense scales with actual batch size and both complexities, within empirical relative bounds',()=>{
  const p=config({fDB:.1,kB:2,requirements_complexity:0,code_complexity:0});
- const review=new CodeReview(p);
+ const configuration=resolveConfiguration(p).codeReview;
  const local={requirements_complexity:0,code_complexity:0};
- near(review.cost({amount: 0,complexity: local}),.1);
- near(review.cost({amount: 2,complexity: local}),.2);
- near(review.cost({amount: 4,complexity: local}),.3);
- near(review.cost({amount: 2,complexity: {...local,requirements_complexity:.2}}),.22);
- near(review.cost({amount: 2,complexity: {...local,code_complexity:.2}}),.22);
- near(review.cost({amount: 2,complexity: {requirements_complexity:.2,code_complexity:.2}}),.24);
- near(review.cost({amount: 10000,complexity: local}),.1*24.5);
- near(new CodeReview({...p,kB:4}).cost({amount: 4,complexity: local}),review.cost({amount: 2,complexity: local}));
+ near(reviewCost({configuration, amount: 0,complexity: local}),.1);
+ near(reviewCost({configuration, amount: 2,complexity: local}),.2);
+ near(reviewCost({configuration, amount: 4,complexity: local}),.3);
+ near(reviewCost({configuration, amount: 2,complexity: {...local,requirements_complexity:.2}}),.22);
+ near(reviewCost({configuration, amount: 2,complexity: {...local,code_complexity:.2}}),.22);
+ near(reviewCost({configuration, amount: 2,complexity: {requirements_complexity:.2,code_complexity:.2}}),.24);
+ near(reviewCost({configuration, amount: 10000,complexity: local}),.1*24.5);
+ near(reviewCost({configuration: resolveConfiguration({...p,kB:4}).codeReview, amount: 4,complexity: local}),reviewCost({configuration, amount: 2,complexity: local}));
 });
 
-test('reviews follow each completed implementation need, at its actual extent',()=>{const p=config({...simple,T0:7,fDB:.1,requirements_complexity:.5});const r=simulate(p,42,{trace:true});const reviews=r.events.filter(e=>e.action==='code_review');assert.ok(reviews.length>1);near(reviews[0].accepted,createNeedFactory(p,42).implementationNeeds(7)[0].resolve({exposedWork:0,understoodScope:7}).implementationAdded);assert.equal(reviews.length,r.implementation.resolvedStories.length);for(let i=0;i<reviews.length;i++){near(reviews[i].accepted,r.implementation.resolvedStories[i].built);near(reviews[i].cost,new CodeReview(p).cost({amount: reviews[i].accepted,complexity: r.implementation.resolvedStories[i]}));near(reviews[i].requirements_complexity,p.requirements_complexity*r.implementation.resolvedStories[i].initial/p.T0);near(reviews[i].code_complexity,p.code_complexity*r.implementation.resolvedStories[i].initial/p.T0);}assert.ok(reviews.some(e=>e.cost!==reviews[0].cost));near(r.reviews?.effort,reviews.reduce((n,e)=>n+e.cost,0));near(r.expenditure.total,r.expenditure.building+r.reviews?.effort+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.expenditure.idle);});
+test('reviews follow each completed implementation need, at its actual extent',()=>{const p=config({...simple,T0:7,fDB:.1,requirements_complexity:.5});const r=simulate(p,42,{trace:true});const reviews=r.events.filter(e=>e.action==='code_review');assert.ok(reviews.length>1);near(reviews[0].accepted,createNeedFactory(p,42).implementationNeeds(7)[0].resolve({exposedWork:0,understoodScope:7}).implementationAdded);assert.equal(reviews.length,r.implementation.resolvedStories.length);for(let i=0;i<reviews.length;i++){near(reviews[i].accepted,r.implementation.resolvedStories[i].built);near(reviews[i].cost,reviewCost({configuration: resolveConfiguration(p).codeReview, amount: reviews[i].accepted,complexity: r.implementation.resolvedStories[i]}));near(reviews[i].requirements_complexity,p.requirements_complexity*r.implementation.resolvedStories[i].initial/p.T0);near(reviews[i].code_complexity,p.code_complexity*r.implementation.resolvedStories[i].initial/p.T0);}assert.ok(reviews.some(e=>e.cost!==reviews[0].cost));near(r.reviews?.effort,reviews.reduce((n,e)=>n+e.cost,0));near(r.expenditure.total,r.expenditure.building+r.reviews?.effort+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.expenditure.idle);});
 
 test('isolated code review discovers feedback consistently in both scope models',()=>{
  const p=config({...simple,T0:40,R:2,CG:.005,tDB:0,thetaI:1000,thetaF:1000,

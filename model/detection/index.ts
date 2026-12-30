@@ -6,7 +6,7 @@ export type {
   DetectionScheduleConfig,
   DetectionTrigger,
 } from './types.js';
-export {CodeReview, validateReviewConfiguration} from './code-review.js';
+export {CodeReview, reviewCost, validateReviewConfiguration} from './code-review.js';
 export type {ReviewExecution} from './code-review.js';
 export {DetectionChannel, createDetectionChannels} from './channel.js';
 export type {DetectionExecution} from './channel.js';
