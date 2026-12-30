@@ -357,20 +357,6 @@ export interface DetectionEstimate {
   readonly expectedDiscoveries: number;
 }
 
-/** The part of a detection projection needed to estimate remaining release effort. */
-export interface ReleaseDetectionProjection {
-  project(options: {expectedHiddenNeeds: number; effort: number; includeDecay?: boolean}):
-    {remainingHiddenNeeds: number; expectedDiscoveries: number};
-  hiddenNeedsAfterWaiting(options: {expectedHiddenNeeds: number; effort: number}): number;
-  hiddenNeedsAfterDays(options: {expectedHiddenNeeds: number; days: number}): number;
-  combinedEffortToReach(options: {
-    hiddenNeeds: number;
-    other: ReleaseDetectionProjection;
-    otherHiddenNeeds: number;
-    target: number;
-  }): number;
-}
-
 export interface DetectionReleaseRule {
   detectionTarget(channel: Channel): number;
   releaseSavings(options: {
