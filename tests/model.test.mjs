@@ -1,16 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate,createNeedFactory} from '../dist/model.js';
+import {config,simulate,simulateProject,createNeedFactory} from '../dist/model.js';
 import {resolveConfiguration} from '../dist/model/config.js';
+import {legacyDetectionEffectiveness} from '../dist/model/detection/index.js';
 import {migrateEnvironment} from '../dist/ui/configuration.js';
 import {questionStatistics} from '../dist/model/alignment-needs/index.js';
 import {near,simple} from './model-fixtures.mjs';
 
 test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.expenditure.total,a.expenditure.building+a.expenditure.existingDetection+a.expenditure.futureDetection+a.expenditure.resolution+a.reviews?.effort+a.expenditure.idle);near(a.reviews?.pendingWork,0);near(a.confidence.existing,a.confidence.existingWhat*a.confidence.existingHow);near(a.confidence.future,a.confidence.futureWhat*a.confidence.futureHow);assert.ok(a.confidence.existing>=p.CG-1e-8&&a.confidence.future>=p.CG-1e-8);});
 
-test('optional review and single-person validation',()=>{const p=config({...simple,reviewRequired:false,R:1});const r=simulate(p,1);near(r.expenditure.total,10);near(r.days,10);assert.throws(()=>simulate(config({...simple,R:1}),1),/invalid review configuration/);});
+test('optional review and single-person validation',()=>{const p=config({...simple,reviewRequired:false,R:1});const r=simulate(p,1);near(r.expenditure.building,10);assert.ok(r.expenditure.futureDetection>0);assert.equal(r.reviews,undefined);near(r.expenditure.total,r.expenditure.building+r.expenditure.futureDetection+r.expenditure.idle);near(r.days,r.expenditure.total);assert.throws(()=>simulate(config({...simple,R:1}),1),/invalid review configuration/);});
 
-test('event observer and budget failure',()=>{const p=config({...simple});const events=[];const a=simulate(p,42,{trace:true});const b=simulate(p,42,{onEvent:e=>events.push(e)});assert.deepEqual(events,a.events);const {events:ignored,implementation,...scalar}=a;const {resolvedStories:ignoredStories,...implementationSummary}=implementation;assert.deepEqual(b,{...scalar,implementation:implementationSummary});const partial=[];assert.throws(()=>simulate(p,42,{budget:2,onEvent:e=>partial.push(e)}),/resource limit/);assert.ok(partial.length>0);assert.ok(partial.every(e=>e.expenditure<=2));});
+test('event observer and budget failure',()=>{const p=config({...simple});const events=[];const a=simulate(p,42,{trace:true});const b=simulate(p,42,{onEvent:e=>events.push(e)});assert.deepEqual(events,a.events);const {events:ignored,implementation,people,...scalar}=a;const {resolvedStories:ignoredStories,...implementationSummary}=implementation;assert.deepEqual(b,{...scalar,implementation:implementationSummary,people:people.map(({history,...person})=>person)});const partial=[];assert.throws(()=>simulate(p,42,{budget:2,onEvent:e=>partial.push(e)}),/resource limit/);assert.ok(partial.length>0);assert.ok(partial.every(e=>e.expenditure<=2));});
 
 test('wrong what and how decisions invalidate actual work according to their own complexity',()=>{
  const initial={acceptedWork:100,understoodScope:100,hiddenNeeds:[0,0,0,0,0],expenditure:0};
@@ -43,16 +44,38 @@ test('actual scope remains fixed across discovery and resolution',()=>{
  near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.expenditure.idle);
 });
 
-test('future examination uses realized remaining work while selection uses the existing estimate',()=>{
- const p=config({...simple,T0:120,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:.1,thetaR:100,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
- const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1.5,0,0,1.5],expenditure:0,knownNeeds:[{channel:1,resolutionWork:100,scopeCorrection:20,severity:0}],totalBuiltUnits:0,nextBuildUnit:1};
- const r=simulate(p,42,{snapshot,trace:true,budget:10000});
- const a=r.events[1];assert.equal(a.action,'review');assert.ok(a.cost>a.estimated_cost);
- assert.equal(r.implementation.actual?.initialScope,120);assert.equal(r.implementation.actual?.initialRemainingWork,70);
+test('future detection selects effort using understood scope and executes against actual scope',()=>{
+ const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1,0,0,0],
+  expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
+ const observe=T0=>{
+  const p=config({...simple,R:1,T0,reviewRequired:false,world_model:'actual_scope',
+   thetaI:1000,thetaF:.1,fDF:.125});
+  const observations=[];
+  // Stop after setup and four active intervals, before any session completes.
+  assert.throws(()=>simulateProject(p,42,{snapshot,budget:.25,checkpoints:[.125,.25],
+   onCheckpoint:(checkpoint,state)=>{
+    const progress=state.detectionProgress[1];
+    assert.ok(progress);near(progress.setupRemaining,0);
+    observations.push({checkpoint,progress});
+   }}),/resource limit/);
+  assert.equal(observations.length,2);
+  return observations;
+ };
+ const [knownSetup,knownWorked]=observe(100);
+ const [largerSetup,largerWorked]=observe(120);
+ near(knownSetup.progress.effortRemaining,largerSetup.progress.effortRemaining);
+ near(knownSetup.checkpoint.actualRemainingWork,50);
+ near(largerSetup.checkpoint.actualRemainingWork,70);
+ near(knownWorked.progress.spent-knownSetup.progress.spent,.125);
+ near(largerWorked.progress.spent-largerSetup.progress.spent,.125);
+ // At requirements complexity 1, realizing the same normalized detection
+ // effort against 70 rather than 50 work units costs 70/50 as much.
+ near(knownSetup.progress.effortRemaining-knownWorked.progress.effortRemaining,.125);
+ near(largerSetup.progress.effortRemaining-largerWorked.progress.effortRemaining,.125*50/70);
 });
 
 test('release sizing uses physical scope consistently and avoids cycling just below the threshold',()=>{
- const p=config({T0:400,R:10,reviewRequired:true,tDB:0,fDB:.25,kDB:5,thetaI:1,thetaF:.1,thetaR:.25,channels:Array.from({length:4},()=>({cost:.25,rate:50})),examination_trigger:'progress',examination_interval:25,world_model:'actual_scope'});
+ const p=config({T0:400,R:10,reviewRequired:true,tDB:0,fDB:.25,kDB:5,thetaI:1,thetaF:.1,thetaR:.25,channels:Array.from({length:4},()=>({cost:.25,rate:legacyDetectionEffectiveness(50)})),examination_trigger:'progress',examination_interval:25,world_model:'actual_scope'});
  const r=simulate(p,94007,{budget:20000});
  assert.ok(r.confidence.existing>=p.CG-1e-8&&r.confidence.future>=p.CG-1e-8);
  assert.ok(r.expenditure.total<5000,'acceptance solver should not cycle through confidence thresholds');

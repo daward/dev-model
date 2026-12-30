@@ -2,8 +2,38 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {config,simulate,CodeReview,createNeedFactory} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
+import {resolveConfiguration} from '../dist/model/config.js';
+import {ProjectConfidence} from '../dist/model/detection/index.js';
 
-test('pending investment and actual waiting time',()=>{const a=simulate(config({...simple,tDB:0}),1,{trace:true}),b=simulate(config({...simple,tDB:3}),1,{trace:true,checkpoints:[5],branches:2});const expected=10+a.implementation.resolvedStories.reduce((n,x)=>n+new CodeReview(config(simple)).cost(x.built,x),0);near(a.expenditure.total,expected);near(b.expenditure.total,expected);near(a.days,expected/simple.R);near(b.days,expected/simple.R+b.reviews?.idleDays);assert.ok(b.reviews?.idleDays>0&&b.reviews?.idleDays<=3);near(b.reviews?.peakPending,10);near(b.reviews?.pendingWork,0);near(b.events[0].acceptedWork,0);near(b.events[0].pendingWork,0);near(b.events.find(e=>e.action==='build').pendingWork,1);near(b.events[0].existingConfidence,.81);near(b.events[0].existingWhatConfidence,.9);near(b.events[0].existingHowConfidence,.9);assert.ok(Number.isFinite(b.forecasts[0].meanDays));});
+test('pending review latency delays acceptance and consumes paid idle capacity',()=>{
+ const run=readyDay=>{
+  const p=config({...simple,R:2,tDB:readyDay,CI0:1,CF0:1});
+  const snapshot={acceptedWork:0,understoodScope:10,hiddenNeeds:[0,0,0,0,0],
+   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:10,nextBuildUnit:11,
+   pendingReviews:[{workUnits:10,readyDay,feedbackOpportunities:0,author:0}]};
+  return simulate(p,1,{snapshot,trace:true,checkpoints:[1],branches:2});
+ };
+ const a=run(0),b=run(3);
+ const expected=new CodeReview(config({...simple,R:2})).cost(10,
+  {requirements_complexity:1,code_complexity:1});
+ for(const [result,readyDay] of [[a,0],[b,3]]){
+  near(result.reviews.effort,expected);
+  near(result.reviews.pendingWork,0);near(result.reviews.peakPending,10);
+  near(result.events[0].acceptedWork,0);near(result.events[0].pendingWork,10);
+  const review=result.events.find(e=>e.action==='code_review');
+  assert.equal(review.author,0);assert.equal(review.reviewer,1);
+  near(review.acceptedWork,10);near(review.pendingWork,0);
+  const [participation]=result.people[1].history;
+  near(participation.start,readyDay);
+  near(participation.effort,expected);
+  near(result.days,readyDay+Math.ceil(expected*32)/32);
+  near(result.expenditure.total,result.days*2);
+  near(result.expenditure.idle,result.expenditure.total-expected);
+ }
+ near(b.days-a.days,3);near(b.reviews.idleDays,3);
+ near(b.expenditure.total-a.expenditure.total,6);
+ assert.ok(Number.isFinite(b.forecasts[0].meanDays));
+});
 
 test('code review changes existing how only, absent decay',()=>{const r=simulate(config({...simple,betaB:1,kDB:5,tDB:1}),1,{trace:true});for(const [i,e] of r.events.entries())if(e.action==='code_review'){const prev=r.events[i-1];near(e.existingWhatConfidence,prev.existingWhatConfidence);near(e.futureWhatConfidence,prev.futureWhatConfidence);near(e.futureHowConfidence,prev.futureHowConfidence);assert.ok(e.existingHowConfidence>prev.existingHowConfidence);}});
 
@@ -23,22 +53,55 @@ test('review expense scales with actual batch size and both complexities, within
 
 test('reviews follow each completed implementation need, at its actual extent',()=>{const p=config({...simple,T0:7,fDB:.1,requirements_complexity:.5});const r=simulate(p,42,{trace:true});const reviews=r.events.filter(e=>e.action==='code_review');assert.ok(reviews.length>1);near(reviews[0].accepted,createNeedFactory(p,42).implementationNeeds(7)[0].resolve({exposedWork:0,understoodScope:7}).implementationAdded);assert.equal(reviews.length,r.implementation.resolvedStories.length);for(let i=0;i<reviews.length;i++){near(reviews[i].accepted,r.implementation.resolvedStories[i].built);near(reviews[i].cost,new CodeReview(p).cost(reviews[i].accepted,r.implementation.resolvedStories[i]));near(reviews[i].requirements_complexity,p.requirements_complexity*r.implementation.resolvedStories[i].initial/p.T0);near(reviews[i].code_complexity,p.code_complexity*r.implementation.resolvedStories[i].initial/p.T0);}assert.ok(reviews.some(e=>e.cost!==reviews[0].cost));near(r.reviews?.effort,reviews.reduce((n,e)=>n+e.cost,0));near(r.expenditure.total,r.expenditure.building+r.reviews?.effort+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.expenditure.idle);});
 
-test('original code review discovery and expenditure stay exactly the same when no future examination intervenes',()=>{
- const p=config({...simple,T0:40,CI0:.75,CF0:1,thetaR:.1,betaB:1,requirements_complexity:.5,code_complexity:.5});
- const a=simulate(p,6,{trace:true,budget:1000}),b=simulate({...p,world_model:'actual_scope'},6,{trace:true,budget:1000});
- assert.ok(a.alignmentNeeds.codeReviewQuestions>0);assert.equal(a.alignmentNeeds.codeReviewQuestions,b.alignmentNeeds.codeReviewQuestions);assert.equal(a.alignmentNeeds.existingQuestions,b.alignmentNeeds.existingQuestions);
- const strip=events=>events.map(({actualScope,actualRemainingWork,cost,...e})=>e.action==='code_review'?{...e,cost}:e);
- assert.deepEqual(strip(a.events),strip(b.events));
- near(a.expenditure.total,b.expenditure.total);near(a.reviews?.effort,b.reviews?.effort);
+test('isolated code review discovers feedback consistently in both scope models',()=>{
+ const p=config({...simple,T0:40,R:2,CG:.005,tDB:0,thetaI:1000,thetaF:1000,
+  kDB:100,betaB:1,thetaR:1000,requirements_complexity:.5,code_complexity:.5});
+ const snapshot={acceptedWork:0,understoodScope:40,hiddenNeeds:[0,0,0,4,0],
+  expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:40,nextBuildUnit:41,
+  pendingReviews:[{workUnits:40,readyDay:0,feedbackOpportunities:40,author:0}]};
+ const a=simulate(p,6,{snapshot,trace:true}),b=simulate({...p,world_model:'actual_scope'},6,{snapshot,trace:true});
+ for(const r of [a,b]){
+  assert.equal(r.reviews.batches,1);
+  assert.ok(r.alignmentNeeds.codeReviewQuestions>0);
+  assert.equal(r.alignmentNeeds.existingQuestions,r.alignmentNeeds.codeReviewQuestions);
+  assert.equal(r.alignmentNeeds.futureQuestions,0);
+  assert.equal(r.events.filter(e=>e.action==='review').length,0);
+  const review=r.events.find(e=>e.action==='code_review');
+  assert.equal(review.found,r.alignmentNeeds.codeReviewQuestions);
+  assert.equal(review.author,0);assert.equal(review.reviewer,1);
+  assert.ok(review.existingHowConfidence>r.events[0].existingHowConfidence);
+ }
+ assert.deepEqual(a.alignmentNeeds,b.alignmentNeeds);
+ near(a.expenditure.total,b.expenditure.total);near(a.reviews.effort,b.reviews.effort);
+ const review=r=>r.events.find(e=>e.action==='code_review');
+ for(const key of ['found','cost','existingHowConfidence'])near(review(a)[key],review(b)[key]);
 });
 
-test('risk transfers when building pending work, not again on code review',()=>{
- const p=config({...simple,CI0:.81,CF0:.25,thetaI:1000,thetaF:1000,risk_transfer_on_build:true});
- const r=simulate(p,1,{trace:true,budget:1000});
- for(const [i,e] of r.events.entries()){
-  if(e.action==='build'&&e.pendingWork>0&&e.expenditure<=r.release?.implementationEffort+1e-9){near(e.futureWhatConfidence,Math.pow(.5,1-(e.acceptedWork+e.pendingWork)/p.T0));}
-  if(e.action==='code_review'){const prev=r.events[i-1];near(e.futureWhatConfidence,prev.futureWhatConfidence);near(e.existingWhatConfidence,prev.existingWhatConfidence);near(e.futureHowConfidence,prev.futureHowConfidence);}
- }
+test('risk transfers on implementation effort, not on acceptance of pending work',()=>{
+ const p=config({...simple,R:2,CI0:.81,CF0:.25,CG:.1,risk_transfer_on_build:true});
+ const configuration=resolveConfiguration(p);
+ const confidence=new ProjectConfidence(configuration,{
+  initialScope:10,initialAccepted:0,context:()=>({understoodScope:10,exposedWork:0}),
+  actualRemaining:()=>10,
+ },1);
+ confidence.duringImplementation(2,2);
+ const state=confidence.confidenceState;
+ near(state.futureWhatConfidence,Math.pow(.5,.8));
+ near(state.futureHowConfidence,Math.pow(.5,.8));
+ near(state.existingWhatConfidence,.9*Math.pow(.5,.2));
+ near(state.existingHowConfidence,.9*Math.pow(.5,.2));
+ near(state.existingWhatConfidence*state.futureWhatConfidence,.45);
+ near(state.existingHowConfidence*state.futureHowConfidence,.45);
+
+ const snapshot={acceptedWork:0,understoodScope:10,hiddenNeeds:confidence.snapshotHiddenNeeds(),
+  expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:10,nextBuildUnit:11,
+  pendingReviews:[{workUnits:10,readyDay:0,feedbackOpportunities:0,author:0}]};
+ const r=simulate(p,1,{snapshot,trace:true});
+ const review=r.events.find(e=>e.action==='code_review');
+ assert.ok(review);
+ assert.equal(r.expenditure.building,0);
+ assert.equal(r.events.filter(e=>e.action==='review').length,0);
+ for(const key of Object.keys(state))near(review[key],state[key]);
 });
 
 test('alignment need ledger opens at zero and counts implementation and questions without pre-seeding',()=>{
@@ -72,9 +135,12 @@ test('fixed seeded implementation need sizes are independent of overall complexi
  const p=config({...simple,T0:100,CI0:1,CF0:1,reviewRequired:true});
  const a=simulate({...p,requirements_complexity:0,code_complexity:0},42,{trace:true});
  const b=simulate({...p,requirements_complexity:1,code_complexity:1},42,{trace:true});
- const sizes=r=>r.implementation.resolvedStories.map(x=>x.initial);
- assert.deepEqual(sizes(a),sizes(b));assert.ok(new Set(sizes(a)).size>1);
- assert.ok(sizes(a).slice(0,-1).every(x=>x>=1.5&&x<=4.5));
+ const sizes=r=>r.implementation.resolvedStories.map(x=>x.initial).sort((x,y)=>x-y);
+ const aSizes=sizes(a),bSizes=sizes(b);
+ assert.equal(aSizes.length,bSizes.length);
+ aSizes.forEach((size,i)=>near(size,bSizes[i]));
+ assert.ok(new Set(aSizes).size>1);
+ assert.ok(aSizes.slice(1).every(x=>x>=1.5&&x<=4.5));
  near(sizes(a).reduce((x,y)=>x+y,0),100);
  near(b.implementation.resolvedStories.reduce((n,x)=>n+x.requirements_complexity,0),1);
  near(b.implementation.resolvedStories.reduce((n,x)=>n+x.code_complexity,0),1);
