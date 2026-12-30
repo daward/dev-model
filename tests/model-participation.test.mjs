@@ -147,3 +147,36 @@ test('the final partial day reports the capacity actually available',()=>{
   const [bucket]=bucketActivity([trace.finish(true)],.25,1);
   assert.deepEqual(bucket.map(Math.round),[50,25,0,0,0,0,0,25,0]);
 });
+
+test('scope reduction cancels excess needs and reviews the partial work of its author',()=>{
+  const p=config({T0:12,R:2,reviewRequired:true,tDB:0,fDB:.125,kDB:1,betaB:1,
+    CI0:1,CF0:1,kD:.9,fD:.125,confidence_decay:0,build_variability:0,thetaR:.01,fR:0});
+  let snapshot;
+  simulateProject(p,42,{budget:1000,checkpoints:Array.from({length:300},(_,i)=>(i+1)/16),
+    onCheckpoint:(_,s)=>{
+      const needs=s.implementation.implementations;
+      if(!snapshot&&needs.length>=2&&needs.filter(n=>n.started&&n.unsubmittedReview.workUnits>0).length===1&&
+          s.people.filter(person=>person.active).length===1) snapshot=s;
+    }});
+  assert.ok(snapshot);
+  const needs=snapshot.implementation.implementations;
+  const partial=needs.find(n=>n.started);
+  const target=snapshot.acceptedWork+snapshot.unsubmittedWork+
+    (snapshot.pendingReviews??[]).reduce((sum,r)=>sum+r.workUnits,0);
+  const result=simulateProject({...p,T0:target},42,{trace:true,budget:1000,
+    snapshot:{...snapshot,knownNeeds:[{channel:1,scopeCorrection:target-snapshot.understoodScope,
+      resolutionWork:.01,severity:0}]}});
+  assert.equal(result.implementation.understoodScope,target);
+  assert.equal(result.implementation.storiesCancelled,snapshot.implementation.cancelled+needs.length);
+  assert.equal(result.implementation.storiesCompleted,snapshot.implementation.completed);
+  const reviews=result.events.filter(e=>e.action==='code_review');
+  assert.equal(reviews.length,1);
+  assert.equal(reviews[0].author,partial.author);
+  assert.notEqual(reviews[0].reviewer,partial.author);
+  // Existing commitments finish this turn before the question's consequence.
+  assert.ok(Math.abs(reviews[0].accepted-(snapshot.unsubmittedWork+1/32))<1e-8);
+  assert.equal(result.reviews.pendingWork,0);
+  assert.equal(result.alignmentNeeds.open,0);
+  assert.ok(Math.abs(result.people.reduce((sum,p)=>sum+Object.values(p.effort).reduce((a,b)=>a+b,0),0)-
+    result.expenditure.total)<1e-8);
+});

@@ -43,6 +43,9 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   readonly invalidatedWork: number;
   readonly correctedScope: number;
   readonly builtUnits: number;
+  readonly totalBuiltUnits: number;
+  readonly nextBuildUnit: number;
+  readonly buildingMultiplier: number;
   readonly initialUnderstoodScope: number;
   readonly openQuestionCount: number;
   readonly actualRemaining: number;
@@ -55,7 +58,8 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
 
   initializeUnderstoodScope(scope: number): void;
   correctUnderstoodScope(amount: number): number;
-  completeWork(amount: number): void;
+  /** Record gross implementation and return whether a whole work unit was completed. */
+  completeWork(amount: number): boolean;
   invalidateWork(amount: number): void;
   submitWork(amount?: number): number;
   reviewChanged(identity: symbol, review: Readonly<PendingReview>): void;
@@ -65,6 +69,11 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   checkImplementationBalance(): void;
   resolutionContext(): ResolutionContext;
   limitImplementation(need: ImplementationNeed): ImplementationNeed | undefined;
+  excessImplementation(): {need: ImplementationNeed; amount: number} | undefined;
+  buildingSnapshot(): Pick<Snapshot, 'totalBuiltUnits' | 'nextBuildUnit' |
+    'unsubmittedReviewOpportunities' | 'carriedBuildRate'> & {
+      implementations: ImplementationNeed[];
+    };
   discoveryContext(): DiscoveryContext;
   questionSnapshots(): QuestionSnapshot[];
 }
@@ -178,23 +187,22 @@ export interface ImplementationNeed extends AlignmentNeed {
   readonly started: boolean;
   readonly author?: number;
   readonly unsubmittedReview: {workUnits: number; feedbackOpportunities: number};
-  clearReview(): void;
-  detach(): void;
   limitTo(amount: number): ImplementationNeed;
-  reduceRemaining(amount: number): void;
-  copy(execution?: ImplementationExecution): ImplementationNeed;
+  reduceRemaining(amount: number, project: InvestmentContext): void;
+  copy(): ImplementationNeed;
 }
 
 /** Dependencies of identified implementation work. */
 export interface ImplementationExecution {
-  available(need: ImplementationNeed): boolean;
-  amount(need: ImplementationNeed): number;
-  multiplier(): number;
+  readonly state: Project;
+  readonly review: {
+    readonly required: boolean;
+    readonly feedbackProbability: number;
+    create(batch: Omit<PendingReview, 'readyDay'>): ReviewInvestment;
+    incidentalFeedback(context: InvestmentContext, opportunities: number): void;
+  };
   start(): void;
-  readonly reviewsRequired: boolean;
-  onInvalidation(listener: (fraction: number) => void): () => void;
   duringImplementation(effort: number, amount: number): void;
-  recordProgress(amount: number): void;
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
 }
 
@@ -220,6 +228,7 @@ export interface CodeReviewExecutedEvent extends InvestmentExecutionEvent {
 /** Facts about identified and resized implementation, independent of the queue. */
 export interface ImplementationIdentifiedEvent extends InvestmentIdentifiedEvent {
   readonly kind: 'implementation';
+  readonly investment: ImplementationNeed;
   readonly identity: symbol;
   readonly remaining: number;
   readonly started: boolean;

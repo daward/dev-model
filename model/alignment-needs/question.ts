@@ -18,7 +18,6 @@ import type {
   InvestmentListener,
   InvestmentAvailability,
   NeedFactory,
-  ImplementationNeed,
   Project,
   QuestionSnapshot,
   Resolution,
@@ -31,7 +30,6 @@ export interface QuestionExecution {
   duringResolution(effort: number): void;
   readonly listeners: readonly InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent>[];
   readonly state: Project;
-  resizeImplementation(previousRemaining: number, needs: ImplementationNeed[]): void;
   addScope(amount: number): void;
 }
 
@@ -263,7 +261,7 @@ class Question implements EstimatedQuestion {
       delete this.data.assignee;
       project.remove(this);
       const resolution = this.resolve(this.readContext());
-      const appliedCorrection = this.applyResolution(resolution, execution);
+      const appliedCorrection = this.applyResolution(resolution, execution, project);
       const event: QuestionResolvedEvent = {
         investment: this,
         kind: this.kind,
@@ -286,13 +284,20 @@ class Question implements EstimatedQuestion {
     });
   }
 
-  private applyResolution(resolution: Resolution, execution: QuestionExecution): number {
+  private applyResolution(resolution: Resolution, execution: QuestionExecution,
+      project: InvestmentContext): number {
     const {state} = execution;
-    const previousRemaining = Math.max(0, state.understoodScope - state.completedWork);
     const loss = resolution.implementationInvalidated;
     state.invalidateWork(loss);
     const correction = state.correctUnderstoodScope(resolution.scopeCorrection);
-    execution.resizeImplementation(previousRemaining, resolution.createNeeds());
+    const needs = resolution.createNeeds();
+    for (let excess = state.excessImplementation(); excess; excess = state.excessImplementation()) {
+      excess.need.reduceRemaining(excess.amount, project);
+    }
+    for (const need of needs) {
+      const identified = state.limitImplementation(need);
+      if (identified) project.add(identified);
+    }
     if (correction > 0 && !execution.tracksActualScope) {
       execution.addScope(correction);
     }

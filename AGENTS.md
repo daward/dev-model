@@ -27,6 +27,7 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 ## Model invariants
 
 - An alignment need is either an implementation need or a question to resolve. Detection discovers alignment needs; resolving questions can create implementation needs.
+- The project owns references to identified implementation needs and the shared gross work-unit clock. Question resolution obtains excess identified implementation from the project; each affected need reduces itself and submits its own surviving work for review if cancelled. The queue is not a source of domain state.
 - A new project starts with no identified implementation to build. Work becomes available through detection or consequences of a discovered question. A resumed snapshot may already contain identified work.
 - Actual scope is fixed in the fixed-scope model. After initialization, only question resolution may change understood scope. Detection must not reconcile scope directly against the actual target, even when expected hidden needs approach zero. Rework expenditure does not increase actual scope.
 - Confidence is the probability that no hidden alignment needs remain. Detection discovers needs; resolution addresses known uncertainty. Do not conflate the two.
@@ -66,12 +67,12 @@ Paths in the check column are relative to `tests/`. These are starting points, n
 | Checkpoint observation | `model/checkpoint-recorder.ts` | `model-forecast.test.mjs` (checkpoint/observation) |
 | Question economics, execution and creation | `model/alignment-needs/question.ts`, `question-distribution.ts` | `model.test.mjs` (resolution, complexity) |
 | Unresolved project consequences, scope reconciliation and audit | `model/project.ts`, `model/alignment-needs/audit.ts` | `model.test.mjs` (scope, accounting) |
-| Implementation economics, sizing and progress | `model/alignment-needs/implementation.ts`, `implementation-work.ts` (shared build-unit and trimming mechanics) | `model-review.test.mjs` (need ledger, sizing), `model.test.mjs` (scope) |
+| Implementation economics, sizing and progress | `model/alignment-needs/implementation.ts`, `model/project.ts` (gross build-unit progress and identified implementation), `question.ts` (scope corrections) | `model-review.test.mjs` (need ledger, sizing), `model.test.mjs` (scope) |
 | Need factory and implementation history | `model/alignment-needs/factory.ts`, `report.ts` | `model.test.mjs` (accounting), `model-review.test.mjs` (need ledger) |
 | Detection channels and investments | `model/detection/channel.ts`, `projection.ts` | `model-detection-loop.test.mjs`, `examination-economics.test.mjs` (only relevant case) |
 | Confidence, decay and risk transfer | `model/detection/channel.ts` (interval decay), `model/detection/confidence.ts` (cross-channel rules) | `model-confidence.test.mjs` |
 | Detection investment availability and schedule valuation | `model/detection/channel.ts` | `model-scheduling.test.mjs`; `economic-timing.test.mjs` only for timing economics |
-| Code review and work acceptance | `model/detection/code-review.ts` (individual review), `model/project.ts` (acceptance), `model/alignment-needs/implementation-work.ts` (submission and incidental feedback) | `model-review.test.mjs` |
+| Code review and work acceptance | `model/detection/code-review.ts` (individual review), `model/project.ts` (acceptance), `model/alignment-needs/implementation.ts` (submission and incidental feedback) | `model-review.test.mjs` |
 | Confidence, discovery and review reporting | `model/detection/report.ts` | `model-confidence.test.mjs`, named accounting case in `model.test.mjs` |
 | Release requirements and detection valuation | `model/release/index.ts`, `model/detection/channel.ts`, `confidence.ts`, `projection.ts` | `model-acceptance.test.mjs`, `economic-release.test.mjs` |
 | Release completion and panic reporting | `model/release/report.ts` | `model.test.mjs` (release panic) |

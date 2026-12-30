@@ -18,6 +18,10 @@ export function createProject(initial: {
   implementationIdentified: number;
   reviewsRequired: boolean;
   unsubmittedWork: number;
+  totalBuiltUnits?: number;
+  nextBuildUnit?: number;
+  carriedBuildRate?: number | null;
+  buildingMultiplier(index: number): number;
 }): Project {
   const actualScope = initial.actualScope;
   let understoodScope = initial.understoodScope;
@@ -41,9 +45,21 @@ export function createProject(initial: {
   let invalidatedWork = 0;
   let correctedScope = 0;
   let builtUnits = 0;
+  let totalBuiltUnits = initial.totalBuiltUnits ?? 0;
+  let nextBuildUnit = initial.nextBuildUnit ?? 1;
+  let carriedBuildRate = initial.carriedBuildRate ?? null;
+  function buildingMultiplier(): number {
+    return carriedBuildRate ?? initial.buildingMultiplier(nextBuildUnit);
+  }
   let initialUnderstoodScope = understoodScope;
   let implementationIdentified = initial.implementationIdentified;
-  const identifiedImplementation = new Map<symbol, {remaining: number; started: boolean}>();
+  const identifiedImplementation = new Map<symbol, ImplementationNeed>();
+
+  function implementationNeeds(): ImplementationNeed[] {
+    // Keep started work ahead of unstarted work, preserving identification order.
+    return Array.from(identifiedImplementation.values()).sort(
+        (a, b) => Number(b.started) - Number(a.started));
+  }
 
   function remainingWork(): number {
     return Math.max(0, understoodScope - completedWork);
@@ -96,9 +112,7 @@ export function createProject(initial: {
         pendingReviews.set(event.identity, {...event.review});
         submittedWork = undefined;
       } else {
-        identifiedImplementation.set(event.identity, {
-          remaining: event.remaining, started: event.started,
-        });
+        identifiedImplementation.set(event.identity, event.investment);
         if (!event.restored) {
           implementationIdentified++;
         }
@@ -113,23 +127,13 @@ export function createProject(initial: {
       } else if (event.completed) {
         check(identifiedImplementation.delete(event.identity), 'untracked implementation completion');
       } else {
-        const fact = identifiedImplementation.get(event.identity);
-        if (!fact) {
-          throw new Error('untracked implementation progress');
-        }
-        fact.remaining = event.remaining;
-        fact.started = event.started;
+        check(identifiedImplementation.has(event.identity), 'untracked implementation progress');
       }
     },
     onResized(event: ImplementationResizedEvent): void {
-      const fact = identifiedImplementation.get(event.identity);
-      if (!fact) {
-        throw new Error('untracked implementation resize');
-      }
+      check(identifiedImplementation.has(event.identity), 'untracked implementation resize');
       if (event.cancelled) {
         identifiedImplementation.delete(event.identity);
-      } else {
-        fact.remaining = event.remaining;
       }
     },
     get acceptedWork() {
@@ -191,6 +195,23 @@ export function createProject(initial: {
       const amount = Math.min(need.remaining, unidentifiedWork());
       return amount <= 1e-9 ? undefined : need.limitTo(amount);
     },
+    excessImplementation() {
+      const needs = implementationNeeds();
+      const excess = sum(needs.map(need => need.remaining)) - remainingWork();
+      if (excess <= 1e-9) return undefined;
+      const need = needs[needs.length - 1];
+      return {need, amount: Math.min(excess, need.remaining)};
+    },
+    buildingSnapshot() {
+      const needs = implementationNeeds();
+      return {
+        totalBuiltUnits, nextBuildUnit,
+        unsubmittedReviewOpportunities: sum(needs.map(need => need.unsubmittedReview.feedbackOpportunities)),
+        implementations: needs.map(need => need.copy()),
+        carriedBuildRate: totalBuiltUnits > nextBuildUnit - 1 + 1e-9
+            ? buildingMultiplier() : null,
+      };
+    },
     checkImplementationBalance(): void {
       check(identifiedWork() <= remainingWork() + 1e-6, 'queue balance');
     },
@@ -239,6 +260,15 @@ export function createProject(initial: {
     get builtUnits() {
       return builtUnits;
     },
+    get totalBuiltUnits() {
+      return totalBuiltUnits;
+    },
+    get nextBuildUnit() {
+      return nextBuildUnit;
+    },
+    get buildingMultiplier() {
+      return buildingMultiplier();
+    },
     get initialUnderstoodScope() {
       return initialUnderstoodScope;
     },
@@ -251,12 +281,19 @@ export function createProject(initial: {
       correctedScope += correction;
       return correction;
     },
-    completeWork(amount: number): void {
+    completeWork(amount: number): boolean {
       completedWork += amount;
       builtUnits += amount;
+      totalBuiltUnits += amount;
       if (initial.reviewsRequired) {
         unsubmittedWork += amount;
       }
+      if (totalBuiltUnits >= nextBuildUnit - 1e-9) {
+        nextBuildUnit++;
+        carriedBuildRate = null;
+        return true;
+      }
+      return false;
     },
     invalidateWork(amount: number): void {
       const fraction = completedWork > 0 ? amount / completedWork : 0;

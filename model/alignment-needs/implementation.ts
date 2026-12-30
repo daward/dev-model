@@ -2,7 +2,7 @@ import {Channel, WORK_INTERVAL} from '../common/types.js';
 import type {ImplementationConfig} from './types.js';
 import {check} from '../common/utils.js';
 import {Random, seedOf} from '../common/random.js';
-import type {ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, StoryResolution} from '../common/types.js';
+import type {ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, Snapshot, StoryResolution} from '../common/types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -14,6 +14,11 @@ interface ImplementationFactory extends Pick<
   NeedFactory, 'discoverImplementation' | 'implementationNeeds' | 'restoreImplementation'
 > {
   planImplementation: ImplementationPlanner;
+  restoreNeeds(snapshot: Snapshot): ImplementationNeed[];
+}
+
+interface ImplementationRuntime extends ImplementationExecution {
+  feedbackOpportunity(): boolean;
 }
 
 /** Creation and sizing of identified implementation work. */
@@ -29,6 +34,14 @@ export function createImplementationFactory(
   // Illustrative implementation-need size, independent of examination streams.
   const meanImplementationSize = 3;
   const remainingWorkTolerance = 1e-9;
+  // Feedback opportunities are sampled on gross whole-unit boundaries, shared
+  // by all implementation needs in this simulation.
+  const feedbackRandom = new Random(seedOf(seed, 16, 1));
+  const execution = project.execution;
+  const runtime: ImplementationRuntime | undefined = execution && {
+    ...execution,
+    feedbackOpportunity: () => feedbackRandom.random() < execution.review.feedbackProbability,
+  };
 
   // Preserve the existing implementation sizing stream and its seeded results.
   const sizingSeedMultiplier = 1000033;
@@ -50,7 +63,7 @@ export function createImplementationFactory(
       buildingRate: configuration.buildingRate,
       requirementsComplexity: configuration.requirementsComplexity,
       codeComplexity: configuration.codeComplexity,
-    }, project.execution);
+    }, runtime);
   }
 
   function split(work: number, index: number): ImplementationNeed[] {
@@ -92,6 +105,20 @@ export function createImplementationFactory(
       return () => split(work, index);
     },
     restoreImplementation: implementation,
+    restoreNeeds(snapshot: Snapshot): ImplementationNeed[] {
+      const needs = (snapshot.implementation?.implementations ?? []).map(need => {
+        if (!(need instanceof Implementation)) throw Error('expected an implementation snapshot');
+        return need.copy(runtime);
+      });
+      // Legacy snapshots attributed all unsubmitted work to the first active need.
+      const active = needs.find(need => need.started);
+      if (active && snapshot.unsubmittedWork &&
+          !needs.some(need => need.unsubmittedReview.workUnits > 0)) {
+        active.unsubmittedReview.workUnits = snapshot.unsubmittedWork;
+        active.unsubmittedReview.feedbackOpportunities = snapshot.unsubmittedReviewOpportunities ?? 0;
+      }
+      return needs;
+    },
     implementationNeeds(work: number): ImplementationNeed[] {
       return split(work, project.nextImplementationIndex());
     },
@@ -124,17 +151,17 @@ class Implementation implements ImplementationNeed {
     this.assignee = this.authorId = person;
   }
 
-  clearReview(): void {
+  private clearReview(): void {
     this.unsubmittedReview.workUnits = 0;
     this.unsubmittedReview.feedbackOpportunities = 0;
   }
 
-  detach(): void {
+  private detach(): void {
     this.unsubscribe?.();
     this.assignee = undefined;
   }
   readonly complexity: NeedComplexity;
-  readonly #execution?: ImplementationExecution;
+  readonly #execution?: ImplementationRuntime;
   readonly #listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
   readonly #identity = Symbol();
 
@@ -146,7 +173,7 @@ class Implementation implements ImplementationNeed {
       requirementsComplexity: number;
       codeComplexity: number;
     },
-    execution?: ImplementationExecution,
+    execution?: ImplementationRuntime,
   ) {
     this.#execution = execution;
     this.#listeners = execution?.listeners.slice() ?? [];
@@ -170,8 +197,8 @@ class Implementation implements ImplementationNeed {
   }
 
   identified(restored = false): void {
-    if (this.#execution?.reviewsRequired) {
-      this.unsubscribe = this.#execution.onInvalidation(fraction => {
+    if (this.#execution?.review.required) {
+      this.unsubscribe = this.#execution.state.onInvalidation(fraction => {
         this.unsubmittedReview.workUnits *= 1 - fraction;
       });
     }
@@ -184,7 +211,7 @@ class Implementation implements ImplementationNeed {
     }
   }
 
-  reduceRemaining(amount: number): void {
+  reduceRemaining(amount: number, project: InvestmentContext): void {
     this.remainingAmount -= amount;
     const event: ImplementationResizedEvent = {
       identity: this.#identity, remaining: this.remaining,
@@ -193,9 +220,12 @@ class Implementation implements ImplementationNeed {
     for (const listener of this.#listeners) {
       listener.onResized?.(event);
     }
+    if (event.cancelled && this.#execution) {
+      this.finish(project);
+    }
   }
 
-  copy(execution?: ImplementationExecution): ImplementationNeed {
+  copy(execution?: ImplementationRuntime): ImplementationNeed {
     const need = new Implementation(this.amount, this.project, execution);
     need.remainingAmount = this.remainingAmount;
     need.built = this.built;
@@ -216,7 +246,7 @@ class Implementation implements ImplementationNeed {
   }
 
   availability(): InvestmentAvailability {
-    return !this.#execution || this.#execution.available(this)
+    return !this.#execution || this.remaining > 1e-9
         ? 'fallback' : 'unavailable';
   }
 
@@ -229,7 +259,7 @@ class Implementation implements ImplementationNeed {
 
   assignmentEffort(): number {
     return this.remaining * this.buildingCost / this.amount *
-        (this.#execution?.multiplier() ?? 1);
+        (this.#execution?.state.buildingMultiplier ?? 1);
   }
 
   intervalCapacity(): number {
@@ -241,21 +271,23 @@ class Implementation implements ImplementationNeed {
     if (!execution) {
       throw new Error('implementation has no execution dependencies');
     }
+    const {state, review} = execution;
     let remainingEffort = allocation;
     execution.start();
     // The variability and feedback streams are still drawn at whole work-unit boundaries.
     while (remainingEffort > 1e-9 && this.remaining > 1e-9) {
-      const unitCost = this.buildingCost / this.amount * execution.multiplier();
-      const amount = Math.min(execution.amount(this), remainingEffort / unitCost);
+      const unitCost = this.buildingCost / this.amount * state.buildingMultiplier;
+      const amount = Math.min(state.remainingWork, state.nextBuildUnit - state.totalBuiltUnits,
+          this.remaining, remainingEffort / unitCost);
       if (amount <= 1e-9) {
         break;
       }
       const cost = amount * unitCost;
-      project.spend(cost, () => {
+      const completedUnit = project.spend(cost, () => {
         execution.duringImplementation(cost, amount);
-        execution.recordProgress(amount);
+        return state.completeWork(amount);
       });
-      if (execution.reviewsRequired) {
+      if (review.required) {
         this.unsubmittedReview.workUnits += amount;
       }
       for (const listener of this.#listeners) {
@@ -270,8 +302,39 @@ class Implementation implements ImplementationNeed {
       for (const listener of this.#listeners) {
         listener.onExecuted?.(event, project);
       }
+      if (resolution || completedUnit) {
+        project.log('build', {person: this.author ?? -1});
+      }
+      if (completedUnit && execution.feedbackOpportunity()) {
+        if (review.required) {
+          this.unsubmittedReview.feedbackOpportunities++;
+        } else {
+          project.complete(() => review.incidentalFeedback(project, 1));
+        }
+      }
+      if (resolution) this.finish(project);
       remainingEffort -= cost;
     }
+  }
+
+  /** A completed or cancelled need submits only its own surviving work. */
+  private finish(project: InvestmentContext): void {
+    const execution = this.#execution!;
+    project.remove(this);
+    const {state, review} = execution;
+    if (review.required && this.unsubmittedReview.workUnits > 1e-9) {
+      const workUnits = state.submitWork(this.unsubmittedReview.workUnits);
+      const investment = review.create({
+        workUnits,
+        author: this.author,
+        feedbackOpportunities: this.unsubmittedReview.feedbackOpportunities,
+        requirementsComplexity: this.complexity.requirements_complexity,
+        codeComplexity: this.complexity.code_complexity,
+      });
+      this.clearReview();
+      project.add(investment);
+    }
+    this.detach();
   }
 
   private recordProgress(amount: number, effort: number): StoryResolution | undefined {

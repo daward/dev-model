@@ -16,10 +16,6 @@ export class InvestmentQueue {
     this.investments.splice(index, 1);
   }
 
-  values(): readonly Investment[] {
-    return this.investments.slice();
-  }
-
   updateEconomicValue(day: number): void {
     for (const investment of this.investments) {
       investment.updateEconomicValue(day);

@@ -24,7 +24,8 @@ import {Expenditure} from './expenditure.js';
 import {CheckpointRecorder} from './checkpoint-recorder.js';
 import {
   AlignmentReport,
-  ImplementationWork,
+  buildMultiplier,
+  createImplementationFactory,
   createQuestionFactory,
   auditDelivery,
   questionStatistics,
@@ -54,7 +55,6 @@ class Simulation {
   private readonly detectionReport: DetectionReport;
   private readonly expenditure: Expenditure;
   private readonly queue = new InvestmentQueue();
-  private readonly implementation: ImplementationWork;
   private readonly questionFactory: ReturnType<typeof createQuestionFactory>;
   private readonly alignmentReport: AlignmentReport;
   private readonly investmentContext: InvestmentContext;
@@ -110,38 +110,45 @@ class Simulation {
       implementationIdentified: snapshot?.implementation?.added ?? 0,
       reviewsRequired: configuration.codeReview.required,
       unsubmittedWork: snapshot?.unsubmittedWork ?? 0,
+      totalBuiltUnits: snapshot?.totalBuiltUnits,
+      nextBuildUnit: snapshot?.nextBuildUnit,
+      carriedBuildRate: snapshot?.carriedBuildRate,
+      buildingMultiplier: index => buildMultiplier(seed, index, configuration.implementation.buildVariability),
     });
     this.reviewReport = new ReviewReport(this.project, initialPending);
     const reviewExecution: ReviewExecution = {
       confidence: this.confidence,
       state: this.project,
-      restoreComplexity: amount => this.implementation.factory.restoreImplementation(amount).complexity,
+      restoreComplexity: amount => implementationFactory.restoreImplementation(amount).complexity,
       elapsed: () => this.expenditure.elapsedDays,
       get questionFactory() { return simulation.questionFactory; },
       listeners: [this.expenditure, this.project, this.reviewReport],
     };
     this.alignmentReport = new AlignmentReport(this.project, snapshot?.implementation);
-    this.implementation = new ImplementationWork(configuration.implementation, seed, {
-      queue: this.queue,
-      state: this.project,
-      review: {
-        required: configuration.codeReview.required,
-        feedbackProbability: configuration.codeReview.feedbackProbability,
-        create: batch => new CodeReview(configuration.codeReview, batch, reviewExecution),
-        incidentalFeedback: (context, opportunities) =>
-          this.confidence.channel(Channel.ExistingHow).incidentalFeedback(context, opportunities),
-      },
-      listeners: [this.expenditure, this.project, this.alignmentReport],
-      start: () => {
-        this.expenditure.recordFirstBuild();
-        this.detectionReport.recordFirstBuild();
-      },
-      duringImplementation: (effort, amount) =>
-        this.confidence.duringImplementation(effort, amount),
-      log: (action, details) => this.log(action, details),
-    });
+    const implementationFactory: ReturnType<typeof createImplementationFactory> =
+        createImplementationFactory(configuration.implementation, seed, {
+          nextImplementationIndex: () => this.project.implementationIdentified,
+          readContext: () => this.project.resolutionContext(),
+          execution: {
+            state: this.project,
+            review: {
+              required: configuration.codeReview.required,
+              feedbackProbability: configuration.codeReview.feedbackProbability,
+              create: batch => new CodeReview(configuration.codeReview, batch, reviewExecution),
+              incidentalFeedback: (context, opportunities) =>
+                this.confidence.channel(Channel.ExistingHow).incidentalFeedback(context, opportunities),
+            },
+            listeners: [this.expenditure, this.project, this.alignmentReport],
+            start: () => {
+              this.expenditure.recordFirstBuild();
+              this.detectionReport.recordFirstBuild();
+            },
+            duringImplementation: (effort, amount) =>
+              this.confidence.duringImplementation(effort, amount),
+          },
+        });
     this.questionFactory = createQuestionFactory(
-        configuration.resolution, work => this.implementation.factory.planImplementation(work), {
+        configuration.resolution, implementationFactory.planImplementation, {
           fixedScope: this.fixedScope,
           releasePolicy: this.releasePolicy,
           channels: this.confidence.questionChannels,
@@ -151,7 +158,6 @@ class Simulation {
             state: this.project,
             duringResolution: effort => this.confidence.duringResolution(effort),
             listeners: [this.expenditure, this.project],
-            resizeImplementation: (previous, needs) => this.implementation.resize(previous, needs),
             addScope: amount => this.confidence.addScope(amount),
           },
         });
@@ -159,7 +165,7 @@ class Simulation {
       confidence: this.confidence,
       questionFactory: this.questionFactory,
       state: this.project,
-      implementationFactory: this.implementation.factory,
+      implementationFactory,
       listeners: [this.expenditure],
       codeReview: configuration.codeReview,
       confidenceTarget: configuration.release.confidenceTarget,
@@ -183,7 +189,10 @@ class Simulation {
       for (const question of this.questionFactory.restoreQuestions(snapshot.knownNeeds ?? [], scopeGap)) {
         this.addInvestment(question);
       }
-      this.implementation.restore(snapshot);
+      for (const need of implementationFactory.restoreNeeds(snapshot)) {
+        this.queue.add(need);
+        need.identified?.(true);
+      }
     }
     this.reconcileInitialScope();
     this.queue.restoreAssignments(this.people, this.expenditure.elapsedDays);
@@ -270,7 +279,7 @@ class Simulation {
   }
 
   private snapshot(): Snapshot {
-    const {implementations, ...building} = this.implementation.snapshot();
+    const {implementations, ...building} = this.project.buildingSnapshot();
     return ({
       acceptedWork: this.project.acceptedWork,
       understoodScope: this.project.understoodScope,
