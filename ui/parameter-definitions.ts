@@ -54,14 +54,14 @@ export const researchParameterDefinitions = [
     "name": "existing_examination_fixed_cost",
     "symbol": "channels[0,2].cost",
     "label": "Detection duration",
-    "description": "Elapsed working days per existing-work detection session; additional participants increase effectiveness, not speed."
+    "description": "Elapsed working days per existing-work detection session; participants affect effectiveness with a peak at four, not duration."
   },
   {
     "legacy": "future_cost",
     "name": "future_examination_fixed_cost",
     "symbol": "channels[1,3].cost",
     "label": "Detection duration",
-    "description": "Elapsed working days per future-work detection session; additional participants increase effectiveness, not speed."
+    "description": "Elapsed working days per future-work detection session; participants affect effectiveness with a peak at four, not duration."
   },
   {
     "legacy": "existing_rate",

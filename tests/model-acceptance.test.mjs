@@ -39,9 +39,10 @@ test('release effort estimate can use both channels without inventing equal indi
   assert.ok(Math.abs(estimated-expected)<1e-10);
 });
 
-test('additional detection participants restore more confidence without shortening the session',()=>{
+test('detection effectiveness peaks at four participants without shortening the session',()=>{
   const configuration=resolveConfiguration(config()).detection.channels[Channel.ExistingWhat];
-  for(const count of [1,2,4]){
+  const restored=[];
+  for(const count of [1,2,3,4,5,8]){
     const channel=new DetectionChannel({
       id:Channel.ExistingWhat, initial:{scope:200,confidenceDeficit:1},
       configuration:{...configuration,duration:.125,effectiveness:.25,questionComplexity:.5},
@@ -60,8 +61,12 @@ test('additional detection participants restore more confidence without shorteni
     }
     assert.equal(channel.assignedPeople.length,0);
     assert.ok(Math.abs(spent-count*.125)<1e-10);
-    assert.ok(Math.abs(channel.confidenceDeficit-.75**count)<1e-10);
+    const effectivePeople=count/(1+(count-1)**2/15);
+    assert.ok(Math.abs(channel.confidenceDeficit-.75**effectivePeople)<1e-10);
+    restored.push(1-channel.confidenceDeficit);
   }
+  assert.ok(restored[0]<restored[1]&&restored[1]<restored[2]&&restored[2]<restored[3]);
+  assert.ok(restored[3]>restored[4]&&restored[4]>restored[5]);
 });
 
 test('the ordinary investment queue completes required detection even after implementation is finished',()=>{

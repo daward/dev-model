@@ -221,13 +221,16 @@ export class DetectionChannel implements ChannelContract, Investment {
   }
 
   /** A full session with one person realizes the configured effectiveness
-   * at reference size. Concurrent participants add independent opportunities. */
-  private detectionRate(scope: number): number {
-    return this.rate / (this.detectionSize(Math.max(0, scope)) * this.duration);
+   * at reference size. Quadratic coordination overhead makes four participants
+   * the peak of the team's detection rate, not a hard staffing limit. */
+  private detectionRate({scope, people = 1}: {scope: number; people?: number}): number {
+    const peak = 4;
+    const effectivePeople = people / (1 + (people - 1) ** 2 / (peak ** 2 - 1));
+    return this.rate * effectivePeople / (this.detectionSize(Math.max(0, scope)) * this.duration);
   }
 
   get ratePerEffort(): number {
-    return this.detectionRate(this.scope);
+    return this.detectionRate({scope: this.scope});
   }
 
   /** Forecast confidence restoration over a fixed elapsed duration. */
@@ -240,7 +243,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     includeDecay?: boolean;
     scope?: number;
   }): {remainingConfidenceDeficit: number; expectedDiscoveries: number} {
-    const rate = this.detectionRate(scope) * people;
+    const rate = this.detectionRate({scope, people});
     const decay = includeDecay ? this.dailyDecay : 0;
     if (rate === 0) {
       return {remainingConfidenceDeficit: confidenceDeficit + decay * duration, expectedDiscoveries: 0};
@@ -508,7 +511,7 @@ export class DetectionChannel implements ChannelContract, Investment {
       context.log({action: 'detection_discovery', details: {channel: this.id, newQuestions: found}});
     }
     this.discoverImplementation({
-      probability: -Math.expm1(-this.detectionRate(scope) * duration * people),
+      probability: -Math.expm1(-this.detectionRate({scope, people}) * duration),
       context,
     });
     const event: DetectionExecutedEvent = {
