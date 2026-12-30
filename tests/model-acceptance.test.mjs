@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulateProject} from '../dist/model.js';
+import {config,simulate} from '../dist/model.js';
 import {DetectionChannel, legacyDetectionEffectiveness} from '../dist/model/detection/index.js';
 import {combinedDetectionEffort} from '../dist/model/release/index.js';
 import {resolveConfiguration} from '../dist/model/config.js';
@@ -41,7 +41,7 @@ test('release effort estimate can use both channels without inventing equal indi
 
 test('the ordinary investment queue completes required detection even after implementation is finished',()=>{
   const p=config({T0:50,R:5});
-  const result=simulateProject(p,1,{budget:p.T0*5,trace:true});
+  const result=simulate(p,1,{budget:p.T0*5,trace:true});
   assert.ok(result.confidence.existing>=p.CG-1e-10);
   assert.ok(result.confidence.future>=p.CG-1e-10);
   assert.equal(result.alignmentNeeds.openQuestions,0);
@@ -52,7 +52,7 @@ test('release detection remains available for economic and scheduled processes',
   const job=defaultJob();
   for(const scenario of job.scenarios){
     const p=scenarioConfig(job,scenario);
-    const result=simulateProject(p,65,{budget:p.T0*5});
+    const result=simulate(p,65,{budget:p.T0*5});
     assert.ok(result.confidence.existing>=p.CG-1e-10,scenario.name);
     assert.ok(result.confidence.future>=p.CG-1e-10,scenario.name);
   }

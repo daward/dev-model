@@ -98,7 +98,7 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
     'totalBuiltUnits' | 'nextBuildUnit' | 'unsubmittedReviewOpportunities' |
     'carriedBuildRate' | 'remainingImplementation' | 'pendingReviews' | 'unsubmittedWork' |
     'hiddenNeeds' | 'detectionProgress' | 'detectionSchedule' | 'elapsedDays'> & {
-      implementations: ImplementationNeed[];
+      implementations: ImplementationNeedSnapshot[];
     };
   discoveryContext(): DiscoveryContext;
   questionSnapshots(): QuestionSnapshot[];
@@ -223,7 +223,7 @@ export interface ImplementationNeed extends AlignmentNeed {
   readonly unsubmittedReview: {workUnits: number; feedbackOpportunities: number};
   limitTo(amount: number): ImplementationNeed;
   reduceRemaining({amount, project}: {amount: number; project: InvestmentContext}): void;
-  copy(): ImplementationNeed;
+  snapshot(): ImplementationNeedSnapshot;
 }
 
 /** Dependencies of identified implementation work. */
@@ -284,9 +284,26 @@ export interface ImplementationExecutedEvent extends InvestmentExecutionEvent {
   readonly resolution?: StoryResolution;
 }
 
+/** Data needed to reconstruct an identified implementation need. */
+export interface ImplementationNeedSnapshot {
+  readonly amount: number;
+  readonly remainingAmount: number;
+  readonly built: number;
+  readonly effort: number;
+  readonly assignee?: number;
+  readonly authorId?: number;
+  readonly unsubmittedReview: Readonly<{workUnits: number; feedbackOpportunities: number}>;
+  readonly project: Readonly<{
+    scope: number;
+    buildingRate: number;
+    requirementsComplexity: number;
+    codeComplexity: number;
+  }>;
+}
+
 /** Identified implementation and its accumulated accounting. */
 export interface ImplementationSnapshot {
-  readonly implementations: readonly ImplementationNeed[];
+  readonly implementations: readonly ImplementationNeedSnapshot[];
   readonly completed: number;
   readonly cancelled: number;
   readonly added: number;

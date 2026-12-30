@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config, simulateProject, InvestmentQueue} from '../dist/model.js';
+import {config,simulate} from '../dist/model.js';
+import {InvestmentQueue} from '../dist/model/investment-queue.js';
 import {Person} from '../dist/model/person.js';
 import {activityTrace, bucketActivity} from '../dist/ui/activity.js';
 
@@ -69,15 +70,15 @@ test('quarter-hour execution retains people, serial setup, independent review an
   const p = config({R:5,T0:60,reviewRequired:true,tDB:2,fDB:1,kDB:5,confidence_decay:.01});
   let concurrent = 0, question = false, review = false, detection = false;
   let resume, maxSetup=0,maxActive=0;
-  const result = simulateProject(p,42,{
+  const result = simulate(p,42,{
     trace:true, budget:1000, checkpoints:Array.from({length:600},(_,i)=>i/2),
     onCheckpoint:(_,snapshot)=>{
       const needs=snapshot.implementation?.implementations??[];
-      concurrent=Math.max(concurrent,needs.filter(n=>n.started).length);
+      concurrent=Math.max(concurrent,needs.filter(n=>n.built>0).length);
       question ||= snapshot.knownNeeds.some(n=>(n.spent??0)>0);
       review ||= (snapshot.pendingReviews??[]).some(n=>(n.spent??0)>0);
       detection ||= Object.values(snapshot.detectionProgress??{}).some(Boolean);
-      const assignees=[...needs.flatMap(need=>need.assignedPeople),
+      const assignees=[...needs.flatMap(need=>need.assignee===undefined?[]:[need.assignee]),
         ...snapshot.knownNeeds.flatMap(q=>q.assignee===undefined?[]:[q.assignee]),
         ...(snapshot.pendingReviews??[]).flatMap(r=>r.assignee===undefined?[]:[r.assignee])];
       for(const progress of Object.values(snapshot.detectionProgress??{}))if(progress){
@@ -118,13 +119,17 @@ test('quarter-hour execution retains people, serial setup, independent review an
   }
   assert.ok(Math.abs(result.reviews.pendingWork)<1e-8);
   const assigned=s=>[
-    ...s.implementation.implementations.flatMap(n=>n.assignedPeople),
+    ...s.implementation.implementations.flatMap(n=>n.assignee===undefined?[]:[n.assignee]),
     ...s.knownNeeds.flatMap(q=>q.assignee===undefined?[]:[q.assignee]),
     ...(s.pendingReviews??[]).flatMap(r=>r.assignee===undefined?[]:[r.assignee]),
     ...Object.values(s.detectionProgress??{}).flatMap(v=>v?.assignees??[]),
   ].sort((a,b)=>a-b);
-  const resumed=simulateProject(p,42,{snapshot:resume,budget:1000,checkpoints:[resume.expenditure],
-    onCheckpoint:(_,s)=>assert.deepEqual(assigned(s),assigned(resume))});
+  const serialized=JSON.parse(JSON.stringify(resume));
+  assert.ok(serialized.implementation.implementations.length>0);
+  const options={budget:1000,checkpoints:[resume.expenditure],
+    onCheckpoint:(_,s)=>assert.deepEqual(assigned(s),assigned(resume))};
+  const resumed=simulate(p,42,{...options,snapshot:serialized});
+  assert.deepEqual(resumed,simulate(p,42,{...options,snapshot:resume}));
   assert.ok(resumed.days>=resume.elapsedDays);
   assert.ok(Math.abs(resumed.reviews.pendingWork)<1e-8);
 });
@@ -139,7 +144,7 @@ test('activity chart accounts for concurrent work as shares of the same day', ()
 });
 
 test('teams consist of whole people',()=>{
-  assert.throws(()=>simulateProject(config({R:2.5}),1),/positive integer/);
+  assert.throws(()=>simulate(config({R:2.5}),1),/positive integer/);
 });
 
 test('the final partial day reports the capacity actually available',()=>{
@@ -154,18 +159,18 @@ test('scope reduction cancels excess needs and reviews the partial work of its a
   const p=config({T0:12,R:2,reviewRequired:true,tDB:0,fDB:.125,kDB:1,betaB:1,
     CI0:1,CF0:1,kD:.9,fD:.125,confidence_decay:0,build_variability:0,thetaR:.01,fR:0});
   let snapshot;
-  simulateProject(p,42,{budget:1000,checkpoints:Array.from({length:300},(_,i)=>(i+1)/16),
+  simulate(p,42,{budget:1000,checkpoints:Array.from({length:300},(_,i)=>(i+1)/16),
     onCheckpoint:(_,s)=>{
       const needs=s.implementation.implementations;
-      if(!snapshot&&needs.length>=2&&needs.filter(n=>n.started&&n.unsubmittedReview.workUnits>0).length===1&&
+      if(!snapshot&&needs.length>=2&&needs.filter(n=>n.built>0&&n.unsubmittedReview.workUnits>0).length===1&&
           s.people.filter(person=>person.active).length===1) snapshot=s;
     }});
   assert.ok(snapshot);
   const needs=snapshot.implementation.implementations;
-  const partial=needs.find(n=>n.started);
+  const partial=needs.find(n=>n.built>0);
   const target=snapshot.acceptedWork+snapshot.unsubmittedWork+
     (snapshot.pendingReviews??[]).reduce((sum,r)=>sum+r.workUnits,0);
-  const result=simulateProject({...p,T0:target},42,{trace:true,budget:1000,
+  const result=simulate({...p,T0:target},42,{trace:true,budget:1000,
     snapshot:{...snapshot,knownNeeds:[{channel:1,scopeCorrection:target-snapshot.understoodScope,
       resolutionWork:.01,severity:0}]}});
   assert.equal(result.implementation.understoodScope,target);
@@ -173,8 +178,8 @@ test('scope reduction cancels excess needs and reviews the partial work of its a
   assert.equal(result.implementation.storiesCompleted,snapshot.implementation.completed);
   const reviews=result.events.filter(e=>e.action==='code_review');
   assert.equal(reviews.length,1);
-  assert.equal(reviews[0].author,partial.author);
-  assert.notEqual(reviews[0].reviewer,partial.author);
+  assert.equal(reviews[0].author,partial.authorId);
+  assert.notEqual(reviews[0].reviewer,partial.authorId);
   // Existing commitments finish this turn before the question's consequence.
   assert.ok(Math.abs(reviews[0].accepted-(snapshot.unsubmittedWork+1/32))<1e-8);
   assert.equal(result.reviews.pendingWork,0);

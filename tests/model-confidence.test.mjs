@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {config,simulate} from '../dist/model.js';
+import {effectiveConfidenceDecay} from '../dist/model/config.js';
 import {migrateEnvironment} from '../dist/ui/configuration.js';
-import {effectiveConfidenceDecay} from '../dist/model.js';
+
 import {near,simple} from './model-fixtures.mjs';
 
 test('combined decay includes waiting',()=>{const r=simulate(config({...simple,tDB:3,confidence_decay:.01}),1,{trace:true});let n=0;for(const [i,e] of r.events.entries())if(e.action==='wait_review'){n++;const prev=r.events[i-1];near(e.existingConfidence/prev.existingConfidence,Math.exp(-.01*simple.R/10*e.duration));near(e.futureConfidence/prev.futureConfidence,Math.exp(-.01*simple.R/10*e.duration));}assert.ok(n>0);});

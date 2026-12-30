@@ -92,7 +92,7 @@ export interface Config {
   requirements_complexity: number;
   code_complexity: number;
 }
-export const defaults: Config = {
+export const defaults: Readonly<Config> = Object.freeze({
   T0: 200,
   R: 10,
   tG: 30,
@@ -120,7 +120,7 @@ export const defaults: Config = {
   build_variability: 0,
   requirements_complexity: .5,
   code_complexity: .5
-};
+});
 export const config = (overrides: Partial<Config> = {}): Config => {
   const result = { ...defaults, ...overrides };
   delete (result as Record<string, unknown>).story_size;

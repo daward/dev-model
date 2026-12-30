@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate,simulateProject,createNeedFactory} from '../dist/model.js';
+import {config,simulate} from '../dist/model.js';
 import {resolveConfiguration} from '../dist/model/config.js';
 import {legacyDetectionEffectiveness} from '../dist/model/detection/index.js';
 import {migrateEnvironment} from '../dist/ui/configuration.js';
 import {questionStatistics} from '../dist/model/alignment-needs/index.js';
-import {near,simple} from './model-fixtures.mjs';
+import {near,simple,createNeedFactory} from './model-fixtures.mjs';
 
 test('repeatable seeded trajectory and accounting',()=>{const p=config({...simple,T0:50});const a=simulate(p,42,{trace:true});assert.deepEqual(a,simulate(p,42,{trace:true}));near(a.expenditure.total,a.expenditure.building+a.expenditure.existingDetection+a.expenditure.futureDetection+a.expenditure.resolution+a.reviews?.effort+a.expenditure.idle);near(a.reviews?.pendingWork,0);near(a.confidence.existing,a.confidence.existingWhat*a.confidence.existingHow);near(a.confidence.future,a.confidence.futureWhat*a.confidence.futureHow);assert.ok(a.confidence.existing>=p.CG-1e-8&&a.confidence.future>=p.CG-1e-8);});
 
@@ -52,7 +52,7 @@ test('future detection selects effort using understood scope and executes agains
    thetaI:1000,thetaF:.1,fDF:.125});
   const observations=[];
   // Stop after setup and four active intervals, before any session completes.
-  assert.throws(()=>simulateProject(p,42,{snapshot,budget:.25,checkpoints:[.125,.25],
+  assert.throws(()=>simulate(p,42,{snapshot,budget:.25,checkpoints:[.125,.25],
    onCheckpoint:(checkpoint,state)=>{
     const progress=state.detectionProgress[1];
     assert.ok(progress);near(progress.setupRemaining,0);
@@ -111,7 +111,7 @@ test('fixed scope: understating and overstating work are both visible in deliver
 test('fixed scope: near-perfect detection does not correct scope without resolving a question',()=>{
  const p=config({T0:20,R:2,reviewRequired:false,confidence_decay:0,CI0:null,CF0:.5,
   CG:.99999999999,kD:.95,fD:.125,thetaI:1,thetaF:1,thetaR:1,betaB:0});
- const r=simulateProject(p,1,{trace:true,budget:2000});
+ const r=simulate(p,1,{trace:true,budget:2000});
  const understood=20-Math.log(2);
  near(r.implementation.initialUnderstoodScope,understood);
  assert.ok(r.events.some(e=>e.action==='review'));

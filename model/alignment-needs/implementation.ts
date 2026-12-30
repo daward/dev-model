@@ -2,7 +2,7 @@ import {Channel, WORK_INTERVAL} from '../common/types.js';
 import type {ImplementationConfig} from './types.js';
 import {check} from '../common/utils.js';
 import {Random, seedOf} from '../common/random.js';
-import type {AssignmentActivity, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, Snapshot, StoryResolution} from '../common/types.js';
+import type {AssignmentActivity, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, ImplementationNeedSnapshot, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, Snapshot, StoryResolution} from '../common/types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -113,10 +113,12 @@ export function createImplementationFactory(
     },
     restoreImplementation: implementation,
     restoreNeeds({implementation, unsubmittedWork, unsubmittedReviewOpportunities}: Snapshot): ImplementationNeed[] {
-      const needs = (implementation?.implementations ?? []).map(need => {
-        if (!(need instanceof Implementation)) throw Error('expected an implementation snapshot');
-        return need.copy(runtime);
-      });
+      const needs = (implementation?.implementations ?? []).map(progress => new Implementation({
+        amount: progress.amount,
+        project: {...progress.project},
+        execution: runtime,
+        progress,
+      }));
       // Legacy snapshots attributed all unsubmitted work to the first active need.
       const active = needs.find(({started}) => started);
       if (active && unsubmittedWork &&
@@ -188,6 +190,7 @@ class Implementation implements ImplementationNeed {
       amount,
       project,
       execution,
+      progress,
     }: {
       amount: number;
       project: {
@@ -197,13 +200,22 @@ class Implementation implements ImplementationNeed {
         codeComplexity: number;
       };
       execution?: ImplementationRuntime;
+      progress?: ImplementationNeedSnapshot;
     },
   ) {
     this.project = project;
     this.#execution = execution;
     this.#listeners = execution?.listeners.slice() ?? [];
     this.amount = amount;
-    this.remainingAmount = amount;
+    this.remainingAmount = progress?.remainingAmount ?? amount;
+    if (progress) {
+      const {built, effort, assignee, authorId, unsubmittedReview} = progress;
+      this.built = built;
+      this.effort = effort;
+      this.assignee = assignee;
+      this.authorId = authorId;
+      Object.assign(this.unsubmittedReview, unsubmittedReview);
+    }
     this.buildingCost = amount / project.buildingRate;
     const share = project.scope > 0
         ? Math.min(1, Math.max(0, amount / project.scope)) : 0;
@@ -250,15 +262,17 @@ class Implementation implements ImplementationNeed {
     }
   }
 
-  copy(execution?: ImplementationRuntime): ImplementationNeed {
-    const need = new Implementation({amount: this.amount, project: this.project, execution});
-    need.remainingAmount = this.remainingAmount;
-    need.built = this.built;
-    need.effort = this.effort;
-    need.assignee = this.assignee;
-    need.authorId = this.authorId;
-    Object.assign(need.unsubmittedReview, this.unsubmittedReview);
-    return need;
+  snapshot(): ImplementationNeedSnapshot {
+    return {
+      amount: this.amount,
+      remainingAmount: this.remainingAmount,
+      built: this.built,
+      effort: this.effort,
+      assignee: this.assignee,
+      authorId: this.authorId,
+      unsubmittedReview: {...this.unsubmittedReview},
+      project: {...this.project},
+    };
   }
 
   limitTo(amount: number): ImplementationNeed {

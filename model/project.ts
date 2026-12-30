@@ -253,7 +253,7 @@ export function createProject({
         unsubmittedWork,
         totalBuiltUnits, nextBuildUnit,
         unsubmittedReviewOpportunities: sum(needs.map(({unsubmittedReview}) => unsubmittedReview.feedbackOpportunities)),
-        implementations: needs.map(need => need.copy()),
+        implementations: needs.map(need => need.snapshot()),
         carriedBuildRate: totalBuiltUnits > nextBuildUnit - 1 + 1e-9
             ? buildingMultiplier() : null,
       };

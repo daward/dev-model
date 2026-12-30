@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate,simulateProject,Channel} from '../dist/model.js';
+import {config,simulate,Channel} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
 
 test('economic detection default is unchanged and explicit economic is identical',()=>{
@@ -45,7 +45,7 @@ test('schedule pressure changes valuation without changing ordinary release scor
   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
  const quote=(configuration,state)=>{
   let chosen;
-  assert.throws(()=>simulateProject(configuration,42,{snapshot:state,budget:1/32,checkpoints:[1/32],
+  assert.throws(()=>simulate(configuration,42,{snapshot:state,budget:1/32,checkpoints:[1/32],
    onCheckpoint:(_,s)=>chosen=s.detectionProgress[Channel.FutureWhat]}),/resource limit/);
   assert.ok(chosen);
   return chosen;
