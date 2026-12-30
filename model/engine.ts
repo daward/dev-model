@@ -15,7 +15,6 @@ import {
   CodeReview,
   ReviewReport,
   validateReviewConfiguration,
-  DetectionPolicy,
 } from './detection/index.js';
 import type {DetectionExecution, ReviewExecution} from './detection/index.js';
 import {ReleasePolicy, ReleaseReport} from './release/index.js';
@@ -46,7 +45,6 @@ export function simulateProject(
  * the same state and economic equations; there is no second decision engine.
  */
 class Simulation {
-  private readonly detectionPolicy: DetectionPolicy;
   private readonly releasePolicy: ReleasePolicy;
   private readonly releaseReport: ReleaseReport;
   private readonly fixedScope: boolean;
@@ -79,8 +77,6 @@ class Simulation {
     this.initialParticipantEffort = sum(this.people.map(person => person.totalEffort));
     const simulation = this;
     this.fixedScope = configuration.project.fixedScope;
-    this.detectionPolicy = new DetectionPolicy(
-      configuration.detectionPolicy, !!snapshot, snapshot?.examinationPolicyState);
     this.releasePolicy = new ReleasePolicy(configuration.release);
     this.releaseReport = new ReleaseReport(
         configuration.project.actualScope, configuration.implementation.buildingRate);
@@ -128,7 +124,6 @@ class Simulation {
     this.implementation = new ImplementationWork(configuration.implementation, seed, {
       queue: this.queue,
       state: this.project,
-      canBuild: () => !this.detectionPolicy.inPeriod,
       review: {
         required: configuration.codeReview.required,
         feedbackProbability: configuration.codeReview.feedbackProbability,
@@ -173,7 +168,6 @@ class Simulation {
         }
       },
       codeReview: configuration.codeReview,
-      policy: this.detectionPolicy,
       confidenceTarget: configuration.release.confidenceTarget,
       readyForRelease: () => this.releasePolicy.readyForRelease(
           this.project.remainingWork, this.project.pendingWork),
@@ -262,18 +256,6 @@ class Simulation {
     }
   }
 
-  private schedulePosition(): number {
-    return this.detectionPolicy.position(
-      this.expenditure.elapsedDays, this.project.completedWork, this.project.understoodScope);
-  }
-
-  private closeDetectionPeriod(): void {
-    const event = this.detectionPolicy.close(this.schedulePosition());
-    if (event) {
-      this.log(event.action, event.details);
-    }
-  }
-
   private spend<T>(effort: number, work: () => T): T {
     return this.expenditure.spend(effort, work);
   }
@@ -309,9 +291,7 @@ class Simulation {
       people: this.people.map(person => person.snapshot()),
       detectionProgress: Object.fromEntries(detectionChannels.map(id =>
         [id, this.confidence.channel(id).snapshotProgress()])),
-      ...(this.detectionPolicy.scheduled ? {
-        examinationPolicyState: this.detectionPolicy.snapshot()
-      } : {})
+      detectionSchedule: this.confidence.snapshotDetectionSchedule(),
     });
   }
 
@@ -327,7 +307,7 @@ class Simulation {
         }, this.questionFactory, this.seed)
         : undefined;
     const release = this.releaseReport.summarize(this.expenditure);
-    const timing = this.detectionPolicy.summarizeTiming();
+    const timing = this.detectionReport.summarizeTiming();
     const elapsed = this.expenditure.elapsedSinceStart;
     const reviews = this.configuration.codeReview.required
         ? this.reviewReport.summarize(elapsed, this.expenditure.reviewEffort) : undefined;
@@ -379,16 +359,10 @@ class Simulation {
     this.recordProgress(this.project.remainingWork);
     this.checkpoints.observe(this.expenditure.effort);
     const atRelease = this.releasePolicy.readyForRelease(this.project.remainingWork, this.project.pendingWork);
-    this.updateSchedule(atRelease);
     const needsDetection = !this.confidence.meetsConfidence(this.configuration.release.confidenceTarget);
     const day = this.expenditure.elapsedDays;
     if (this.people.some(person => !person.investment)) {
-      const assigned = this.queue.assignAvailable(this.people, day, atRelease, needsDetection);
-      if (!assigned && !atRelease && this.detectionPolicy.inPeriod && (this.people.every(person => !person.investment) ||
-          !this.detectionPolicy.allowsDetection())) {
-        this.closeDetectionPeriod();
-        this.queue.assignAvailable(this.people, day, false, needsDetection);
-      }
+      this.queue.assignAvailable(this.people, day, atRelease, needsDetection);
     }
 
     // The people themselves own commitments; group them only for executing
@@ -413,8 +387,7 @@ class Simulation {
     if (this.expenditure.effort + intervalCost > this.expenditure.limit + 1e-8) {
       throw Error('resource limit');
     }
-    if (!groups.size && !this.queue.nextAvailability() &&
-        !Number.isFinite(this.detectionPolicy.nextTime)) {
+    if (!groups.size && !this.queue.nextAvailability()) {
       throw Error(atRelease ? 'resource limit' : 'building requires detected implementation work');
     }
     const allocations = Array.from(groups, ([investment, people]) => {
@@ -478,13 +451,6 @@ class Simulation {
       pendingWork: this.project.pendingWork,
       ...(this.fixedScope ? this.project.actualState : {}),
     };
-  }
-
-  private updateSchedule(atRelease: boolean): void {
-    const event = this.detectionPolicy.update(this.schedulePosition(), atRelease);
-    if (event) {
-      this.log(event.action, event.details);
-    }
   }
 
   private checkAccounting(): void {

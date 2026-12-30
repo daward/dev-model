@@ -2,14 +2,13 @@ import {Channel, DiscoverySource, WORK_INTERVAL} from '../common/types.js';
 import {channelRecord, isExisting} from '../common/channels.js';
 import {check, complexityAdjustedSize, bestBy} from '../common/utils.js';
 import {PoissonProcess, Random, seedOf} from '../common/random.js';
-import type {DetectionChannelConfig, DetectionConfig} from './types.js';
+import type {DetectionChannelConfig, DetectionConfig, DetectionScheduleConfig} from './types.js';
 import {DETECTION_REFERENCE_SIZE} from './configuration.js';
 import {DetectionProjection} from './projection.js';
 import {reviewDiscoveryProbability} from './code-review.js';
 import type {CodeReviewConfig} from './types.js';
 import type {ProjectConfidence} from './confidence.js';
-import type {DetectionPolicy} from './policy.js';
-import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, DetectionProgress, ImplementationNeed, ResolutionContext, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener} from '../common/types.js';
+import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, DetectionProgress, DetectionPolicyState, ImplementationNeed, ResolutionContext, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener} from '../common/types.js';
 
 interface DetectionExecutedEvent extends InvestmentExecutionEvent {
   readonly kind: 'detection';
@@ -23,7 +22,6 @@ export interface DetectionExecution {
   readonly state: Project;
   readonly implementationFactory: Pick<NeedFactory, 'discoverImplementation'>;
   readonly codeReview: CodeReviewConfig;
-  readonly policy: DetectionPolicy;
   readonly confidenceTarget: number;
   readyForRelease(): boolean;
   readonly listeners: readonly InvestmentListener<DetectionExecutedEvent>[];
@@ -65,6 +63,9 @@ export class DetectionChannel implements ChannelContract, Detection {
   readonly setupCost: number;
   readonly questionComplexity: number;
   private readonly priority: number;
+  private readonly schedule: DetectionScheduleConfig;
+  private nextMilestone = 0;
+  private scheduledSessions = 0;
   private readonly rate: number;
   private readonly dailyDecay: number;
   private readonly capacity: number;
@@ -115,6 +116,13 @@ export class DetectionChannel implements ChannelContract, Detection {
     this.reviewOpportunitiesPerWork = configuration.reviewOpportunitiesPerWork;
     this.buildingRate = configuration.buildingRate;
     this.priority = configuration.priority;
+    this.schedule = configuration.schedule ?? {trigger: 'economic'};
+    const {trigger, interval} = this.schedule;
+    check(['economic', 'progress', 'time'].includes(trigger) &&
+        (trigger === 'economic' ? interval === undefined :
+          interval !== undefined && Number.isFinite(interval) &&
+          interval >= 0.01 && (trigger !== 'progress' || interval <= 100)),
+        'invalid examination policy');
     this.setupCost = configuration.setupCost;
     const effectiveness = configuration.effectiveness;
     const name = Object.entries(Channel).find(([, channel]) => channel === id)?.[0];
@@ -249,6 +257,62 @@ export class DetectionChannel implements ChannelContract, Detection {
     return this.id;
   }
 
+  restoreSchedule(next: number | undefined, legacy: DetectionPolicyState | undefined,
+      hasSnapshot: boolean): void {
+    if (this.schedule.trigger === 'economic') return;
+    // Old snapshots stored one shared milestone. An unfinished period is
+    // still due independently for every channel.
+    check(!legacy || (Number.isSafeInteger(legacy.next) && legacy.next >= 0 &&
+        typeof legacy.active === 'boolean' && (!legacy.active || legacy.next > 0)),
+        'invalid examination policy state');
+    const restored = next ?? (legacy && (legacy.active && !legacy.reviewed ?
+        Math.max(0, legacy.next - 1) : legacy.next));
+    check(!hasSnapshot || (restored !== undefined &&
+        Number.isSafeInteger(restored) && restored >= 0),
+        'scheduled examination snapshot requires policy state');
+    this.nextMilestone = restored ?? 0;
+  }
+
+  snapshotSchedule(): number | undefined {
+    return this.schedule.trigger === 'economic' ? undefined : this.nextMilestone;
+  }
+
+  get scheduledDetections(): number {
+    return this.scheduledSessions;
+  }
+
+  private schedulePosition(project: ResolutionContext, day: number): number {
+    return this.schedule.trigger === 'time' ? day :
+        project.understoodScope > 1e-9 ? 100 * project.exposedWork / project.understoodScope : 100;
+  }
+
+  private dueMilestone(project: ResolutionContext, day: number): number | undefined {
+    const {trigger, interval} = this.schedule;
+    if (trigger === 'economic' || interval === undefined) return undefined;
+    const milestone = this.nextMilestone * interval;
+    if (trigger === 'progress' && milestone >= 100 - 1e-9) return undefined;
+    return this.schedulePosition(project, day) + 1e-9 >= milestone ? milestone : undefined;
+  }
+
+  /** A due checkpoint values discovery at the estimated cost of building the
+   * project, in addition to its ordinary expected savings. This is deliberate
+   * process preference, not an estimate of additional realized savings.
+   */
+  private scheduledDiscoveryValue(project: ResolutionContext): number {
+    return this.dueMilestone(project, this.lastUpdate ?? 0) === undefined ? 0 :
+        project.understoodScope / this.buildingRate;
+  }
+
+  private serviceMilestone(project: ResolutionContext, day: number): number | undefined {
+    const milestone = this.dueMilestone(project, day);
+    if (milestone !== undefined) {
+      this.nextMilestone = Math.floor((this.schedulePosition(project, day) + 1e-9) /
+          this.schedule.interval!) + 1;
+      this.scheduledSessions++;
+    }
+    return milestone;
+  }
+
   /** Refresh the persistent investment after each decision. */
   updateEconomicValue(day: number): void {
     if (this.lastUpdate !== undefined && this.execution?.confidence.decayEnabled(this.id)) {
@@ -348,9 +412,9 @@ export class DetectionChannel implements ChannelContract, Detection {
       codeReview: execution.codeReview, confidence, confidenceTarget,
       requiredForRelease: false,
     });
-    const priority = execution.policy.scheduled ? 1 : this.priority;
-    return value * (after.expectedDiscoveries - before.expectedDiscoveries) +
-        saved - priority * (next - effort);
+    return (value + this.scheduledDiscoveryValue(state.resolutionContext())) *
+        (after.expectedDiscoveries - before.expectedDiscoveries) +
+        saved - this.priority * (next - effort);
   }
 
   private get needsImplementationDiscovery(): boolean {
@@ -367,12 +431,6 @@ export class DetectionChannel implements ChannelContract, Detection {
       return 'required';
     }
     if (this.assignedPeople.length) return 'optional';
-    if (execution.policy.scheduled) {
-      if (this.needsImplementationDiscovery) {
-        return this.implementationDiscoveryWeight > 0 ? 'required' : 'unavailable';
-      }
-      return execution.policy.allowsDetection() ? 'required' : 'unavailable';
-    }
     if (this.needsImplementationDiscovery && this.implementationDiscoveryWeight > 0 &&
         this.economicValue() <= 0) {
       return 'required';
@@ -396,8 +454,7 @@ export class DetectionChannel implements ChannelContract, Detection {
     const requiredForRelease = execution.readyForRelease();
     const needsImplementation = !requiredForRelease && this.needsImplementationDiscovery &&
         this.implementationDiscoveryWeight > 0;
-    const ordinary = execution.policy.scheduled && needsImplementation
-        ? undefined : this.ordinaryQuote(execution);
+    const ordinary = this.ordinaryQuote(execution);
     // Preserve the former optional detection versus required implementation
     // discovery choices without placing two investments for the same channel.
     if (needsImplementation && (!ordinary || ordinary.value <= 0)) {
@@ -419,7 +476,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       confidence: execution.confidence,
       confidenceTarget: execution.confidenceTarget,
       requiredForRelease: execution.readyForRelease(),
-    }, execution.policy.scheduled);
+    });
   }
 
   execute(project: InvestmentContext, allocation = this.intervalCapacity()): void {
@@ -443,9 +500,6 @@ export class DetectionChannel implements ChannelContract, Detection {
     this.notifySpent(effort);
     progress.spent = (progress.spent ?? 0) + effort + overhead;
     this.selectedQuote = undefined;
-    if (finished && (!progress.implementationDiscovery || execution.policy.inPeriod)) {
-      execution.policy.recordDetection();
-    }
     if (effort <= 0 && !finished) return;
     project.complete(() => {
       const expected = effort > 0 ? this.applyDetectionDuringEffort(actualScope, effort, false) : 0;
@@ -459,7 +513,11 @@ export class DetectionChannel implements ChannelContract, Detection {
       }
       progress.found = (progress.found ?? 0) + found;
       if (finished) {
-        project.log('review', {channel: this.id, found: progress.found, cost: progress.spent ?? 0});
+        const milestone = !execution.readyForRelease()
+            ? this.serviceMilestone(state.resolutionContext(), (this.lastUpdate ?? 0) + WORK_INTERVAL)
+            : undefined;
+        project.log('review', {channel: this.id, found: progress.found, cost: progress.spent ?? 0,
+          ...(milestone !== undefined ? {milestone} : {})});
       } else if (found) {
         project.log('detection_discovery', {channel: this.id, newQuestions: found});
       }
@@ -491,15 +549,15 @@ export class DetectionChannel implements ChannelContract, Detection {
     }
   }
 
-  private quote(context: DetectionContext, checkpoint: boolean): DetectionQuote | undefined {
+  private quote(context: DetectionContext): DetectionQuote | undefined {
     const {confidence, confidenceTarget, requiredForRelease} = context;
     const scope = Math.max(0, confidence.scope(this.id));
     const projection = this.projection(scope);
     if ((!requiredForRelease && scope <= 1e-9) || !projection.possible) {
       return undefined;
     }
-    const value = this.valuePerDiscovery(context);
-    const priority = checkpoint ? 1 : this.priority;
+    const value = this.valuePerDiscovery(context) + (requiredForRelease ? 0 :
+        this.scheduledDiscoveryValue(context.project));
     const progress = this.progress;
     const estimates = progress ? [{
       effort: progress.effortRemaining,
@@ -520,7 +578,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       // person-days. Once detection is mandatory, favor savings per effort,
       // even if none of the options has a positive net return.
       value: requiredForRelease ? option.releaseSavings / option.cost
-        : option.expectedDiscoveries * value + option.releaseSavings - priority * option.cost,
+        : option.expectedDiscoveries * value + option.releaseSavings - this.priority * option.cost,
     }));
     return bestBy(investments, investment => investment.value);
   }

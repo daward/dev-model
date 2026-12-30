@@ -12,6 +12,7 @@ export interface ConfidenceConfig {
 }
 
 export interface DetectionChannelConfig {
+  readonly schedule?: DetectionScheduleConfig;
   readonly setupCost: number;
   readonly effectiveness: number;
   readonly implementationDiscoveryWeight: number;
@@ -44,7 +45,7 @@ export interface CodeReviewConfig {
   readonly feedbackProbability: number;
 }
 
-export interface DetectionPolicyConfig {
+export interface DetectionScheduleConfig {
   readonly trigger: DetectionTrigger;
   readonly interval?: number;
 }

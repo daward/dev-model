@@ -1,91 +1,95 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate} from '../dist/model.js';
+import {config,simulate,simulateProject,Channel} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
 
-test('economic examination default is unchanged and explicit economic is identical',()=>{
+test('economic detection default is unchanged and explicit economic is identical',()=>{
  for(const decision_policy of ['legacy','net_value']){
- const p=config({...simple,T0:30,density:.025,CI0:.5,CF0:.5,thetaI:1,thetaF:1,decision_policy});
- assert.deepEqual(simulate(p,43,{trace:true}),simulate({...p,examination_trigger:'economic'},43,{trace:true}));
+  const p=config({...simple,T0:30,density:.025,CI0:.5,CF0:.5,thetaI:1,thetaF:1,decision_policy});
+  assert.deepEqual(simulate(p,43,{trace:true}),simulate({...p,examination_trigger:'economic'},43,{trace:true}));
  }
 });
 
-test('progress examination starts once per milestone, not on every build or rework',()=>{
- const p=config({...simple,T0:40,CI0:.8,CF0:.4,thetaI:1,thetaF:.1,confidence_decay:.01,scope_change_magnitude:0,examination_trigger:'progress',examination_interval:25});
- const r=simulate(p,21,{trace:true,budget:2000});
- const starts=r.events.filter(e=>e.action==='examination_period_start');
- assert.deepEqual(starts.map(e=>e.milestone),[0,25,50,75]);
- assert.equal(r.timing?.examinationPeriods,4);
- let start;
- const periods=[];
- for(const e of r.events){
-  if(e.action==='examination_period_start'){
-   assert.equal(start,undefined);start=e.day;assert.ok(e.position+1e-8>=e.milestone);
+const scheduled=trigger=>config({...simple,T0:100,CI0:.5,CF0:.5,confidence_decay:.025,
+ thetaI:1,thetaF:1,fD:.25,kD:.9,examination_trigger:trigger,examination_interval:trigger==='time'?2:25});
+const serviced=r=>r.events.filter(e=>e.action==='review'&&e.milestone!==undefined);
+
+for(const trigger of ['progress','time']){
+ test(trigger+' milestones are serviced independently by competing detection channels',()=>{
+  const p=scheduled(trigger);
+  const r=simulate(p,42,{trace:true,budget:5000}),events=serviced(r);
+  assert.ok(events.length>4);
+  assert.equal(r.timing.scheduledDetections,events.length);
+  assert.ok(!r.events.some(e=>e.action.startsWith('examination_period_')));
+  for(const channel of [0,1,3,4]){
+   const milestones=events.filter(e=>e.channel===channel);
+   assert.ok(milestones.length>1);
+   for(const [i,e] of milestones.entries()){
+    assert.ok(i===0||e.milestone>milestones[i-1].milestone);
+    near(e.milestone/p.examination_interval,Math.round(e.milestone/p.examination_interval));
+    const position=trigger==='time'?e.day:100*(e.acceptedWork+(e.pendingWork??0))/e.understoodScope;
+    assert.ok(position+1e-8>=e.milestone);
+   }
   }
-  if(e.action==='examination_period_end'){
-   assert.notEqual(start,undefined);periods.push([start,e.day]);start=undefined;
-  }
+  // There is no mandatory build pause at a checkpoint.
+  const work=r.people.flatMap(person=>person.history);
+  assert.ok(work.some(build=>build.kind==='implementation'&&work.some(detection=>
+   detection.kind==='detection'&&detection.start<build.start&&build.start<detection.end)));
+  assert.ok(r.confidence.existing>=p.CG-1e-8&&r.confidence.future>=p.CG-1e-8);
+ });
+}
+
+test('schedule pressure changes valuation without changing ordinary release scoring',()=>{
+ const base=config({...simple,R:1,T0:100,reviewRequired:false,thetaI:1,thetaF:10,fD:.25,kD:.9});
+ const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1,0,0,0],
+  expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
+ const quote=(configuration,state)=>{
+  let chosen;
+  assert.throws(()=>simulateProject(configuration,42,{snapshot:state,budget:1/32,checkpoints:[1/32],
+   onCheckpoint:(_,s)=>chosen=s.detectionProgress[Channel.FutureWhat]}),/resource limit/);
+  assert.ok(chosen);
+  return chosen;
+ };
+ const due={...base,examination_trigger:'progress',examination_interval:25};
+ const waiting={...snapshot,detectionSchedule:{0:4,1:4,3:4,4:4}};
+ const ready={...snapshot,detectionSchedule:{0:4,1:2,3:4,4:4}};
+ assert.deepEqual(quote(due,waiting),quote(base,snapshot));
+ assert.notDeepEqual(quote(due,ready),quote(base,snapshot));
+ // When implementation and review are complete, the schedule must not
+ // change the remaining mandatory confidence work.
+ const release={...snapshot,acceptedWork:100,totalBuiltUnits:100,nextBuildUnit:101,
+  hiddenNeeds:[1,0,0,1,0]};
+ const a=simulate(base,1,{snapshot:release,trace:true});
+ const b=simulate(due,1,{snapshot:{...release,detectionSchedule:{0:0,1:0,3:0,4:0}},trace:true});
+ assert.deepEqual(a.events,b.events);
+ assert.deepEqual(a.expenditure,b.expenditure);
+});
+
+test('scheduled snapshot preserves each channel milestone and resumes independently',()=>{
+ const p=scheduled('progress');
+ let resumed;
+ simulate(p,42,{budget:5000,checkpoints:Array.from({length:100},(_,i)=>i+1),
+  onCheckpoint:(_,s)=>{
+   const milestones=Object.values(s.detectionSchedule);
+   if(!resumed&&milestones.some(n=>n>0)&&milestones.some(n=>n===0))resumed=s;
+  }});
+ assert.ok(resumed);
+ let restored;
+ const result=simulate(p,42,{snapshot:resumed,trace:true,budget:5000,
+  checkpoints:[resumed.expenditure],onCheckpoint:(_,s)=>restored=s});
+ assert.deepEqual(restored.detectionSchedule,resumed.detectionSchedule);
+ for(const e of serviced(result)){
+  assert.ok(e.milestone>=resumed.detectionSchedule[e.channel]*p.examination_interval);
  }
- assert.equal(start,undefined);
- const inPeriod=day=>periods.some(([from,to])=>day>=from&&day<to);
- const assignments=r.people.flatMap(person=>person.history);
- // Existing commitments can continue, but new implementation cannot start
- // during a scheduled period.
- const builds=assignments.filter(a=>a.kind==='implementation');
- assert.ok(builds.length>0);
- assert.ok(builds.every(a=>!inPeriod(a.start)));
- const detection=assignments.filter(a=>a.kind==='detection'&&a.start<r.release.implementationDay);
- assert.ok(detection.length>0);
- assert.ok(detection.every(a=>inPeriod(a.start)));assert.ok(r.confidence.existing>=p.CG-1e-8&&r.confidence.future>=p.CG-1e-8);
- near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.reviews?.effort+r.expenditure.idle);
+ // Legacy snapshots still restore; a scheduled snapshot with no schedule
+ // information is ambiguous and remains invalid.
+ const base={acceptedWork:5,understoodScope:10,hiddenNeeds:[.1,.1,0,.1,.1],
+  expenditure:5,knownNeeds:[],totalBuiltUnits:5,nextBuildUnit:6};
+ const legacy=config({...simple,reviewRequired:false,examination_trigger:'progress',examination_interval:25});
+ assert.throws(()=>simulate(legacy,1,{snapshot:base}),/requires policy state/);
+ let migrated;
+ simulate(legacy,1,{snapshot:{...base,examinationPolicyState:{next:3,active:true,reviewed:true}},
+  budget:1000,checkpoints:[5],onCheckpoint:(_,s)=>migrated=s.detectionSchedule});
+ assert.deepEqual(migrated,{0:3,1:3,3:3,4:3});
+ assert.throws(()=>simulate({...legacy,examination_interval:0},1),/invalid examination policy/);
 });
-
-test('100 percent schedule permits only initial discretionary examination and normal release',()=>{
- const r=simulate(config({...simple,CI0:.4,CF0:.4,thetaI:1,thetaF:.1,examination_trigger:'progress',examination_interval:100}),31,{trace:true,budget:2000});
- assert.deepEqual(r.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[0]);
- assert.ok(r.confidence.existing>=simple.CG-1e-8&&r.confidence.future>=simple.CG-1e-8);
-});
-
-test('time schedule opens at elapsed day boundaries including during review waiting',()=>{
- const p=config({...simple,tDB:3,examination_trigger:'time',examination_interval:1});
- // Give continuation branches enough paid capacity to exercise scheduling.
- const r=simulate(p,1,{trace:true,checkpoints:[5],branches:2,budget:500});
- const starts=r.events.filter(e=>e.action==='examination_period_start');
- assert.equal(starts[0].milestone,0);
- assert.ok(starts.every((e,i)=>e.day+1e-8>=e.milestone&&(i===0||e.milestone>starts[i-1].milestone)));
- const reviews=r.people.flatMap(person=>person.history.filter(a=>a.kind==='codeReview'));
- assert.ok(reviews.length>0);
- const firstReview=Math.min(...reviews.map(a=>a.start));
- assert.ok(starts.some(e=>e.day>0&&e.pendingWork>0&&e.day<firstReview),'time checkpoint reached with work awaiting review');
- assert.ok(r.days>5.1&&r.expenditure.total>11,'real reviews now consume time and effort');assert.ok(Number.isFinite(r.forecasts[0].meanDays));
-});
-
-test('scheduled snapshots preserve consumed and active periods',()=>{
- const p=config({...simple,reviewRequired:false,examination_trigger:'progress',examination_interval:25});
- const base={acceptedWork:5,understoodScope:10,hiddenNeeds:[.1,.1,0,.1,.1],expenditure:5,knownNeeds:[],totalBuiltUnits:0,nextBuildUnit:1};
- assert.throws(()=>simulate(p,1,{snapshot:base}),/requires policy state/);
- const active=simulate(p,1,{snapshot:{...base,examinationPolicyState:{next:3,active:true,reviewed:true}},trace:true});
- const policyEvents=r=>r.events.filter(e=>e.action.startsWith('examination_period_')||e.action==='review');
- assert.equal(policyEvents(active)[0].action,'examination_period_end');
- const unreviewed=simulate(p,1,{snapshot:{...base,examinationPolicyState:{next:3,active:true,reviewed:false}},trace:true});
- assert.equal(policyEvents(unreviewed)[0].action,'review');
- const firstEnd=policyEvents(unreviewed).findIndex(e=>e.action==='examination_period_end');
- assert.ok(firstEnd>0);
- assert.ok(policyEvents(unreviewed).slice(0,firstEnd).every(e=>e.action==='review'));
- assert.deepEqual(unreviewed.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[75]);
- assert.deepEqual(active.events.filter(e=>e.action==='examination_period_start').map(e=>e.milestone),[75]);
- assert.throws(()=>simulate({...p,examination_interval:0},1),/invalid examination policy/);
-});
-
-test('scheduled progress and time are independent of detection sensitivity',()=>{
- for(const trigger of ['progress','time']){
-  const p=config({T0:50,R:10,examination_trigger:trigger,examination_interval:trigger==='time'?2:10,thetaI:1000,thetaF:1000,confidence_decay:.025});
-  const r=simulate(p,42,{trace:true,budget:5000});
-  assert.ok(r.timing.examinationPeriods>2);
-  assert.deepEqual(r,simulate({...p,thetaI:.001,thetaF:.001},42,{trace:true,budget:5000}),'scheduled examination timing and amount ignore sensitivity');
- }
-});
-
-// The old policy assumed exactly one detection session per checkpoint.
-// Independent channels and retained commitments make that a separate model decision.
-test.todo('define scheduled detection period completion with concurrent channel investments');

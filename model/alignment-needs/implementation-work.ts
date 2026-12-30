@@ -30,7 +30,6 @@ interface WorkContext {
     incidentalFeedback(context: InvestmentContext, opportunities: number): void;
   };
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
-  canBuild(): boolean;
   start(): void;
   duringImplementation(effort: number, amount: number): void;
   log(action: string, details?: Record<string, number>): void;
@@ -56,7 +55,7 @@ export class ImplementationWork implements InvestmentListener<ImplementationExec
       reviewsRequired: project.review.required,
       onInvalidation: listener => project.state.onInvalidation(listener),
       duringImplementation: (effort, amount) => project.duringImplementation(effort, amount),
-      available: need => project.canBuild() && this.canImplement(need),
+      available: need => this.canImplement(need),
       amount: need => this.prepareImplementation(need),
       multiplier: () => this.multiplier(),
       recordProgress: amount => project.state.completeWork(amount),

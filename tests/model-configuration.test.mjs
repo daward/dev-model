@@ -38,7 +38,7 @@ test('defaults to strict release, fixed scope, action-dependent decay and build 
   const c=scenarioConfig(j,s);assert.equal(c.examination_trigger,trigger);assert.equal(c.examination_interval,interval);
   assert.equal(c.world_model,'fixed_scope');assert.equal(c.action_dependent_decay,true);assert.equal(c.risk_transfer_on_build,true);
   assert.deepEqual(scenarioConfig(j,migrateScenario(JSON.parse(JSON.stringify(s)))),c);
-  const r=simulate(c,42,{trace:true,budget:5000});assert.ok(r.events.some(e=>e.action==='examination_period_start'));
+  const r=simulate(c,42,{trace:true,budget:5000});assert.ok(r.events.some(e=>e.action==='review'&&e.milestone!==undefined));
  }
  const s=migrateScenario({name:'Historical',strategy:{world_model:'legacy',action_dependent_decay:false,risk_transfer_on_build:false}});
  const c=scenarioConfig({environment:e,size:100,people:10},s);

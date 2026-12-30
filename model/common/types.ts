@@ -412,6 +412,9 @@ export interface Snapshot extends ReviewSnapshot {
   implementation?: ImplementationSnapshot;
   /** Building-rate multiplier carried over from a partially built unit. */
   carriedBuildRate?: number | null;
+  /** Next unserviced schedule milestone index, independently for each channel. */
+  detectionSchedule?: Partial<ChannelValues<number>>;
+  /** Legacy shared-period snapshots can still be restored. */
   examinationPolicyState?: DetectionPolicyState;
   detectionProgress?: Partial<ChannelValues<DetectionProgress>>;
   people?: PersonSnapshot[];
@@ -581,9 +584,9 @@ export interface ReviewSummary {
   pendingWork: number;
 }
 
-/** Number of scheduled detection periods. */
+/** Completed detection sessions servicing a scheduled milestone. */
 export interface TimingSummary {
-  examinationPeriods: number;
+  scheduledDetections: number;
 }
 
 /** Individual participation, with timestamps in working days. */

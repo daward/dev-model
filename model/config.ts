@@ -9,7 +9,7 @@ import type {
   CodeReviewConfig,
   ConfidenceConfig,
   DetectionConfig,
-  DetectionPolicyConfig,
+  DetectionScheduleConfig,
 } from './detection/index.js';
 import type {ReleaseConfig} from './release/index.js';
 
@@ -25,7 +25,6 @@ export interface ModelConfiguration {
   readonly resolution: ResolutionConfig;
   readonly codeReview: CodeReviewConfig;
   readonly release: ReleaseConfig;
-  readonly detectionPolicy: DetectionPolicyConfig;
 }
 
 /** The confidence decay parameter is referenced to a ten-person team. */
@@ -89,10 +88,15 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
     [Channel.ExistingHow]: existingHow,
     [Channel.FutureHow]: futureHow,
   };
+  const schedule: DetectionScheduleConfig = {
+    trigger: configuration.examination_trigger ?? 'economic',
+    interval: configuration.examination_interval,
+  };
   const channels = channelRecord(channel => {
     const existing = isExisting(channel);
     const what = channel === Channel.ExistingWhat || channel === Channel.FutureWhat;
     return {
+      schedule,
       setupCost: settings[channel]?.cost
           ?? (existing ? configuration.fDI : configuration.fDF) ?? configuration.fD,
       effectiveness: settings[channel]?.rate
@@ -128,10 +132,6 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
       legacyDecision: configuration.decision_policy === 'legacy',
       buildingRate: implementation.buildingRate,
       resolutionPriority: resolution.priority,
-    },
-    detectionPolicy: {
-      trigger: configuration.examination_trigger ?? 'economic',
-      interval: configuration.examination_interval,
     },
   };
 }

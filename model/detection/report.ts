@@ -1,7 +1,7 @@
-import {Channel} from '../common/types.js';
+import {Channel, detectionChannels} from '../common/types.js';
 import {channelRecord} from '../common/channels.js';
 import {sum} from '../common/utils.js';
-import type {ConfidenceSummary, ReviewSummary, InvestmentListener, CodeReviewExecutedEvent, Project} from '../common/types.js';
+import type {ConfidenceSummary, ReviewSummary, TimingSummary, InvestmentListener, CodeReviewExecutedEvent, Project} from '../common/types.js';
 import type {ProjectConfidence} from './confidence.js';
 
 /** Observations of confidence and discoveries, not detection decisions. */
@@ -35,6 +35,14 @@ export class DetectionReport {
       futureGap: this.futureGapIntegral,
       futureBeforeFirstBuild: this.firstBuildConfidence ?? this.confidence.futureConfidence,
     };
+  }
+
+  summarizeTiming(): TimingSummary | undefined {
+    const channels = detectionChannels.map(id => this.confidence.channel(id));
+    if (!channels.some(channel => channel.snapshotSchedule() !== undefined)) {
+      return undefined;
+    }
+    return {scheduledDetections: sum(channels.map(channel => channel.scheduledDetections))};
   }
 
   get discoverySummary() {

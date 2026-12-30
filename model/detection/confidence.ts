@@ -45,6 +45,10 @@ export class ProjectConfidence {
       scope: this.initialExposure(channel),
       expectedHiddenNeeds: project.snapshot?.hiddenNeeds[channel],
     }), seed);
+    for (const id of detectionChannels) {
+      this.channels[id].restoreSchedule(project.snapshot?.detectionSchedule?.[id],
+          project.snapshot?.examinationPolicyState, !!project.snapshot);
+    }
   }
 
   channel(id: Channel): DetectionChannel {
@@ -57,6 +61,15 @@ export class ProjectConfidence {
     }
     return isExisting(channel) ? this.project.initialAccepted
         : Math.max(0, this.configuration.project.actualScope - this.project.initialAccepted);
+  }
+
+  snapshotDetectionSchedule(): Partial<ChannelValues<number>> | undefined {
+    const state: Partial<ChannelValues<number>> = {};
+    for (const id of detectionChannels) {
+      const next = this.channels[id].snapshotSchedule();
+      if (next !== undefined) state[id] = next;
+    }
+    return Object.keys(state).length ? state : undefined;
   }
 
   get questionChannels(): Readonly<ChannelValues<ChannelContract>> {
