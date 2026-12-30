@@ -1,5 +1,5 @@
 import {check, complexityAdjustedSize} from '../common/utils.js';
-import {Channel, DiscoverySource, WORK_INTERVAL} from '../common/types.js';
+import {DiscoverySource, WORK_INTERVAL} from '../common/types.js';
 import type {AssignmentActivity, ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedFactory, NeedComplexity, PendingReview, Project} from '../common/types.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionChannel} from './channel.js';
