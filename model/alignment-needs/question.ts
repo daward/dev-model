@@ -28,10 +28,8 @@ import type {
 
 export interface QuestionExecution {
   readonly tracksActualScope: boolean;
-  duringResolution(effort: number): void;
   readonly listeners: readonly InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent>[];
   readonly state: Project;
-  addScope(amount: number): void;
 }
 
 type QuestionFactory = Pick<
@@ -256,7 +254,11 @@ class Question implements EstimatedQuestion {
       throw new Error('question has no execution dependencies');
     }
     const cost = Math.min(effort, this.cost());
-    project.spend(cost, () => execution.duringResolution(cost));
+    project.spend(cost, () => {
+      for (const listener of this.listeners) {
+        listener.onWorking?.({investment: this, kind: 'question', effort: cost, channel: this.channel});
+      }
+    });
     this.data.spent = (this.data.spent ?? 0) + cost;
     for (const listener of this.listeners) {
       listener.onSpent?.({investment: this, kind: 'question', channel: this.channel, effort: cost});
@@ -304,9 +306,6 @@ class Question implements EstimatedQuestion {
     for (const need of needs) {
       const identified = state.limitImplementation(need);
       if (identified) project.add(identified);
-    }
-    if (correction > 0 && !execution.tracksActualScope) {
-      execution.addScope(correction);
     }
     return correction;
   }

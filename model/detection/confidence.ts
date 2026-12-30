@@ -1,7 +1,7 @@
 import type {ConfidenceConfig, DetectionConfig} from './types.js';
 import {Channel, detectionChannels} from '../common/types.js';
 import {channelRecord, isExisting} from '../common/channels.js';
-import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot} from '../common/types.js';
+import type {ChannelValues, DetectionChannel as ChannelContract, ResolutionContext, Snapshot, NeedFactory, InvestmentWorkEvent, QuestionResolvedEvent, ImplementationExecutedEvent} from '../common/types.js';
 import {createDetectionChannels} from './channel.js';
 import type {DetectionChannel} from './channel.js';
 import type {DetectionEstimate, DetectionProjection} from './projection.js';
@@ -48,6 +48,7 @@ export class ProjectConfidence {
     for (const id of detectionChannels) {
       this.channels[id].restoreSchedule(project.snapshot?.detectionSchedule?.[id],
           project.snapshot?.examinationPolicyState, !!project.snapshot);
+      this.channels[id].restoreProgress(project.snapshot?.detectionProgress?.[id]);
     }
   }
 
@@ -63,7 +64,16 @@ export class ProjectConfidence {
         : Math.max(0, this.configuration.project.actualScope - this.project.initialAccepted);
   }
 
-  snapshotDetectionSchedule(): Partial<ChannelValues<number>> | undefined {
+  snapshot(): Pick<Snapshot, 'hiddenNeeds' | 'detectionProgress' | 'detectionSchedule'> {
+    return {
+      hiddenNeeds: this.snapshotHiddenNeeds(),
+      detectionProgress: Object.fromEntries(detectionChannels.map(id =>
+        [id, this.channels[id].snapshotProgress()])),
+      detectionSchedule: this.snapshotDetectionSchedule(),
+    };
+  }
+
+  private snapshotDetectionSchedule(): Partial<ChannelValues<number>> | undefined {
     const state: Partial<ChannelValues<number>> = {};
     for (const id of detectionChannels) {
       const next = this.channels[id].snapshotSchedule();
@@ -92,8 +102,17 @@ export class ProjectConfidence {
     ];
   }
 
-  get futureWhatHiddenNeeds(): number {
+  private get futureWhatHiddenNeeds(): number {
     return this.channels[Channel.FutureWhat].expectedHiddenNeeds;
+  }
+
+  /** Historical scope prior: FutureWhat contributes the expected correction. */
+  initialScopeEstimate(questions: Pick<NeedFactory, 'questionStatistics'>) {
+    return {
+      expectedCorrection: this.futureWhatHiddenNeeds *
+          questions.questionStatistics(Channel.FutureWhat).expectedScopeCorrection,
+      scopeKnown: this.scopeKnown(1e-12),
+    };
   }
 
   scopeKnown(tolerance: number): boolean {
@@ -231,7 +250,21 @@ export class ProjectConfidence {
         this.project.context().exposedWork > 1e-9 || workBuilt > 0;
   }
 
-  duringResolution(effort: number): void {
+  onWorking(event: InvestmentWorkEvent): void {
+    if (event.kind === 'implementation') {
+      this.duringImplementation(event.effort, event.amount);
+    } else {
+      this.duringResolution(event.effort);
+    }
+  }
+
+  onExecuted(event: QuestionResolvedEvent | ImplementationExecutedEvent): void {
+    if (event.kind === 'question' && event.scopeCorrection > 0 && !this.tracksActualScope) {
+      this.addScope(event.scopeCorrection);
+    }
+  }
+
+  private duringResolution(effort: number): void {
     const futureConfidence = this.channels[Channel.FutureWhat].confidence;
     this.addDependentDecay(effort, futureConfidence);
   }
@@ -265,7 +298,7 @@ export class ProjectConfidence {
         this.channels[Channel.ExistingHow], fraction);
   }
 
-  addScope(amount: number): void {
+  private addScope(amount: number): void {
     for (const channel of detectionChannels) {
       this.channels[channel].addScope(amount);
     }

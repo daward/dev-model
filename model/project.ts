@@ -167,12 +167,6 @@ export function createProject(initial: {
       invalidationListeners.add(listener);
       return () => { invalidationListeners.delete(listener); };
     },
-    reviewSnapshot() {
-      return {
-        pendingReviews: Array.from(pendingReviews.values(), review => ({...review})),
-        unsubmittedWork,
-      };
-    },
     get remainingWork() {
       return remainingWork();
     },
@@ -202,9 +196,23 @@ export function createProject(initial: {
       const need = needs[needs.length - 1];
       return {need, amount: Math.min(excess, need.remaining)};
     },
-    buildingSnapshot() {
+    progress() {
+      return {
+        acceptedWork: this.acceptedWork,
+        understoodScope,
+        pendingWork: pendingWork(),
+        ...(initial.fixedScope ? this.actualState : {}),
+      };
+    },
+    snapshot() {
       const needs = implementationNeeds();
       return {
+        acceptedWork: this.acceptedWork,
+        understoodScope,
+        knownNeeds: this.questionSnapshots(),
+        remainingImplementation: remainingWork(),
+        pendingReviews: Array.from(pendingReviews.values(), review => ({...review})),
+        unsubmittedWork,
         totalBuiltUnits, nextBuildUnit,
         unsubmittedReviewOpportunities: sum(needs.map(need => need.unsubmittedReview.feedbackOpportunities)),
         implementations: needs.map(need => need.copy()),
@@ -272,9 +280,16 @@ export function createProject(initial: {
     get initialUnderstoodScope() {
       return initialUnderstoodScope;
     },
-    initializeUnderstoodScope(scope: number): void {
+    initializeUnderstoodScope(explicitScope, estimate): void {
+      const scope = explicitScope ?? Math.max(
+          this.acceptedWork, actualScope - estimate.expectedCorrection);
+      check(Number.isFinite(scope) && scope >= this.acceptedWork, 'invalid initial understood scope');
       correctScope(scope - understoodScope);
       initialUnderstoodScope = understoodScope;
+      if (estimate.scopeKnown) {
+        check(Math.abs(understoodScope - actualScope) < 1e-8,
+            'perfect understanding requires the true scope estimate');
+      }
     },
     correctUnderstoodScope(amount: number): number {
       const correction = correctScope(amount);

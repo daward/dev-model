@@ -277,7 +277,9 @@ class Implementation implements ImplementationNeed {
     }
     const {state, review} = execution;
     let remainingEffort = allocation;
-    execution.start();
+    for (const listener of this.#listeners) {
+      listener.onExecutionStarted?.({investment: this, kind: 'implementation'});
+    }
     // The variability and feedback streams are still drawn at whole work-unit boundaries.
     while (remainingEffort > 1e-9 && this.remaining > 1e-9) {
       const unitCost = this.buildingCost / this.amount * state.buildingMultiplier;
@@ -288,7 +290,9 @@ class Implementation implements ImplementationNeed {
       }
       const cost = amount * unitCost;
       const completedUnit = project.spend(cost, () => {
-        execution.duringImplementation(cost, amount);
+        for (const listener of this.#listeners) {
+          listener.onWorking?.({investment: this, kind: 'implementation', effort: cost, amount});
+        }
         return state.completeWork(amount);
       });
       if (review.required) {

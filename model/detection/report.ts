@@ -1,11 +1,11 @@
 import {Channel, detectionChannels} from '../common/types.js';
 import {channelRecord} from '../common/channels.js';
 import {sum} from '../common/utils.js';
-import type {ConfidenceSummary, ReviewSummary, TimingSummary, InvestmentListener, CodeReviewExecutedEvent, Project} from '../common/types.js';
+import type {ConfidenceSummary, ReviewSummary, TimingSummary, InvestmentListener, InvestmentStartedEvent, CodeReviewExecutedEvent, Project} from '../common/types.js';
 import type {ProjectConfidence} from './confidence.js';
 
 /** Observations of confidence and discoveries, not detection decisions. */
-export class DetectionReport {
+export class DetectionReport implements InvestmentListener {
   private existingConfidenceIntegral = 0;
   private futureConfidenceIntegral = 0;
   private existingGapIntegral = 0;
@@ -14,11 +14,13 @@ export class DetectionReport {
 
   constructor(
     private readonly confidence: ProjectConfidence,
-    private readonly understoodScope: () => number,
+    private readonly project: Pick<Project, 'understoodScope'>,
   ) {}
 
-  recordFirstBuild(): void {
-    this.firstBuildConfidence ??= this.confidence.futureConfidence;
+  onExecutionStarted(event: InvestmentStartedEvent): void {
+    if (event.kind === 'implementation') {
+      this.firstBuildConfidence ??= this.confidence.futureConfidence;
+    }
   }
 
   summarizeConfidence(elapsedDays: number, hasElapsed: boolean): ConfidenceSummary {
@@ -65,7 +67,7 @@ export class DetectionReport {
     const existing = this.confidence.existingConfidence;
     const future = this.confidence.futureConfidence;
     const result = action();
-    const scope = this.understoodScope();
+    const scope = this.project.understoodScope;
     const averageExisting = (existing + this.confidence.existingConfidence) / 2;
     const averageFuture = (future + this.confidence.futureConfidence) / 2;
     this.existingConfidenceIntegral += days * averageExisting;

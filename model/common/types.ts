@@ -56,7 +56,10 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
     actual_unnecessary_work: number;
   };
 
-  initializeUnderstoodScope(scope: number): void;
+  initializeUnderstoodScope(
+    explicitScope: number | undefined,
+    estimate: {expectedCorrection: number; scopeKnown: boolean},
+  ): void;
   correctUnderstoodScope(amount: number): number;
   /** Record gross implementation and return whether a whole work unit was completed. */
   completeWork(amount: number): boolean;
@@ -64,14 +67,16 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   submitWork(amount?: number): number;
   reviewChanged(identity: symbol, review: Readonly<PendingReview>): void;
   onInvalidation(listener: (fraction: number) => void): () => void;
-  reviewSnapshot(): Pick<ReviewSnapshot, 'pendingReviews' | 'unsubmittedWork'>;
   checkAccounting(): void;
   checkImplementationBalance(): void;
   resolutionContext(): ResolutionContext;
   limitImplementation(need: ImplementationNeed): ImplementationNeed | undefined;
   excessImplementation(): {need: ImplementationNeed; amount: number} | undefined;
-  buildingSnapshot(): Pick<Snapshot, 'totalBuiltUnits' | 'nextBuildUnit' |
-    'unsubmittedReviewOpportunities' | 'carriedBuildRate'> & {
+  progress(): Pick<ResearchCheckpoint, 'acceptedWork' | 'understoodScope' | 'pendingWork'> &
+    Partial<Project['actualState']>;
+  snapshot(): Pick<Snapshot, 'acceptedWork' | 'understoodScope' | 'knownNeeds' |
+    'totalBuiltUnits' | 'nextBuildUnit' | 'unsubmittedReviewOpportunities' |
+    'carriedBuildRate' | 'remainingImplementation' | 'pendingReviews' | 'unsubmittedWork'> & {
       implementations: ImplementationNeed[];
     };
   discoveryContext(): DiscoveryContext;
@@ -137,12 +142,22 @@ export interface QuestionResolvedEvent extends InvestmentExecutionEvent {
   readonly scopeCorrection: number;
 }
 
+/** Beginning an execution, before any effort or consequences. */
+export type InvestmentStartedEvent = Pick<InvestmentSpendEvent, 'investment' | 'kind'>;
+
+/** Work about to be applied, while the project still has its previous state. */
+export type InvestmentWorkEvent =
+  (InvestmentSpendEvent & {kind: 'implementation'; amount: number}) |
+  (InvestmentSpendEvent & {kind: 'question'});
+
 /** Observers attach directly to an investment and are notified synchronously. */
 export interface InvestmentListener<
   E extends InvestmentExecutionEvent = InvestmentExecutionEvent,
   I extends InvestmentIdentifiedEvent = InvestmentIdentifiedEvent,
 > {
   onIdentified?(event: I): void;
+  onExecutionStarted?(event: InvestmentStartedEvent): void;
+  onWorking?(event: InvestmentWorkEvent): void;
   onSpent?(event: InvestmentSpendEvent): void;
   onResized?(event: ImplementationResizedEvent): void;
   onExecuted?(event: E, context: InvestmentContext): void;
@@ -198,8 +213,6 @@ export interface ImplementationExecution {
     create(batch: Omit<PendingReview, 'readyDay'>): ReviewInvestment;
     incidentalFeedback(context: InvestmentContext, opportunities: number): void;
   };
-  start(): void;
-  duringImplementation(effort: number, amount: number): void;
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
 }
 

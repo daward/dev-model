@@ -70,6 +70,16 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
     };
   }
 
+  eventState(discovered: number) {
+    const needs = this.summarizeNeeds(discovered);
+    return {
+      open_alignment_needs: needs.open,
+      open_implementation_needs: needs.implementationOpen,
+      open_question_needs: needs.openQuestions,
+      identified_alignment_needs: needs.identified,
+    };
+  }
+
   summarizeImplementation(
     audit: DeliveryAudit | undefined,
     trace: boolean,

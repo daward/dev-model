@@ -1,7 +1,7 @@
 import {check} from './common/utils.js';
 import {Channel, WORK_INTERVAL} from './common/types.js';
 import {channelRecord, isExisting} from './common/channels.js';
-import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentListener, SimulationOptions} from './common/types.js';
+import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentStartedEvent, InvestmentListener, SimulationOptions, Snapshot, ResearchCheckpoint} from './common/types.js';
 
 /** Tracks paid team capacity, productive effort and elapsed time. */
 export class Expenditure implements InvestmentListener {
@@ -124,8 +124,24 @@ export class Expenditure implements InvestmentListener {
     return this.day - this.initialDay;
   }
 
-  recordFirstBuild(): void {
-    this.firstBuild ??= this.spent;
+  onExecutionStarted(event: InvestmentStartedEvent): void {
+    if (event.kind === 'implementation') this.firstBuild ??= this.spent;
+  }
+
+  snapshot(): Pick<Snapshot, 'expenditure' | 'elapsedDays'> {
+    return {expenditure: this.spent, elapsedDays: this.day};
+  }
+
+  checkpointState(): Pick<ResearchCheckpoint, 'expenditure' | 'buildingEffort' |
+      'existingDetectionEffort' | 'futureDetectionEffort' | 'resolutionEffort' | 'reviewEffort'> {
+    return {
+      expenditure: this.spent,
+      buildingEffort: this.buildingSpent,
+      existingDetectionEffort: this.existingDetectionSpent,
+      futureDetectionEffort: this.futureDetectionSpent,
+      resolutionEffort: this.resolutionSpent,
+      reviewEffort: this.reviewSpent,
+    };
   }
 
   summarize(remainingBuildEffort?: number): ExpenditureSummary {
