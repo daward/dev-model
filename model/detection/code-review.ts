@@ -1,6 +1,6 @@
 import {check, complexityAdjustedSize} from '../common/utils.js';
 import {Channel, DiscoverySource, WORK_INTERVAL} from '../common/types.js';
-import type {ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedFactory, NeedComplexity, PendingReview, Project} from '../common/types.js';
+import type {AssignmentActivity, ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedFactory, NeedComplexity, PendingReview, Project} from '../common/types.js';
 import type {CodeReviewConfig} from './types.js';
 import type {ProjectConfidence} from './confidence.js';
 
@@ -35,7 +35,6 @@ export function validateReviewConfiguration(configuration: CodeReviewConfig): vo
 
 /** One review of submitted implementation. It completes and leaves the queue. */
 export class CodeReview implements ReviewInvestment {
-  readonly kind = 'codeReview';
   private readonly identity = Symbol();
   private readonly batch?: PendingReview;
   private unsubscribe?: () => void;
@@ -68,7 +67,7 @@ export class CodeReview implements ReviewInvestment {
       this.changed();
     });
     const event: CodeReviewIdentifiedEvent = {
-      investment: this, kind: this.kind, identity: this.identity, review: {...this.batch},
+      investment: this, kind: 'codeReview', identity: this.identity, review: {...this.batch},
     };
     for (const listener of execution.listeners) {
       listener.onIdentified?.(event);
@@ -117,10 +116,15 @@ export class CodeReview implements ReviewInvestment {
   canAssign(person: number): boolean {
     return !!this.batch && this.batch.assignee === undefined && this.batch.author !== person;
   }
-  assign(person: number): void {
-    check(this.canAssign(person), 'ineligible reviewer');
-    this.batch!.assignee = person;
-    this.changed();
+  assign(person: number, restored = false): AssignmentActivity {
+    if (restored) {
+      check(this.assignedPeople.includes(person), 'invalid restored review assignment');
+    } else {
+      check(this.canAssign(person), 'ineligible reviewer');
+      this.batch!.assignee = person;
+      this.changed();
+    }
+    return {kind: 'codeReview'};
   }
 
   updateEconomicValue(_day: number): void {}
@@ -150,7 +154,7 @@ export class CodeReview implements ReviewInvestment {
     batch.spent = (batch.spent ?? 0) + cost;
     this.changed();
     for (const listener of execution.listeners) {
-      listener.onSpent?.({investment: this, kind: this.kind, effort: cost});
+      listener.onSpent?.({investment: this, kind: 'codeReview', effort: cost});
     }
     if (this.remainingCost() > 1e-9) {
       return;
@@ -169,7 +173,7 @@ export class CodeReview implements ReviewInvestment {
       this.unsubscribe?.();
       project.remove(this);
       const event: CodeReviewExecutedEvent = {
-        investment: this, kind: this.kind, completed: true, identity: this.identity,
+        investment: this, kind: 'codeReview', completed: true, identity: this.identity,
         effort: cost, accepted: batch.workUnits, found,
       };
       for (const listener of execution.listeners) {

@@ -26,19 +26,16 @@ export class Person {
 
   assign(investment: Investment, day: number): void {
     check(!this.current && investment.canAssign(this.id), 'person is not available');
-    investment.assign(this.id);
+    const activity = investment.assign(this.id);
     this.current = investment;
     this.assignments++;
-    this.active = {kind: investment.kind, start: day, effort: 0};
-    if ('channel' in investment) {
-      this.active.channel = investment.channel as Participation['channel'];
-    }
+    this.active = {...activity, start: day, effort: 0};
   }
 
   restore(investment: Investment, day: number): void {
     check(!this.current && investment.assignedPeople.includes(this.id), 'invalid restored assignment');
     this.current = investment;
-    this.active ??= {kind: investment.kind, start: day, effort: 0};
+    this.active ??= {...investment.assign(this.id, true), start: day, effort: 0};
   }
 
   record(effort: number): void {

@@ -8,10 +8,10 @@ test('free people receive marginal assignments; existing commitments are not rec
   const queue = new InvestmentQueue();
   let evaluations = 0;
   const investment = (kind, limit, values) => ({
-    kind, assignedPeople: [],
+    assignedPeople: [],
     updateEconomicValue() {},
     canAssign() { return this.assignedPeople.length < limit; },
-    assign(person) { this.assignedPeople.push(person); },
+    assign(person) { this.assignedPeople.push(person); return {kind}; },
     intervalCapacity: () => 1/32,
     assignmentEffort: () => 1/32,
     availability: () => 'optional',
@@ -31,6 +31,8 @@ test('free people receive marginal assignments; existing commitments are not rec
   assert.equal(queue.assignAvailable(people,1/32,false,true),0);
   assert.equal(evaluations,before);
   assert.equal(people[1].investment,question);
+  assert.equal(people[1].snapshot().active.kind,'question');
+  assert.equal(people[0].snapshot().active.kind,'detection');
   question.assignedPeople.length=0;
   queue.remove(question);
   people[1].update(1/32);
@@ -42,12 +44,12 @@ test('free people receive marginal assignments; existing commitments are not rec
 test('optional work competes with paid idle capacity over the assignment', () => {
   const queue = new InvestmentQueue();
   const item = (availability, value, effort, marginal = -Infinity) => ({
-    kind: 'detection', assignedPeople: [],
+    assignedPeople: [],
     availability: () => availability, economicValue: () => value,
     assignmentEffort() { return this.assignedPeople.length ? 1/32 : effort; },
     marginalEconomicValue: () => marginal,
     canAssign(person) { return this.assignedPeople.length < 2 && !this.assignedPeople.includes(person); },
-    assign(person) { this.assignedPeople.push(person); },
+    assign(person) { this.assignedPeople.push(person); return {kind: 'detection'}; },
   });
   const build = item('fallback', 0, 1);
   const useful = item('optional', -.6, 1, -.02);

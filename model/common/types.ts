@@ -88,10 +88,10 @@ export type InvestmentAvailability = 'immediate' | 'optional' | 'required' | 'fa
 export interface Investment {
   /** Time-dependent investments may update their readiness before selection. */
   updateEconomicValue(day: number): void;
-  readonly kind: InvestmentSpendEvent['kind'];
   readonly assignedPeople: readonly number[];
   canAssign(person: number): boolean;
-  assign(person: number): void;
+  /** Assign a person and report the activity for their participation history. */
+  assign(person: number, restored?: boolean): AssignmentActivity;
   /** Maximum person-days its assigned people can use in this interval. */
   intervalCapacity(): number;
   /** Estimated effort of the proposed assignment (person-days). */
@@ -166,13 +166,11 @@ export interface DetectionChannel {
 
 /** A specific detection investment offered by a channel. */
 export interface Detection extends Investment {
-  readonly kind: 'detection';
   readonly channel: Channel;
 }
 
 /** A discovered piece of work, whether implementation or a question. */
 export interface AlignmentNeed extends Investment {
-  readonly kind: 'implementation' | 'question';
   readonly channel: Channel;
   readonly source?: DiscoverySource;
   cost(): number;
@@ -181,7 +179,6 @@ export interface AlignmentNeed extends Investment {
 
 /** Identified implementation owns its extent and its complexity. */
 export interface ImplementationNeed extends AlignmentNeed {
-  readonly kind: 'implementation';
   readonly complexity: NeedComplexity;
   readonly remaining: number;
   readonly started: boolean;
@@ -596,6 +593,9 @@ export interface ReviewSummary {
 export interface TimingSummary {
   scheduledDetections: number;
 }
+
+/** Reporting information supplied when a person is assigned. */
+export type AssignmentActivity = Pick<Participation, 'kind' | 'channel'>;
 
 /** Individual participation, with timestamps in working days. */
 export interface Participation {

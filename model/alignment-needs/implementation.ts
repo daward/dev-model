@@ -2,7 +2,7 @@ import {Channel, WORK_INTERVAL} from '../common/types.js';
 import type {ImplementationConfig} from './types.js';
 import {check} from '../common/utils.js';
 import {Random, seedOf} from '../common/random.js';
-import type {ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, Snapshot, StoryResolution} from '../common/types.js';
+import type {AssignmentActivity, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationResizedEvent, ImplementationExecution, ImplementationNeed, InvestmentAvailability, InvestmentContext, InvestmentListener, NeedComplexity, NeedFactory, Resolution, ResolutionContext, Snapshot, StoryResolution} from '../common/types.js';
 
 /**
  * Capture the implementation sizing index now; create the needs only when
@@ -127,7 +127,6 @@ export function createImplementationFactory(
 
 /** Identified implementation work owns its execution progress. */
 class Implementation implements ImplementationNeed {
-  readonly kind = 'implementation';
   readonly channel = Channel.FutureWhat;
   private readonly amount: number;
   private readonly buildingCost: number;
@@ -146,9 +145,14 @@ class Implementation implements ImplementationNeed {
   canAssign(person: number): boolean {
     return this.assignee === undefined && (this.authorId === undefined || this.authorId === person);
   }
-  assign(person: number): void {
-    check(this.canAssign(person), 'implementation already assigned');
-    this.assignee = this.authorId = person;
+  assign(person: number, restored = false): AssignmentActivity {
+    if (restored) {
+      check(this.assignee === person, 'invalid restored implementation assignment');
+    } else {
+      check(this.canAssign(person), 'implementation already assigned');
+      this.assignee = this.authorId = person;
+    }
+    return {kind: 'implementation', channel: this.channel};
   }
 
   private clearReview(): void {
@@ -203,7 +207,7 @@ class Implementation implements ImplementationNeed {
       });
     }
     const event: ImplementationIdentifiedEvent = {
-      investment: this, kind: this.kind, identity: this.#identity,
+      investment: this, kind: 'implementation', identity: this.#identity,
       remaining: this.remaining, started: this.started, restored,
     };
     for (const listener of this.#listeners) {
@@ -291,11 +295,11 @@ class Implementation implements ImplementationNeed {
         this.unsubmittedReview.workUnits += amount;
       }
       for (const listener of this.#listeners) {
-        listener.onSpent?.({investment: this, kind: this.kind, effort: cost});
+        listener.onSpent?.({investment: this, kind: 'implementation', effort: cost});
       }
       const resolution = this.recordProgress(amount, cost);
       const event: ImplementationExecutedEvent = {
-        investment: this, kind: this.kind, effort: cost, amount,
+        investment: this, kind: 'implementation', effort: cost, amount,
         identity: this.#identity, remaining: this.remaining, started: this.started,
         completed: !!resolution, resolution,
       };

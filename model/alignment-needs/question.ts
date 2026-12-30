@@ -7,6 +7,7 @@ import type {ImplementationPlanner} from './implementation.js';
 import {QuestionDistribution} from './question-distribution.js';
 import type {
   AlignmentNeed,
+  AssignmentActivity,
   DiscoveryContext,
   DiscoverySource,
   ChannelValues,
@@ -153,7 +154,6 @@ export function createQuestionFactory(
 
 /** A question owns its cost, consequences and serialized state. */
 class Question implements EstimatedQuestion {
-  readonly kind = 'question';
   readonly channel: Channel;
   readonly source: DiscoverySource;
   private readonly data: QuestionSnapshot;
@@ -197,7 +197,7 @@ class Question implements EstimatedQuestion {
     const complexity = this.complexity;
     const {severity} = this.data;
     const event: QuestionIdentifiedEvent = {
-      investment: this, kind: this.kind, question: this.data,
+      investment: this, kind: 'question', question: this.data,
       invalidationAt: work => affectedWork(work, complexity, severity),
     };
     for (const listener of this.listeners) {
@@ -228,9 +228,14 @@ class Question implements EstimatedQuestion {
   canAssign(_person: number): boolean {
     return this.data.assignee === undefined;
   }
-  assign(person: number): void {
-    check(this.canAssign(person), 'question already assigned');
-    this.data.assignee = person;
+  assign(person: number, restored = false): AssignmentActivity {
+    if (restored) {
+      check(this.data.assignee === person, 'invalid restored question assignment');
+    } else {
+      check(this.canAssign(person), 'question already assigned');
+      this.data.assignee = person;
+    }
+    return {kind: 'question', channel: this.channel};
   }
 
   updateEconomicValue(_day: number): void {}
@@ -252,7 +257,7 @@ class Question implements EstimatedQuestion {
     project.spend(cost, () => execution.duringResolution(cost));
     this.data.spent = (this.data.spent ?? 0) + cost;
     for (const listener of this.listeners) {
-      listener.onSpent?.({investment: this, kind: this.kind, channel: this.channel, effort: cost});
+      listener.onSpent?.({investment: this, kind: 'question', channel: this.channel, effort: cost});
     }
     if (this.cost() > 1e-9) {
       return;
@@ -264,7 +269,7 @@ class Question implements EstimatedQuestion {
       const appliedCorrection = this.applyResolution(resolution, execution, project);
       const event: QuestionResolvedEvent = {
         investment: this,
-        kind: this.kind,
+        kind: 'question',
         completed: true,
         effort: cost,
         channel: this.channel,

@@ -8,7 +8,7 @@ import {DetectionProjection} from './projection.js';
 import {reviewDiscoveryProbability} from './code-review.js';
 import type {CodeReviewConfig} from './types.js';
 import type {ProjectConfidence} from './confidence.js';
-import type {ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, DetectionProgress, DetectionPolicyState, ImplementationNeed, ResolutionContext, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener} from '../common/types.js';
+import type {AssignmentActivity, ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, DetectionProgress, DetectionPolicyState, ImplementationNeed, ResolutionContext, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener} from '../common/types.js';
 
 interface DetectionExecutedEvent extends InvestmentExecutionEvent {
   readonly kind: 'detection';
@@ -49,7 +49,6 @@ interface InitialExposure {
 
 /** A source of hidden alignment needs and the capability to discover them. */
 export class DetectionChannel implements ChannelContract, Detection {
-  readonly kind = 'detection';
   private execution?: DetectionExecution;
   private selectedQuote?: DetectionQuote;
   private quoteDetermined = false;
@@ -352,7 +351,11 @@ export class DetectionChannel implements ChannelContract, Detection {
         progress.effortRemaining > this.assignedPeople.length * WORK_INTERVAL + 1e-9;
   }
 
-  assign(person: number): void {
+  assign(person: number, restored = false): AssignmentActivity {
+    if (restored) {
+      check(this.assignedPeople.includes(person), 'invalid restored detection assignment');
+      return {kind: 'detection', channel: this.id};
+    }
     check(this.canAssign(person), 'detection cannot use another person');
     if (!this.progress) {
       const quote = this.selectedQuote ?? this.currentQuote();
@@ -365,6 +368,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       };
     }
     (this.progress.assignees ??= []).push(person);
+    return {kind: 'detection', channel: this.id};
   }
 
   intervalCapacity(): number {
@@ -529,7 +533,7 @@ export class DetectionChannel implements ChannelContract, Detection {
         });
       }
       const event: DetectionExecutedEvent = {
-        investment: this, kind: this.kind, completed: false,
+        investment: this, kind: 'detection', completed: false,
         channel: this.id, effort: effort + overhead, found,
       };
       for (const listener of this.listeners) {
@@ -540,7 +544,7 @@ export class DetectionChannel implements ChannelContract, Detection {
 
   private notifySpent(effort: number): void {
     for (const listener of this.listeners) {
-      listener.onSpent?.({investment: this, kind: this.kind, channel: this.id, effort});
+      listener.onSpent?.({investment: this, kind: 'detection', channel: this.id, effort});
     }
   }
 
