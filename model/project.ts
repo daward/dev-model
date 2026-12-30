@@ -126,7 +126,7 @@ export function createProject({
         }
       }
     },
-    onExecuted(event: QuestionResolvedEvent | ImplementationExecutedEvent | CodeReviewExecutedEvent): void {
+    onExecuted({event}: {event: QuestionResolvedEvent | ImplementationExecutedEvent | CodeReviewExecutedEvent}): void {
       if (event.kind === 'question') {
         check(unresolvedConsequences.delete(event.question), 'untracked question resolution');
       } else if (event.kind === 'codeReview') {
@@ -161,7 +161,7 @@ export function createProject({
       unsubmittedWork -= amount;
       return amount;
     },
-    reviewChanged(identity: symbol, review: Readonly<PendingReview>): void {
+    reviewChanged({identity, review}: {identity: symbol; review: Readonly<PendingReview>}): void {
       const previous = pendingReviews.get(identity);
       if (!previous) {
         throw Error('untracked review change');
@@ -288,7 +288,13 @@ export function createProject({
     get initialUnderstoodScope() {
       return initialUnderstoodScope;
     },
-    initializeUnderstoodScope(explicitScope, {expectedCorrection, scopeKnown}): void {
+    initializeUnderstoodScope({
+        explicitScope,
+        estimate: {expectedCorrection, scopeKnown},
+      }: {
+        explicitScope: number | undefined;
+        estimate: { expectedCorrection: number; scopeKnown: boolean; };
+      }): void {
       const scope = explicitScope ?? Math.max(
           this.acceptedWork, actualScope - expectedCorrection);
       check(Number.isFinite(scope) && scope >= this.acceptedWork, 'invalid initial understood scope');

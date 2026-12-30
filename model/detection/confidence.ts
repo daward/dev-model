@@ -28,26 +28,51 @@ export class ProjectConfidence {
     readonly effort: number;
   };
 
+  private readonly configuration: {
+    readonly project: {
+      readonly actualScope: number;
+      readonly fixedScope: boolean;
+    };
+    readonly confidence: ConfidenceConfig;
+    readonly detection: DetectionConfig;
+  };
+  private readonly project: ProjectExposure;
+
   constructor(
-    private readonly configuration: {
-      readonly project: {
-        readonly actualScope: number;
-        readonly fixedScope: boolean;
+    {
+      configuration,
+      project,
+      seed,
+    }: {
+      configuration: {
+        readonly project: {
+          readonly actualScope: number;
+          readonly fixedScope: boolean;
+        };
+        readonly confidence: ConfidenceConfig;
+        readonly detection: DetectionConfig;
       };
-      readonly confidence: ConfidenceConfig;
-      readonly detection: DetectionConfig;
+      project: ProjectExposure;
+      seed: number;
     },
-    private readonly project: ProjectExposure,
-    seed: number,
   ) {
+    this.configuration = configuration;
+    this.project = project;
     this.tracksActualScope = configuration.project.fixedScope;
-    this.channels = createDetectionChannels(configuration.detection, channel => ({
-      scope: this.initialExposure(channel),
-      expectedHiddenNeeds: project.snapshot?.hiddenNeeds[channel],
-    }), seed);
+    this.channels = createDetectionChannels({
+      configuration: configuration.detection,
+      initial: channel => ({
+        scope: this.initialExposure(channel),
+        expectedHiddenNeeds: project.snapshot?.hiddenNeeds[channel],
+      }),
+      seed,
+    });
     for (const id of detectionChannels) {
-      this.channels[id].restoreSchedule(project.snapshot?.detectionSchedule?.[id],
-          project.snapshot?.examinationPolicyState, !!project.snapshot);
+      this.channels[id].restoreSchedule({
+        next: project.snapshot?.detectionSchedule?.[id],
+        legacy: project.snapshot?.examinationPolicyState,
+        hasSnapshot: !!project.snapshot,
+      });
       this.channels[id].restoreProgress(project.snapshot?.detectionProgress?.[id]);
     }
   }
@@ -150,7 +175,7 @@ export class ProjectConfidence {
   }
 
   /** Target for this channel if its companion's uncertainty stays unchanged. */
-  detectionTarget(channel: Channel, confidenceTarget: number): number {
+  detectionTarget({channel, confidenceTarget}: {channel: Channel; confidenceTarget: number}): number {
     const companion = {
       [Channel.ExistingWhat]: Channel.ExistingHow,
       [Channel.ExistingHow]: Channel.ExistingWhat,
@@ -176,19 +201,26 @@ export class ProjectConfidence {
     const projections = sameScope ? previous.projections : channelRecord(id =>
       this.channels[id].projection(Math.max(0, isExisting(id) ?
         exposedWork : understoodScope - exposedWork)));
-    const decay = sameScope ? previous.decay : channelRecord(id => this.decayEnabled(id));
+    const decay = sameScope ? previous.decay : channelRecord(id => this.decayEnabled({channel: id}));
     return this.releaseBaseline = {
       exposedWork, understoodScope, target, hidden, projections, decay,
-      effort: this.releaseDetectionEffort(hidden, projections, target),
+      effort: this.releaseDetectionEffort({hidden, projections, target}),
     };
   }
 
   /** Value of the detection obligation removed by each offered investment. */
   releaseSavings(
-    channel: Channel,
-    confidenceTarget: number,
-    estimates: readonly DetectionEstimate[],
-    interval?: number,
+    {
+      channel,
+      confidenceTarget,
+      estimates,
+      interval,
+    }: {
+      channel: Channel;
+      confidenceTarget: number;
+      estimates: readonly DetectionEstimate[];
+      interval?: number;
+    },
   ): (DetectionEstimate & {releaseSavings: number})[] {
     const {target, projections, hidden, decay, effort: before} = this.releaseState(confidenceTarget);
     const after = {...hidden};
@@ -201,34 +233,46 @@ export class ProjectConfidence {
           // Additional participants work during the same interval, not
           // additional elapsed time. Apply decay at the common boundary.
           const needs = id === channel ? projection.project(
-              hidden[id], effort, false).remainingHiddenNeeds : hidden[id];
-          after[id] = decay[id] ? projection.hiddenNeedsAfterDays(needs, interval) : needs;
+              {expectedHiddenNeeds: hidden[id], effort, includeDecay: false}).remainingHiddenNeeds : hidden[id];
+          after[id] = decay[id] ? projection.hiddenNeedsAfterDays({expectedHiddenNeeds: needs, days: interval}) : needs;
         } else {
           // Setup is serial; active effort still uses the historical pooled
           // rate approximation for longer-run valuation.
-          const afterSetup = decay[id] ? projection.hiddenNeedsAfterDays(hidden[id], setupCost) : hidden[id];
+          const afterSetup = decay[id] ? projection.hiddenNeedsAfterDays({expectedHiddenNeeds: hidden[id], days: setupCost}) : hidden[id];
           after[id] = id === channel
-            ? projection.project(afterSetup, effort, decay[id]).remainingHiddenNeeds
-            : decay[id] ? projection.hiddenNeedsAfterWaiting(afterSetup, effort) : afterSetup;
+            ? projection.project({expectedHiddenNeeds: afterSetup, effort, includeDecay: decay[id]}).remainingHiddenNeeds
+            : decay[id] ? projection.hiddenNeedsAfterWaiting({expectedHiddenNeeds: afterSetup, effort}) : afterSetup;
         }
       }
-      const remaining = this.releaseDetectionEffort(after, projections, target);
+      const remaining = this.releaseDetectionEffort({hidden: after, projections, target});
       return {...estimate, releaseSavings: Number.isFinite(before) && Number.isFinite(remaining)
         ? before - remaining : 0};
     });
   }
 
   private releaseDetectionEffort(
-    hidden: ChannelValues<number>,
-    projections: ChannelValues<DetectionProjection>,
-    target: number,
+    {
+      hidden,
+      projections,
+      target,
+    }: {
+      hidden: ChannelValues<number>;
+      projections: ChannelValues<DetectionProjection>;
+      target: number;
+    },
   ): number {
-    return projections[Channel.ExistingWhat].combinedEffortToReach(
-        hidden[Channel.ExistingWhat], projections[Channel.ExistingHow],
-        hidden[Channel.ExistingHow], target) +
-      projections[Channel.FutureWhat].combinedEffortToReach(
-        hidden[Channel.FutureWhat], projections[Channel.FutureHow],
-        hidden[Channel.FutureHow], target);
+    return projections[Channel.ExistingWhat].combinedEffortToReach({
+      hiddenNeeds: hidden[Channel.ExistingWhat],
+      other: projections[Channel.ExistingHow],
+      otherHiddenNeeds: hidden[Channel.ExistingHow],
+      target,
+    }) +
+      projections[Channel.FutureWhat].combinedEffortToReach({
+        hiddenNeeds: hidden[Channel.FutureWhat],
+        other: projections[Channel.FutureHow],
+        otherHiddenNeeds: hidden[Channel.FutureHow],
+        target,
+      });
   }
 
   get understoodScope(): number {
@@ -245,7 +289,7 @@ export class ProjectConfidence {
         ? this.project.actualRemaining() : this.scope(channel);
   }
 
-  decayEnabled(channel: Channel, workBuilt = 0): boolean {
+  decayEnabled({channel, workBuilt = 0}: {channel: Channel; workBuilt?: number}): boolean {
     return !this.tracksActualScope || !isExisting(channel) ||
         this.configuration.confidence.initialExistingConfidence !== null ||
         this.project.context().exposedWork > 1e-9 || workBuilt > 0;
@@ -253,13 +297,13 @@ export class ProjectConfidence {
 
   onWorking(event: InvestmentWorkEvent): void {
     if (event.kind === 'implementation') {
-      this.duringImplementation(event.effort, event.amount);
+      this.duringImplementation({effort: event.effort, amount: event.amount});
     } else {
       this.duringResolution(event.effort);
     }
   }
 
-  onExecuted(event: QuestionResolvedEvent | ImplementationExecutedEvent): void {
+  onExecuted({event}: {event: QuestionResolvedEvent | ImplementationExecutedEvent}): void {
     if (event.kind === 'question' && event.scopeCorrection > 0 && !this.tracksActualScope) {
       this.addScope(event.scopeCorrection);
     }
@@ -267,21 +311,21 @@ export class ProjectConfidence {
 
   private duringResolution(effort: number): void {
     const futureConfidence = this.channels[Channel.FutureWhat].confidence;
-    this.addDependentDecay(effort, futureConfidence);
+    this.addDependentDecay({effort, futureConfidence});
   }
 
-  duringImplementation(effort: number, amount: number): void {
+  duringImplementation({effort, amount}: {effort: number; amount: number}): void {
     const futureConfidence = this.channels[Channel.FutureWhat].confidence;
-    this.addDependentDecay(effort, futureConfidence, amount);
+    this.addDependentDecay({effort, futureConfidence, amount});
     this.transferRisk(amount);
   }
 
   private addDependentDecay(
-    effort: number, futureConfidence: number, amount = 0,
+    {effort, futureConfidence, amount = 0}: {effort: number; futureConfidence: number; amount?: number},
   ): void {
     if (this.configuration.confidence.actionDependentDecay &&
-        this.decayEnabled(Channel.ExistingWhat, amount)) {
-      this.channels[Channel.ExistingWhat].addDependentDecay(effort, futureConfidence);
+        this.decayEnabled({channel: Channel.ExistingWhat, workBuilt: amount})) {
+      this.channels[Channel.ExistingWhat].addDependentDecay({effort, futureConfidence});
     }
   }
 
@@ -294,9 +338,9 @@ export class ProjectConfidence {
         : Math.max(0, this.scope(Channel.FutureWhat));
     const fraction = remaining > 0 ? Math.min(1, amount / remaining) : 1;
     this.channels[Channel.FutureWhat].transferTo(
-        this.channels[Channel.ExistingWhat], fraction);
+        {target: this.channels[Channel.ExistingWhat], fractionOfHiddenNeeds: fraction});
     this.channels[Channel.FutureHow].transferTo(
-        this.channels[Channel.ExistingHow], fraction);
+        {target: this.channels[Channel.ExistingHow], fractionOfHiddenNeeds: fraction});
   }
 
   private addScope(amount: number): void {

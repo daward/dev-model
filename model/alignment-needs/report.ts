@@ -19,16 +19,18 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
   private cancelled = 0;
   private resolved: StoryResolution[] = [];
 
+  private readonly project: Project;
+
   constructor(
-    private readonly project: Project,
-    snapshot?: ImplementationSnapshot,
+    {project, snapshot}: {project: Project; snapshot?: ImplementationSnapshot},
   ) {
+    this.project = project;
     this.completed = snapshot?.completed ?? 0;
     this.cancelled = snapshot?.cancelled ?? 0;
     this.resolved = snapshot?.resolved.map(story => ({...story})) ?? [];
   }
 
-  initialize(fixedScope: boolean, restoredImplementation: boolean): void {
+  initialize({fixedScope, restoredImplementation}: {fixedScope: boolean; restoredImplementation: boolean}): void {
     this.initialIdentified = this.project.openQuestionCount +
         (restoredImplementation ? 0 : this.project.pendingReviewCount);
     if (fixedScope) {
@@ -36,7 +38,7 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
     }
   }
 
-  onExecuted({resolution}: ImplementationExecutedEvent): void {
+  onExecuted({event: {resolution}}: {event: ImplementationExecutedEvent}): void {
     if (resolution) {
       this.completed++;
       this.resolved.push(resolution);
@@ -81,11 +83,10 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
   }
 
   summarizeImplementation(
-    audit: DeliveryAudit | undefined,
-    trace: boolean,
+    {audit, trace}: {audit: DeliveryAudit | undefined; trace: boolean},
   ): ImplementationSummary {
     const acceptedWork = this.project.acceptedWork;
-    const actual = this.summarizeActualImplementation(acceptedWork, audit);
+    const actual = this.summarizeActualImplementation({acceptedWork, audit});
     return {
       acceptedWork,
       understoodScope: this.project.understoodScope,
@@ -101,8 +102,7 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
   }
 
   private summarizeActualImplementation(
-    acceptedWork: number,
-    audit: DeliveryAudit | undefined,
+    {acceptedWork, audit}: {acceptedWork: number; audit: DeliveryAudit | undefined},
   ): ActualImplementation | undefined {
     if (this.initialActualRemaining === undefined) {
       return undefined;

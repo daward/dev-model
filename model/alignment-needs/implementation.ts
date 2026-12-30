@@ -23,12 +23,18 @@ interface ImplementationRuntime extends ImplementationExecution {
 
 /** Creation and sizing of identified implementation work. */
 export function createImplementationFactory(
-  {buildingRate, requirementsComplexity, codeComplexity}: ImplementationConfig,
-  seed: number,
-  {nextImplementationIndex, readContext, execution}: {
-    nextImplementationIndex: () => number;
-    readContext: () => ResolutionContext;
-    execution?: ImplementationExecution;
+  {
+    configuration: {buildingRate, requirementsComplexity, codeComplexity},
+    seed,
+    context: {nextImplementationIndex, readContext, execution},
+  }: {
+    configuration: ImplementationConfig;
+    seed: number;
+    context: {
+      nextImplementationIndex: () => number;
+      readContext: () => ResolutionContext;
+      execution?: ImplementationExecution;
+    };
   },
 ): ImplementationFactory {
   // Illustrative implementation-need size, independent of examination streams.
@@ -46,7 +52,7 @@ export function createImplementationFactory(
   const sizingSeedMultiplier = 1000033;
   const sizingSeedOffset = 311;
 
-  function implementationExtent(index: number, remaining: number): number {
+  function implementationExtent({index, remaining}: {index: number; remaining: number}): number {
     const sizingSeed = seedOf(
         seed, sizingSeedMultiplier, index + sizingSeedOffset);
     const fraction = new Random(sizingSeed).random();
@@ -57,19 +63,23 @@ export function createImplementationFactory(
   }
 
   function implementation(amount: number): ImplementationNeed {
-    return new Implementation(amount, {
-      scope: readContext().understoodScope,
-      buildingRate,
-      requirementsComplexity,
-      codeComplexity,
-    }, runtime);
+    return new Implementation({
+      amount,
+      project: {
+        scope: readContext().understoodScope,
+        buildingRate,
+        requirementsComplexity,
+        codeComplexity,
+      },
+      execution: runtime,
+    });
   }
 
-  function split(work: number, index: number): ImplementationNeed[] {
+  function split({work, index}: {work: number; index: number}): ImplementationNeed[] {
     const needs: ImplementationNeed[] = [];
     let remaining = work;
     while (remaining > remainingWorkTolerance) {
-      const extent = implementationExtent(index + needs.length, remaining);
+      const extent = implementationExtent({index: index + needs.length, remaining});
       needs.push(implementation(extent));
       remaining -= extent;
     }
@@ -78,9 +88,7 @@ export function createImplementationFactory(
 
   return {
     discoverImplementation(
-      availableWork: number,
-      probability: number,
-      rng: Random,
+      {availableWork, probability, rng}: {availableWork: number; probability: number; rng: Random},
     ): ImplementationNeed[] {
       const needs: ImplementationNeed[] = [];
       const opportunities = Math.ceil(availableWork / meanImplementationSize);
@@ -93,7 +101,7 @@ export function createImplementationFactory(
         if (remaining <= remainingWorkTolerance) {
           break;
         }
-        const extent = implementationExtent(index + needs.length, remaining);
+        const extent = implementationExtent({index: index + needs.length, remaining});
         needs.push(implementation(extent));
         remaining -= extent;
       }
@@ -101,7 +109,7 @@ export function createImplementationFactory(
     },
     planImplementation(work: number): () => ImplementationNeed[] {
       const index = nextImplementationIndex();
-      return () => split(work, index);
+      return () => split({work, index});
     },
     restoreImplementation: implementation,
     restoreNeeds({implementation, unsubmittedWork, unsubmittedReviewOpportunities}: Snapshot): ImplementationNeed[] {
@@ -119,7 +127,7 @@ export function createImplementationFactory(
       return needs;
     },
     implementationNeeds(work: number): ImplementationNeed[] {
-      return split(work, nextImplementationIndex());
+      return split({work, index: nextImplementationIndex()});
     },
   };
 }
@@ -144,7 +152,7 @@ class Implementation implements ImplementationNeed {
   canAssign(person: number): boolean {
     return this.assignee === undefined && (this.authorId === undefined || this.authorId === person);
   }
-  assign(person: number, restored = false): AssignmentActivity {
+  assign({person, restored = false}: {person: number; restored?: boolean}): AssignmentActivity {
     if (restored) {
       check(this.assignee === person, 'invalid restored implementation assignment');
     } else {
@@ -168,16 +176,30 @@ class Implementation implements ImplementationNeed {
   readonly #listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
   readonly #identity = Symbol();
 
+  private readonly project: {
+    scope: number;
+    buildingRate: number;
+    requirementsComplexity: number;
+    codeComplexity: number;
+  };
+
   constructor(
-    amount: number,
-    private readonly project: {
-      scope: number;
-      buildingRate: number;
-      requirementsComplexity: number;
-      codeComplexity: number;
+    {
+      amount,
+      project,
+      execution,
+    }: {
+      amount: number;
+      project: {
+        scope: number;
+        buildingRate: number;
+        requirementsComplexity: number;
+        codeComplexity: number;
+      };
+      execution?: ImplementationRuntime;
     },
-    execution?: ImplementationRuntime,
   ) {
+    this.project = project;
     this.#execution = execution;
     this.#listeners = execution?.listeners.slice() ?? [];
     this.amount = amount;
@@ -214,7 +236,7 @@ class Implementation implements ImplementationNeed {
     }
   }
 
-  reduceRemaining(amount: number, project: InvestmentContext): void {
+  reduceRemaining({amount, project}: {amount: number; project: InvestmentContext}): void {
     this.remainingAmount -= amount;
     const event: ImplementationResizedEvent = {
       identity: this.#identity, remaining: this.remaining,
@@ -229,7 +251,7 @@ class Implementation implements ImplementationNeed {
   }
 
   copy(execution?: ImplementationRuntime): ImplementationNeed {
-    const need = new Implementation(this.amount, this.project, execution);
+    const need = new Implementation({amount: this.amount, project: this.project, execution});
     need.remainingAmount = this.remainingAmount;
     need.built = this.built;
     need.effort = this.effort;
@@ -241,7 +263,7 @@ class Implementation implements ImplementationNeed {
 
   limitTo(amount: number): ImplementationNeed {
     return amount < this.amount
-        ? new Implementation(amount, this.project, this.#execution) : this;
+        ? new Implementation({amount, project: this.project, execution: this.#execution}) : this;
   }
 
   cost(): number {
@@ -269,7 +291,7 @@ class Implementation implements ImplementationNeed {
     return Math.min(WORK_INTERVAL, this.assignmentEffort());
   }
 
-  execute(project: InvestmentContext, allocation = this.intervalCapacity()): void {
+  execute({project, effort: allocation = this.intervalCapacity()}: {project: InvestmentContext; effort?: number}): void {
     const execution = this.#execution;
     if (!execution) {
       throw new Error('implementation has no execution dependencies');
@@ -300,14 +322,14 @@ class Implementation implements ImplementationNeed {
       for (const listener of this.#listeners) {
         listener.onSpent?.({investment: this, kind: 'implementation', effort: cost});
       }
-      const resolution = this.recordProgress(amount, cost);
+      const resolution = this.recordProgress({amount, effort: cost});
       const event: ImplementationExecutedEvent = {
         investment: this, kind: 'implementation', effort: cost, amount,
         identity: this.#identity, remaining: this.remaining, started: this.started,
         completed: !!resolution, resolution,
       };
       for (const listener of this.#listeners) {
-        listener.onExecuted?.(event, project);
+        listener.onExecuted?.({event, context: project});
       }
       if (resolution || completedUnit) {
         project.log({action: 'build', details: {person: this.author ?? -1}});
@@ -316,7 +338,7 @@ class Implementation implements ImplementationNeed {
         if (review.required) {
           this.unsubmittedReview.feedbackOpportunities++;
         } else {
-          project.complete(() => review.incidentalFeedback(project, 1));
+          project.complete(() => review.incidentalFeedback({context: project, opportunities: 1}));
         }
       }
       if (resolution) this.finish(project);
@@ -344,7 +366,7 @@ class Implementation implements ImplementationNeed {
     this.detach();
   }
 
-  private recordProgress(amount: number, effort: number): StoryResolution | undefined {
+  private recordProgress({amount, effort}: {amount: number; effort: number}): StoryResolution | undefined {
     check(amount <= this.remainingAmount + 1e-8, 'implementation need balance');
     this.remainingAmount -= amount;
     this.built += amount;
@@ -371,7 +393,7 @@ class Implementation implements ImplementationNeed {
 }
 
 /** Seeded variability of the building rate for an individual work unit. */
-export function buildMultiplier(seed: number, index: number, variability: number): number {
+export function buildMultiplier({seed, index, variability}: {seed: number; index: number; variability: number}): number {
   return variability
       ? 1 + variability * (
           2 * new Random(seedOf(seed, 1000003, index * 104729 + 901)).random() - 1)

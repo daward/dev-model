@@ -12,10 +12,15 @@ export class DetectionReport implements InvestmentListener {
   private futureGapIntegral = 0;
   private firstBuildConfidence?: number;
 
+  private readonly confidence: ProjectConfidence;
+  private readonly project: Pick<Project, 'understoodScope'>;
+
   constructor(
-    private readonly confidence: ProjectConfidence,
-    private readonly project: Pick<Project, 'understoodScope'>,
-  ) {}
+    {confidence, project}: {confidence: ProjectConfidence; project: Pick<Project, 'understoodScope'>},
+  ) {
+    this.confidence = confidence;
+    this.project = project;
+  }
 
   onExecutionStarted({kind}: InvestmentStartedEvent): void {
     if (kind === 'implementation') {
@@ -23,7 +28,7 @@ export class DetectionReport implements InvestmentListener {
     }
   }
 
-  summarizeConfidence(elapsedDays: number, hasElapsed: boolean): ConfidenceSummary {
+  summarizeConfidence({elapsedDays, hasElapsed}: {elapsedDays: number; hasElapsed: boolean}): ConfidenceSummary {
     return {
       existing: this.confidence.existingConfidence,
       future: this.confidence.futureConfidence,
@@ -63,7 +68,7 @@ export class DetectionReport implements InvestmentListener {
     };
   }
 
-  observe<T>(days: number, action: () => T): T {
+  observe<T>({days, action}: {days: number; action: () => T}): T {
     const existing = this.confidence.existingConfidence;
     const future = this.confidence.futureConfidence;
     const result = action();
@@ -86,7 +91,10 @@ export class ReviewReport implements InvestmentListener<CodeReviewExecutedEvent>
   private peakPending: number;
   private pendingArea = 0;
 
-  constructor(private readonly project: Project, initialPending: number) {
+  private readonly project: Project;
+
+  constructor({project, initialPending}: {project: Project; initialPending: number}) {
+    this.project = project;
     this.peakPending = initialPending;
   }
 
@@ -94,7 +102,7 @@ export class ReviewReport implements InvestmentListener<CodeReviewExecutedEvent>
     this.batches++;
   }
 
-  observeInterval<T>(days: number, idle: boolean, action: () => T): T {
+  observeInterval<T>({days, idle, action}: {days: number; idle: boolean; action: () => T}): T {
     this.pendingArea += this.project.pendingWork * days;
     if (idle) {
       this.idleDays += days;
@@ -104,7 +112,7 @@ export class ReviewReport implements InvestmentListener<CodeReviewExecutedEvent>
     return result;
   }
 
-  summarize(elapsedDays: number, effort: number): ReviewSummary {
+  summarize({elapsedDays, effort}: {elapsedDays: number; effort: number}): ReviewSummary {
     return {
       effort,
       idleDays: this.idleDays,

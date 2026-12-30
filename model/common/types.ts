@@ -57,15 +57,20 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   };
 
   initializeUnderstoodScope(
-    explicitScope: number | undefined,
-    estimate: {expectedCorrection: number; scopeKnown: boolean},
+    {
+      explicitScope,
+      estimate,
+    }: {
+      explicitScope: number | undefined;
+      estimate: {expectedCorrection: number; scopeKnown: boolean};
+    },
   ): void;
   correctUnderstoodScope(amount: number): number;
   /** Record gross implementation and return whether a whole work unit was completed. */
   completeWork(amount: number): boolean;
   invalidateWork(amount: number): void;
   submitWork(amount?: number): number;
-  reviewChanged(identity: symbol, review: Readonly<PendingReview>): void;
+  reviewChanged({identity, review}: {identity: symbol; review: Readonly<PendingReview>}): void;
   onInvalidation(listener: (fraction: number) => void): () => void;
   checkAccounting(): void;
   checkImplementationBalance(): void;
@@ -96,7 +101,7 @@ export interface Investment {
   readonly assignedPeople: readonly number[];
   canAssign(person: number): boolean;
   /** Assign a person and report the activity for their participation history. */
-  assign(person: number, restored?: boolean): AssignmentActivity;
+  assign({person, restored}: {person: number; restored?: boolean}): AssignmentActivity;
   /** Maximum person-days its assigned people can use in this interval. */
   intervalCapacity(): number;
   /** Estimated effort of the proposed assignment (person-days). */
@@ -108,7 +113,7 @@ export interface Investment {
   nextAvailability?(): {day: number; waitEvent: string} | undefined;
   availability(): InvestmentAvailability;
   economicValue(): number;
-  execute(project: InvestmentContext, effort?: number): void;
+  execute({project, effort}: {project: InvestmentContext; effort?: number}): void;
 }
 
 /** Paid effort, emitted immediately after a successful spend. */
@@ -160,7 +165,7 @@ export interface InvestmentListener<
   onWorking?(event: InvestmentWorkEvent): void;
   onSpent?(event: InvestmentSpendEvent): void;
   onResized?(event: ImplementationResizedEvent): void;
-  onExecuted?(event: E, context: InvestmentContext): void;
+  onExecuted?({event, context}: {event: E; context: InvestmentContext}): void;
 }
 
 /** An action and its numeric reporting details. */
@@ -211,7 +216,7 @@ export interface ImplementationNeed extends AlignmentNeed {
   readonly author?: number;
   readonly unsubmittedReview: {workUnits: number; feedbackOpportunities: number};
   limitTo(amount: number): ImplementationNeed;
-  reduceRemaining(amount: number, project: InvestmentContext): void;
+  reduceRemaining({amount, project}: {amount: number; project: InvestmentContext}): void;
   copy(): ImplementationNeed;
 }
 
@@ -222,7 +227,7 @@ export interface ImplementationExecution {
     readonly required: boolean;
     readonly feedbackProbability: number;
     create(batch: Omit<PendingReview, 'readyDay'>): ReviewInvestment;
-    incidentalFeedback(context: InvestmentContext, opportunities: number): void;
+    incidentalFeedback({context, opportunities}: {context: InvestmentContext; opportunities: number}): void;
   };
   readonly listeners: readonly InvestmentListener<ImplementationExecutedEvent, ImplementationIdentifiedEvent>[];
 }
@@ -314,20 +319,15 @@ export interface EstimatedQuestion extends AlignmentNeed {
 /** Discover or reconstruct the alignment needs available to a project. */
 export interface NeedFactory {
   discoverQuestion(
-    source: DiscoverySource,
-    rng: Random,
-    context: DiscoveryContext,
+    {source, rng, context}: {source: DiscoverySource; rng: Random; context: DiscoveryContext},
   ): AlignmentNeed;
-  estimateQuestion(source: DiscoverySource, size: number): EstimatedQuestion;
+  estimateQuestion({source, size}: {source: DiscoverySource; size: number}): EstimatedQuestion;
   questionStatistics(source: DiscoverySource): QuestionStatistics;
   restoreQuestions(
-    snapshots: readonly QuestionSnapshot[],
-    scopeGap?: number,
+    {snapshots, scopeGap}: {snapshots: readonly QuestionSnapshot[]; scopeGap?: number},
   ): AlignmentNeed[];
   discoverImplementation(
-    availableWork: number,
-    probability: number,
-    rng: Random,
+    {availableWork, probability, rng}: {availableWork: number; probability: number; rng: Random},
   ): ImplementationNeed[];
   implementationNeeds(work: number): ImplementationNeed[];
   restoreImplementation(work: number): ImplementationNeed;
@@ -346,8 +346,8 @@ export interface QuestionSnapshot {
 
 /** Whether a discovered need must be resolved before release. */
 export interface ReleaseRule {
-  requiresResolution(need: AlignmentNeed, context: ResolutionContext): boolean;
-  releaseValue?(need: AlignmentNeed, context: ResolutionContext): number | undefined;
+  requiresResolution({need, context}: {need: AlignmentNeed; context: ResolutionContext}): boolean;
+  releaseValue?({need, context}: {need: AlignmentNeed; context: ResolutionContext}): number | undefined;
 }
 
 /** Population statistics shared by forecasts and the simulation. */

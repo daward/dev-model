@@ -23,16 +23,21 @@ export class Expenditure implements InvestmentListener {
   private futureDetectionSpent = 0;
 
   constructor(
-    {project: {capacity, actualScope}, implementation: {buildingRate}}: {
-      readonly project: {
-        readonly capacity: number;
-        readonly actualScope: number;
+    {
+      configuration: {project: {capacity, actualScope}, implementation: {buildingRate}},
+      options: {budget, snapshot},
+    }: {
+      configuration: {
+        readonly project: {
+          readonly capacity: number;
+          readonly actualScope: number;
+        };
+        readonly implementation: {
+          readonly buildingRate: number;
+        };
       };
-      readonly implementation: {
-        readonly buildingRate: number;
-      };
+      options: Pick<SimulationOptions, 'snapshot' | 'budget'>;
     },
-    {budget, snapshot}: Pick<SimulationOptions, 'snapshot' | 'budget'>,
   ) {
     this.capacity = capacity;
     this.limit = budget ?? 10 * actualScope / buildingRate;

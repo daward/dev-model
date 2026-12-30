@@ -52,9 +52,15 @@ export class DetectionProjection {
 
   /** Project expected hidden needs and discoveries, excluding setup cost. */
   project(
-    expectedHiddenNeeds: number,
-    effort: number,
-    includeDecay = true,
+    {
+      expectedHiddenNeeds,
+      effort,
+      includeDecay = true,
+    }: {
+      expectedHiddenNeeds: number;
+      effort: number;
+      includeDecay?: boolean;
+    },
   ): DiscoveryProjection {
     const decay = includeDecay ? this.decayPerEffort : 0;
     if (this.ratePerEffort === 0) {
@@ -75,13 +81,12 @@ export class DetectionProjection {
   }
 
   hiddenNeedsAfterWaiting(
-    expectedHiddenNeeds: number,
-    effort: number,
+    {expectedHiddenNeeds, effort}: {expectedHiddenNeeds: number; effort: number},
   ): number {
     return expectedHiddenNeeds + this.decayPerEffort * effort;
   }
 
-  hiddenNeedsAfterDays(expectedHiddenNeeds: number, days: number): number {
+  hiddenNeedsAfterDays({expectedHiddenNeeds, days}: {expectedHiddenNeeds: number; days: number}): number {
     return expectedHiddenNeeds + this.dailyDecay * days;
   }
 
@@ -91,7 +96,7 @@ export class DetectionProjection {
   }
 
   /** Effort to reach a target, including setup and decay during setup. */
-  effortToReach(expectedHiddenNeeds: number, target: number): number {
+  effortToReach({expectedHiddenNeeds, target}: {expectedHiddenNeeds: number; target: number}): number {
     if (expectedHiddenNeeds <= target + 1e-12) {
       return 0;
     }
@@ -114,17 +119,24 @@ export class DetectionProjection {
    * for decay during their expenditure. No detection order is selected here.
    */
   combinedEffortToReach(
-    hiddenNeeds: number,
-    other: DetectionProjection,
-    otherHiddenNeeds: number,
-    target: number,
+    {
+      hiddenNeeds,
+      other,
+      otherHiddenNeeds,
+      target,
+    }: {
+      hiddenNeeds: number;
+      other: DetectionProjection;
+      otherHiddenNeeds: number;
+      target: number;
+    },
   ): number {
     if (hiddenNeeds + otherHiddenNeeds <= target + 1e-12) {
       return 0;
     }
     const candidates = [
-      this.effortWithoutDecay(hiddenNeeds, target - otherHiddenNeeds),
-      other.effortWithoutDecay(otherHiddenNeeds, target - hiddenNeeds),
+      this.effortWithoutDecay({hiddenNeeds, target: target - otherHiddenNeeds}),
+      other.effortWithoutDecay({hiddenNeeds: otherHiddenNeeds, target: target - hiddenNeeds}),
     ];
     if (this.possible && other.possible) {
       // Equal marginal costs when both channels are used, bounded by their
@@ -132,13 +144,13 @@ export class DetectionProjection {
       const remaining = Math.max(Math.max(0, target - otherHiddenNeeds),
           Math.min(hiddenNeeds, target * other.ratePerEffort /
             (this.ratePerEffort + other.ratePerEffort)));
-      candidates.push(this.effortWithoutDecay(hiddenNeeds, remaining) +
-          other.effortWithoutDecay(otherHiddenNeeds, target - remaining));
+      candidates.push(this.effortWithoutDecay({hiddenNeeds, target: remaining}) +
+          other.effortWithoutDecay({hiddenNeeds: otherHiddenNeeds, target: target - remaining}));
     }
     return Math.min(...candidates);
   }
 
-  private effortWithoutDecay(hiddenNeeds: number, target: number): number {
+  private effortWithoutDecay({hiddenNeeds, target}: {hiddenNeeds: number; target: number}): number {
     if (hiddenNeeds <= target + 1e-12) {
       return 0;
     }
@@ -157,7 +169,7 @@ export class DetectionProjection {
       effort,
       cost: this.setupCost + effort,
       expectedDiscoveries:
-          this.project(expectedHiddenNeeds, effort, false).expectedDiscoveries,
+          this.project({expectedHiddenNeeds, effort, includeDecay: false}).expectedDiscoveries,
     }));
   }
 

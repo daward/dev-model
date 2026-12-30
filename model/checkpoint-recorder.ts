@@ -5,11 +5,24 @@ export class CheckpointRecorder {
   private readonly targets: readonly number[];
   private readonly recorded: ResearchCheckpoint[] = [];
 
+  private readonly options: Pick<SimulationOptions, 'checkpoints' | 'onCheckpoint'>;
+  private readonly capture: () => Omit<ResearchCheckpoint, 'checkpoint'>;
+  private readonly snapshot: () => Snapshot;
+
   constructor(
-    private readonly options: Pick<SimulationOptions, 'checkpoints' | 'onCheckpoint'>,
-    private readonly capture: () => Omit<ResearchCheckpoint, 'checkpoint'>,
-    private readonly snapshot: () => Snapshot,
+    {
+      options,
+      capture,
+      snapshot,
+    }: {
+      options: Pick<SimulationOptions, 'checkpoints' | 'onCheckpoint'>;
+      capture: () => Omit<ResearchCheckpoint, 'checkpoint'>;
+      snapshot: () => Snapshot;
+    },
   ) {
+    this.options = options;
+    this.capture = capture;
+    this.snapshot = snapshot;
     this.targets = options.checkpoints ?? [];
   }
 

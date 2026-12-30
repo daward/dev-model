@@ -8,9 +8,15 @@ import type {Forecast, ForecastOptions, Snapshot, Options, Result, SimulationRes
 /** A forecast starts with observed needs, not hidden actual scope or resampled
  * consequences that have already been discovered. */
 function forecastConfig(
-  configuration: ModelConfiguration,
-  {understoodScope, hiddenNeeds, knownNeeds}: Snapshot,
-  expectedScopeCorrection: (channel: Channel) => number,
+  {
+    configuration,
+    snapshot: {understoodScope, hiddenNeeds, knownNeeds},
+    expectedScopeCorrection,
+  }: {
+    configuration: ModelConfiguration;
+    snapshot: Snapshot;
+    expectedScopeCorrection: (channel: Channel) => number;
+  },
 ): ModelConfiguration {
   if (!configuration.project.fixedScope) {
     return configuration;
@@ -38,29 +44,46 @@ interface ForecastSamples {
 
 /** Project delivery outcomes using only the observed project state. */
 export function forecast(
-  configuration: ModelConfiguration,
-  snapshot: Snapshot,
-  options: ForecastOptions & {expectedScopeCorrection: (channel: Channel) => number},
+  {
+    configuration,
+    snapshot,
+    options,
+  }: {
+    configuration: ModelConfiguration;
+    snapshot: Snapshot;
+    options: ForecastOptions & {expectedScopeCorrection: (channel: Channel) => number};
+  },
 ): Forecast {
   check(Number.isSafeInteger(options.branches) && options.branches > 0,
       'forecast requires a positive number of branches');
   const checkpoint = options.checkpoint ?? snapshot.expenditure;
   const budget = options.budget ?? 10 * configuration.project.actualScope / configuration.implementation.buildingRate;
-  const samples = sampleForecast(
-      forecastConfig(configuration, snapshot, options.expectedScopeCorrection), snapshot, {
-        ...options, budget, checkpoint,
-      });
+  const samples = sampleForecast({
+    configuration: forecastConfig({configuration, snapshot, expectedScopeCorrection: options.expectedScopeCorrection}),
+    snapshot,
+    options: {
+      ...options,
+      budget,
+      checkpoint,
+    },
+  });
   options.onForecastSamples?.(
       checkpoint, snapshot.expenditure, samples.effort.slice(),
       snapshot.elapsedDays ?? snapshot.expenditure / configuration.project.capacity,
       samples.days.slice());
-  return summarizeForecast(configuration, snapshot, samples, {checkpoint, budget});
+  return summarizeForecast({configuration, snapshot, samples, options: {checkpoint, budget}});
 }
 
 function sampleForecast(
-  configuration: ModelConfiguration,
-  snapshot: Snapshot,
-  {seed, checkpoint, branches, budget}: ForecastOptions & {checkpoint: number; budget: number},
+  {
+    configuration,
+    snapshot,
+    options: {seed, checkpoint, branches, budget},
+  }: {
+    configuration: ModelConfiguration;
+    snapshot: Snapshot;
+    options: ForecastOptions & {checkpoint: number; budget: number};
+  },
 ): ForecastSamples {
   const random = new Random(seedOf(
       seed, 7919, Math.trunc(checkpoint * 1000)));
@@ -68,9 +91,13 @@ function sampleForecast(
   const days: number[] = [];
   for (let index = 0; index < branches; index++) {
     try {
-      const result = simulateProject(configuration, random.below48(), {
-        snapshot,
-        budget,
+      const result = simulateProject({
+        configuration,
+        seed: random.below48(),
+        options: {
+          snapshot,
+          budget,
+        },
       });
       effort.push(result.expenditure.total);
       days.push(result.days);
@@ -89,10 +116,17 @@ function sampleForecast(
 }
 
 function summarizeForecast(
-  {codeReview}: ModelConfiguration,
-  {acceptedWork, hiddenNeeds, expenditure, unsubmittedWork, pendingReviews}: Snapshot,
-  {effort, days}: ForecastSamples,
-  {checkpoint, budget}: {checkpoint: number; budget: number},
+  {
+    configuration: {codeReview},
+    snapshot: {acceptedWork, hiddenNeeds, expenditure, unsubmittedWork, pendingReviews},
+    samples: {effort, days},
+    options: {checkpoint, budget},
+  }: {
+    configuration: ModelConfiguration;
+    snapshot: Snapshot;
+    samples: ForecastSamples;
+    options: {checkpoint: number; budget: number};
+  },
 ): Forecast {
   const branches = effort.length;
   const lowerIndex = Math.max(0, Math.ceil(0.1 * branches) - 1);
@@ -125,33 +159,47 @@ function summarizeForecast(
 
 /** Preserve the public simulation API with optional checkpoint forecasts. */
 export function simulateWithForecasts(
-  configuration: ModelConfiguration,
-  seed: number,
   {
-    branches = 0, onForecastSamples, onCheckpoint, onPartial,
-    expectedScopeCorrection, ...simulationOptions
-  }: Options & {expectedScopeCorrection: (channel: Channel) => number},
+    configuration,
+    seed,
+    options: {
+      branches = 0,
+      onForecastSamples,
+      onCheckpoint,
+      onPartial,
+      expectedScopeCorrection,
+      ...simulationOptions
+    },
+  }: {
+    configuration: ModelConfiguration;
+    seed: number;
+    options: Options & {expectedScopeCorrection: (channel: Channel) => number};
+  },
 ): Result {
   const forecasts: Forecast[] = [];
   const withForecasts = (result: SimulationResult): Result => ({
     ...result, forecasts,
   });
-  const result = simulateProject(configuration, seed, {
-    ...simulationOptions,
-    onCheckpoint: branches ? (checkpoint, snapshot) => {
-      forecasts.push(forecast(configuration, snapshot, {
-        seed,
-        branches,
-        expectedScopeCorrection,
-        checkpoint: checkpoint.checkpoint,
-        budget: simulationOptions.budget,
-        onForecastSamples,
-      }));
-      onCheckpoint?.(checkpoint, snapshot);
-    } : onCheckpoint,
-    onPartial: onPartial
-        ? (partial, reason) => onPartial(withForecasts(partial), reason)
-        : undefined,
+  const result = simulateProject({
+    configuration,
+    seed,
+    options: {
+      ...simulationOptions,
+      onCheckpoint: branches ? (checkpoint, snapshot) => {
+        forecasts.push(forecast({configuration, snapshot, options: {
+          seed,
+          branches,
+          expectedScopeCorrection,
+          checkpoint: checkpoint.checkpoint,
+          budget: simulationOptions.budget,
+          onForecastSamples,
+        }}));
+        onCheckpoint?.(checkpoint, snapshot);
+      } : onCheckpoint,
+      onPartial: onPartial
+          ? (partial, reason) => onPartial(withForecasts(partial), reason)
+          : undefined,
+    },
   });
   return withForecasts(result);
 }

@@ -40,7 +40,7 @@ type QuestionFactory = Pick<
  * Resolution addresses the affected area; invalidation affects only
  * the consequential fraction of that area.
  */
-function affectedWork(size: number, complexity: number, severity = 1): number {
+function affectedWork({size, complexity, severity = 1}: {size: number; complexity: number; severity?: number}): number {
   const available = Math.max(0, size);
   const affected = Math.min(available, complexityAdjustedSize(available, complexity));
   return Math.min(available, affected * severity);
@@ -48,14 +48,20 @@ function affectedWork(size: number, complexity: number, severity = 1): number {
 
 /** Discover, estimate and restore questions using the same resolution rules. */
 export function createQuestionFactory(
-  configuration: ResolutionConfig,
-  planImplementation: ImplementationPlanner,
-  {readContext, releasePolicy, channels, execution, fixedScope}: {
-    readContext: () => ResolutionContext;
-    fixedScope: boolean;
-    releasePolicy: ReleaseRule;
-    channels: Readonly<ChannelValues<DetectionChannel>>;
-    execution?: QuestionExecution;
+  {
+    configuration,
+    planImplementation,
+    context: {readContext, releasePolicy, channels, execution, fixedScope},
+  }: {
+    configuration: ResolutionConfig;
+    planImplementation: ImplementationPlanner;
+    context: {
+      readContext: () => ResolutionContext;
+      fixedScope: boolean;
+      releasePolicy: ReleaseRule;
+      channels: Readonly<ChannelValues<DetectionChannel>>;
+      execution?: QuestionExecution;
+    };
   },
 ): QuestionFactory {
   const distribution = new QuestionDistribution(
@@ -63,9 +69,7 @@ export function createQuestionFactory(
 
   /** Fixed scope can be revealed, never created or destroyed. */
   function boundedScopeCorrection(
-    channel: Channel,
-    magnitude: number,
-    gap: number,
+    {channel, magnitude, gap}: {channel: Channel; magnitude: number; gap: number},
   ): number {
     return channel === Channel.ExistingWhat || channel === Channel.FutureWhat
         ? Math.sign(gap) * Math.min(Math.abs(gap), Math.abs(magnitude))
@@ -74,12 +78,16 @@ export function createQuestionFactory(
 
   function question(snapshot: QuestionSnapshot): EstimatedQuestion {
     return Object.freeze(
-        new Question(configuration, snapshot, {
-          planImplementation,
-          readContext,
-          releasePolicy,
-          complexity: channels[channelOf(snapshot.channel)].questionComplexity,
-          execution,
+        new Question({
+          configuration,
+          data: snapshot,
+          context: {
+            planImplementation,
+            readContext,
+            releasePolicy,
+            complexity: channels[channelOf(snapshot.channel)].questionComplexity,
+            execution,
+          },
         }));
   }
 
@@ -88,16 +96,22 @@ export function createQuestionFactory(
 
     /** Determine resolution difficulty once, at discovery. */
     discoverQuestion(
-      source: DiscoverySource,
-      rng: Random,
-      {exposedWork, understoodScope, actual, scopeGap}: DiscoveryContext,
+      {
+        source,
+        rng,
+        context: {exposedWork, understoodScope, actual, scopeGap},
+      }: {
+        source: DiscoverySource;
+        rng: Random;
+        context: DiscoveryContext;
+      },
     ): AlignmentNeed {
       const channel = channelOf(source);
-      const {severity, scopeCorrection: proposedCorrection} = distribution.draw(source, rng);
+      const {severity, scopeCorrection: proposedCorrection} = distribution.draw({source, rng});
       const scopeCorrection = scopeGap === undefined
           ? proposedCorrection
           : boundedScopeCorrection(
-              channel, proposedCorrection, scopeGap);
+              {channel, magnitude: proposedCorrection, gap: scopeGap});
       const complexity = channels[channel].questionComplexity;
       let size = exposedWork;
 
@@ -108,7 +122,7 @@ export function createQuestionFactory(
               ? 0 : scopeCorrection;
           const scope = Math.max(0, actual.scope + correction);
           const validWork = actual.validWork - affectedWork(
-              actual.validWork, complexity, severity);
+              {size: actual.validWork, complexity, severity});
           size = Math.max(0, scope - validWork);
         }
       }
@@ -117,29 +131,31 @@ export function createQuestionFactory(
         channel: source,
         severity,
         scopeCorrection,
-        resolutionWork: affectedWork(size, complexity),
+        resolutionWork: affectedWork({size, complexity}),
       });
     },
 
-    estimateQuestion(source: DiscoverySource, size: number): EstimatedQuestion {
+    estimateQuestion({source, size}: {source: DiscoverySource; size: number}): EstimatedQuestion {
       return question({
         channel: source,
         severity: distribution.meanSeverity(source),
         scopeCorrection: 0,
         resolutionWork: affectedWork(
-            size, channels[channelOf(source)].questionComplexity),
+            {size, complexity: channels[channelOf(source)].questionComplexity}),
       });
     },
 
     restoreQuestions(
-      snapshots: readonly QuestionSnapshot[],
-      scopeGap?: number,
+      {snapshots, scopeGap}: {snapshots: readonly QuestionSnapshot[]; scopeGap?: number},
     ): AlignmentNeed[] {
       let remainingScopeGap = scopeGap;
       return snapshots.map(snapshot => {
         if (remainingScopeGap !== undefined) {
-          const bounded = boundedScopeCorrection(
-              channelOf(snapshot.channel), snapshot.scopeCorrection, remainingScopeGap);
+          const bounded = boundedScopeCorrection({
+            channel: channelOf(snapshot.channel),
+            magnitude: snapshot.scopeCorrection,
+            gap: remainingScopeGap,
+          });
           check(Math.abs(snapshot.scopeCorrection - bounded) < 1e-8,
               'snapshot scope correction exceeds fixed target');
           remainingScopeGap -= snapshot.scopeCorrection;
@@ -166,14 +182,20 @@ class Question implements EstimatedQuestion {
   private readonly listeners: readonly InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent>[];
 
   constructor(
-    {setupCost, resolutionRate, buildingRate, priority}: ResolutionConfig,
-    data: QuestionSnapshot,
-    {complexity, planImplementation, readContext, releasePolicy, execution}: {
-      planImplementation: ImplementationPlanner;
-      readContext: () => ResolutionContext;
-      releasePolicy: ReleaseRule;
-      complexity: number;
-      execution?: QuestionExecution;
+    {
+      configuration: {setupCost, resolutionRate, buildingRate, priority},
+      data,
+      context: {complexity, planImplementation, readContext, releasePolicy, execution},
+    }: {
+      configuration: ResolutionConfig;
+      data: QuestionSnapshot;
+      context: {
+        planImplementation: ImplementationPlanner;
+        readContext: () => ResolutionContext;
+        releasePolicy: ReleaseRule;
+        complexity: number;
+        execution?: QuestionExecution;
+      };
     },
   ) {
     const {channel, resolutionWork} = data;
@@ -197,7 +219,7 @@ class Question implements EstimatedQuestion {
     const {severity} = this.data;
     const event: QuestionIdentifiedEvent = {
       investment: this, kind: 'question', question: this.data,
-      invalidationAt: work => affectedWork(work, complexity, severity),
+      invalidationAt: work => affectedWork({size: work, complexity, severity}),
     };
     for (const listener of this.listeners) {
       listener.onIdentified?.(event);
@@ -205,7 +227,7 @@ class Question implements EstimatedQuestion {
   }
 
   releaseValue(): number | undefined {
-    return this.releasePolicy.releaseValue?.(this, this.readContext());
+    return this.releasePolicy.releaseValue?.({need: this, context: this.readContext()});
   }
 
   cost(): number {
@@ -227,7 +249,7 @@ class Question implements EstimatedQuestion {
   canAssign(_person: number): boolean {
     return this.data.assignee === undefined;
   }
-  assign(person: number, restored = false): AssignmentActivity {
+  assign({person, restored = false}: {person: number; restored?: boolean}): AssignmentActivity {
     if (restored) {
       check(this.data.assignee === person, 'invalid restored question assignment');
     } else {
@@ -247,7 +269,7 @@ class Question implements EstimatedQuestion {
     return Math.min(WORK_INTERVAL, this.cost());
   }
 
-  execute(project: InvestmentContext, effort = this.intervalCapacity()): void {
+  execute({project, effort = this.intervalCapacity()}: {project: InvestmentContext; effort?: number}): void {
     const execution = this.execution;
     if (!execution) {
       throw new Error('question has no execution dependencies');
@@ -269,7 +291,7 @@ class Question implements EstimatedQuestion {
       delete this.data.assignee;
       project.remove(this);
       const resolution = this.resolve(this.readContext());
-      const appliedCorrection = this.applyResolution(resolution, execution, project);
+      const appliedCorrection = this.applyResolution({resolution, execution, project});
       const event: QuestionResolvedEvent = {
         investment: this,
         kind: 'question',
@@ -281,7 +303,7 @@ class Question implements EstimatedQuestion {
         scopeCorrection: appliedCorrection,
       };
       for (const listener of this.listeners) {
-        listener.onExecuted?.(event, project);
+        listener.onExecuted?.({event, context: project});
       }
       project.log({action: 'resolve', details: {
         channel: this.source,
@@ -292,15 +314,22 @@ class Question implements EstimatedQuestion {
     });
   }
 
-  private applyResolution(resolution: Resolution, execution: QuestionExecution,
-      project: InvestmentContext): number {
+  private applyResolution({
+      resolution,
+      execution,
+      project,
+    }: {
+      resolution: Resolution;
+      execution: QuestionExecution;
+      project: InvestmentContext;
+    }): number {
     const {state} = execution;
     const loss = resolution.implementationInvalidated;
     state.invalidateWork(loss);
     const correction = state.correctUnderstoodScope(resolution.scopeCorrection);
     const needs = resolution.createNeeds();
     for (let excess = state.excessImplementation(); excess; excess = state.excessImplementation()) {
-      excess.need.reduceRemaining(excess.amount, project);
+      excess.need.reduceRemaining({amount: excess.amount, project});
     }
     for (const need of needs) {
       const identified = state.limitImplementation(need);
@@ -314,7 +343,7 @@ class Question implements EstimatedQuestion {
     const {exposedWork, understoodScope} = context;
     const finalExposure = Math.max(exposedWork, understoodScope);
     const releaseContext = {exposedWork: finalExposure, understoodScope};
-    const costAtRelease = this.releasePolicy.requiresResolution(this, releaseContext)
+    const costAtRelease = this.releasePolicy.requiresResolution({need: this, context: releaseContext})
         ? this.cost() : 0;
     return {
       now: this.cost() + this.remainingBuildCost(context),
@@ -333,7 +362,7 @@ class Question implements EstimatedQuestion {
   resolve(context: ResolutionContext): Resolution {
     const {exposedWork, understoodScope} = context;
     const {scopeCorrection, severity} = this.data;
-    const loss = affectedWork(exposedWork, this.complexity, severity);
+    const loss = affectedWork({size: exposedWork, complexity: this.complexity, severity});
     const scope = Math.max(0, understoodScope + scopeCorrection);
     const currentRemaining = context.remainingImplementation ??
         Math.max(0, understoodScope - exposedWork);

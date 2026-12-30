@@ -34,11 +34,17 @@ import {createProject} from './project.js';
 
 /** Run one simulation from its starting configuration or an observed snapshot. */
 export function simulateProject(
-  configuration: ModelConfiguration,
-  seed: number,
-  options: SimulationOptions = {}
+  {
+    configuration,
+    seed,
+    options = {},
+  }: {
+    configuration: ModelConfiguration;
+    seed: number;
+    options?: SimulationOptions;
+  }
 ): SimulationResult {
-  return new Simulation(configuration, seed, options).run();
+  return new Simulation({configuration, seed, options}).run();
 }
 
 /** All mutable state belongs to this one simulation. The actions below use
@@ -64,20 +70,27 @@ class Simulation {
   private reportDuration = 0;
   private reportAllocated = 0;
   private readonly completedThisInterval: (() => void)[] = [];
+  private readonly configuration: ModelConfiguration;
+  private readonly seed: number;
+  private readonly options: SimulationOptions;
+
   constructor(
-    private readonly configuration: ModelConfiguration,
-    private readonly seed: number,
-    private readonly options: SimulationOptions
+    {configuration, seed, options}: {configuration: ModelConfiguration; seed: number; options: SimulationOptions}
   ) {
+    this.configuration = configuration;
+    this.seed = seed;
+    this.options = options;
     const snapshot = options.snapshot;
     check(Number.isSafeInteger(configuration.project.capacity) && configuration.project.capacity > 0, 'team size must be a positive integer');
     this.people = Array.from({length: configuration.project.capacity}, (_, id) =>
-      new Person(id, !!options.trace, snapshot?.people?.find(({id: personId}) => personId === id)));
+      new Person({id, trace: !!options.trace, snapshot: snapshot?.people?.find(({id: personId}) => personId === id)}));
     this.initialParticipantEffort = sum(this.people.map(({totalEffort}) => totalEffort));
     this.fixedScope = configuration.project.fixedScope;
     this.releasePolicy = new ReleasePolicy(configuration.release);
-    this.releaseReport = new ReleaseReport(
-        configuration.project.actualScope, configuration.implementation.buildingRate);
+    this.releaseReport = new ReleaseReport({
+      actualScope: configuration.project.actualScope,
+      buildingRate: configuration.implementation.buildingRate,
+    });
     // Hidden needs are a Poisson mean. Confidence is the probability of zero
     // hidden needs: exp(-hiddenNeeds). Consequence severity is independent.
     const initialAccepted = snapshot?.acceptedWork ?? configuration.project.initialAcceptedWork;
@@ -95,54 +108,69 @@ class Simulation {
       totalBuiltUnits: snapshot?.totalBuiltUnits,
       nextBuildUnit: snapshot?.nextBuildUnit,
       carriedBuildRate: snapshot?.carriedBuildRate,
-      buildingMultiplier: index => buildMultiplier(seed, index, configuration.implementation.buildVariability),
+      buildingMultiplier: index => buildMultiplier({seed, index, variability: configuration.implementation.buildVariability}),
     });
     this.confidence = new ProjectConfidence({
-      project: configuration.project,
-      confidence: configuration.confidence,
-      detection: configuration.detection,
-    }, {
-      initialScope,
-      initialAccepted,
-      snapshot,
-      context: () => this.project.resolutionContext(),
-      actualRemaining: () => this.project.actualRemaining,
-    }, seed);
+      configuration: {
+        project: configuration.project,
+        confidence: configuration.confidence,
+        detection: configuration.detection,
+      },
+      project: {
+        initialScope,
+        initialAccepted,
+        snapshot,
+        context: () => this.project.resolutionContext(),
+        actualRemaining: () => this.project.actualRemaining,
+      },
+      seed,
+    });
     this.expenditure = new Expenditure({
-      project: configuration.project, implementation: configuration.implementation,
-    }, options);
-    this.detectionReport = new DetectionReport(this.confidence, this.project);
-    this.reviewReport = new ReviewReport(this.project, initialPending);
-    this.alignmentReport = new AlignmentReport(this.project, snapshot?.implementation);
+      configuration: {
+        project: configuration.project,
+        implementation: configuration.implementation,
+      },
+      options,
+    });
+    this.detectionReport = new DetectionReport({confidence: this.confidence, project: this.project});
+    this.reviewReport = new ReviewReport({project: this.project, initialPending});
+    this.alignmentReport = new AlignmentReport({project: this.project, snapshot: snapshot?.implementation});
     const implementationFactory: ReturnType<typeof createImplementationFactory> =
-        createImplementationFactory(configuration.implementation, seed, {
-          nextImplementationIndex: () => this.project.implementationIdentified,
-          readContext: () => this.project.resolutionContext(),
-          execution: {
-            state: this.project,
-            review: {
-              required: configuration.codeReview.required,
-              feedbackProbability: configuration.codeReview.feedbackProbability,
-              create: batch => new CodeReview(configuration.codeReview, batch, reviewExecution),
-              incidentalFeedback: (context, opportunities) =>
-                this.confidence.channel(Channel.ExistingHow).incidentalFeedback(context, opportunities),
-            },
-            listeners: [this.expenditure, this.detectionReport, this.confidence,
+        createImplementationFactory({
+          configuration: configuration.implementation,
+          seed,
+          context: {
+            nextImplementationIndex: () => this.project.implementationIdentified,
+            readContext: () => this.project.resolutionContext(),
+            execution: {
+              state: this.project,
+              review: {
+                required: configuration.codeReview.required,
+                feedbackProbability: configuration.codeReview.feedbackProbability,
+                create: batch => new CodeReview({configuration: configuration.codeReview, batch, execution: reviewExecution}),
+                incidentalFeedback: ({context, opportunities}) =>
+                    this.confidence.channel(Channel.ExistingHow).incidentalFeedback({context, opportunities}),
+              },
+              listeners: [this.expenditure, this.detectionReport, this.confidence,
               this.project, this.alignmentReport],
+            },
           },
         });
-    this.questionFactory = createQuestionFactory(
-        configuration.resolution, implementationFactory.planImplementation, {
-          fixedScope: this.fixedScope,
-          releasePolicy: this.releasePolicy,
-          channels: this.confidence.questionChannels,
-          readContext: () => this.project.resolutionContext(),
-          execution: {
-            tracksActualScope: this.fixedScope,
-            state: this.project,
-            listeners: [this.expenditure, this.confidence, this.project],
-          },
-        });
+    this.questionFactory = createQuestionFactory({
+      configuration: configuration.resolution,
+      planImplementation: implementationFactory.planImplementation,
+      context: {
+        fixedScope: this.fixedScope,
+        releasePolicy: this.releasePolicy,
+        channels: this.confidence.questionChannels,
+        readContext: () => this.project.resolutionContext(),
+        execution: {
+          tracksActualScope: this.fixedScope,
+          state: this.project,
+          listeners: [this.expenditure, this.confidence, this.project],
+        },
+      },
+    });
     const reviewExecution: ReviewExecution = {
       confidence: this.confidence,
       state: this.project,
@@ -160,7 +188,7 @@ class Simulation {
       codeReview: configuration.codeReview,
       confidenceTarget: configuration.release.confidenceTarget,
       readyForRelease: () => this.releasePolicy.readyForRelease(
-          this.project.remainingWork, this.project.pendingWork),
+          {remainingWork: this.project.remainingWork, pendingWork: this.project.pendingWork}),
     };
     for (const id of detectionChannels) {
       const channel = this.confidence.channel(id);
@@ -169,13 +197,13 @@ class Simulation {
     }
     if (snapshot) {
       for (const batch of snapshot.pendingReviews ?? []) {
-        const review = new CodeReview(configuration.codeReview, batch, reviewExecution);
+        const review = new CodeReview({configuration: configuration.codeReview, batch, execution: reviewExecution});
         this.queue.add(review);
         review.identified();
       }
       const scopeGap = this.fixedScope
           ? this.project.actualScope - snapshot.understoodScope : undefined;
-      for (const question of this.questionFactory.restoreQuestions(snapshot.knownNeeds ?? [], scopeGap)) {
+      for (const question of this.questionFactory.restoreQuestions({snapshots: snapshot.knownNeeds ?? [], scopeGap})) {
         this.addInvestment(question);
       }
       for (const need of implementationFactory.restoreNeeds(snapshot)) {
@@ -184,8 +212,10 @@ class Simulation {
       }
     }
     if (this.fixedScope && !snapshot) {
-      this.project.initializeUnderstoodScope(configuration.project.initialUnderstoodScope,
-          this.confidence.initialScopeEstimate(this.questionFactory));
+      this.project.initializeUnderstoodScope({
+        explicitScope: configuration.project.initialUnderstoodScope,
+        estimate: this.confidence.initialScopeEstimate(this.questionFactory),
+      });
     }
     this.queue.restoreAssignments({people: this.people, day: this.expenditure.elapsedDays});
     for (const person of this.people) person.update(this.expenditure.elapsedDays);
@@ -194,9 +224,9 @@ class Simulation {
       throw Error('Snapshot must include active implementation need');
     }
     this.investmentContext = this.createInvestmentContext();
-    this.alignmentReport.initialize(this.fixedScope, !!snapshot?.implementation);
+    this.alignmentReport.initialize({fixedScope: this.fixedScope, restoredImplementation: !!snapshot?.implementation});
     this.checkpoints = new CheckpointRecorder(
-        options, () => this.checkpointState(), () => this.snapshot());
+        {options, capture: () => this.checkpointState(), snapshot: () => this.snapshot()});
   }
 
   private log({action, details = {}}: LogEntry) {
@@ -248,21 +278,26 @@ class Simulation {
   private result(complete: boolean): SimulationResult {
     const audit = complete
         ? auditDelivery({
-          actualScope: this.configuration.project.actualScope,
-          fixedScope: this.configuration.project.fixedScope,
-          buildingRate: this.configuration.resolution.buildingRate,
-        }, {
-          acceptedWork: this.project.acceptedWork,
-          understoodScope: this.project.understoodScope,
-          knownNeeds: this.questionFactory.restoreQuestions(this.project.questionSnapshots()),
-          hiddenNeeds: this.confidence.hiddenNeeds,
-        }, this.questionFactory, this.seed)
+          configuration: {
+            actualScope: this.configuration.project.actualScope,
+            fixedScope: this.configuration.project.fixedScope,
+            buildingRate: this.configuration.resolution.buildingRate,
+          },
+          state: {
+            acceptedWork: this.project.acceptedWork,
+            understoodScope: this.project.understoodScope,
+            knownNeeds: this.questionFactory.restoreQuestions({snapshots: this.project.questionSnapshots()}),
+            hiddenNeeds: this.confidence.hiddenNeeds,
+          },
+          factory: this.questionFactory,
+          seed: this.seed,
+        })
         : undefined;
     const release = this.releaseReport.summarize(this.expenditure);
     const timing = this.detectionReport.summarizeTiming();
     const elapsed = this.expenditure.elapsedSinceStart;
     const reviews = this.configuration.codeReview.required
-        ? this.reviewReport.summarize(elapsed, this.expenditure.reviewEffort) : undefined;
+        ? this.reviewReport.summarize({elapsedDays: elapsed, effort: this.expenditure.reviewEffort}) : undefined;
     const checkpoints = this.checkpoints.results;
     const confidenceDays = elapsed;
     const {discovered, ...discoverySummary} = this.detectionReport.discoverySummary;
@@ -271,8 +306,8 @@ class Simulation {
       people: this.people.map(person => person.snapshot()),
       expenditure: this.expenditure.summarize(this.fixedScope ? audit?.repairEffort : undefined),
       implementation: this.alignmentReport.summarizeImplementation(
-          audit, this.options.trace ?? false),
-      confidence: this.detectionReport.summarizeConfidence(confidenceDays, elapsed > 0),
+          {audit, trace: this.options.trace ?? false}),
+      confidence: this.detectionReport.summarizeConfidence({elapsedDays: confidenceDays, hasElapsed: elapsed > 0}),
       alignmentNeeds: {
         ...this.alignmentReport.summarizeNeeds(discovered),
         ...discoverySummary,
@@ -310,7 +345,7 @@ class Simulation {
   private step(): SimulationResult | undefined {
     this.recordProgress(this.project.remainingWork);
     this.checkpoints.observe(this.expenditure.effort);
-    const atRelease = this.releasePolicy.readyForRelease(this.project.remainingWork, this.project.pendingWork);
+    const atRelease = this.releasePolicy.readyForRelease({remainingWork: this.project.remainingWork, pendingWork: this.project.pendingWork});
     const needsDetection = !this.confidence.meetsConfidence(this.configuration.release.confidenceTarget);
     const day = this.expenditure.elapsedDays;
     if (this.people.some(({investment}) => !investment)) {
@@ -346,29 +381,32 @@ class Simulation {
       const effort = Math.min(people.length * WORK_INTERVAL, investment.intervalCapacity());
       return {investment, people, effort};
     });
-    this.detectionReport.observe(WORK_INTERVAL, () => {
-      this.expenditure.advanceInterval();
-      this.reviewReport.observeInterval(WORK_INTERVAL, !allocations.length, () => {
-        const beforeInterval = this.expenditure.effort;
-        for (const {investment, effort, people} of allocations) {
-          const before = this.expenditure.effort;
-          investment.execute(this.investmentContext, effort);
-          const spent = this.expenditure.effort - before;
-          for (const person of people) {
-            person.record(spent / people.length);
-            person.recordIdle(Math.max(0, WORK_INTERVAL - spent / people.length));
+    this.detectionReport.observe({
+      days: WORK_INTERVAL,
+      action: () => {
+        this.expenditure.advanceInterval();
+        this.reviewReport.observeInterval({days: WORK_INTERVAL, idle: !allocations.length, action: () => {
+          const beforeInterval = this.expenditure.effort;
+          for (const {investment, effort, people} of allocations) {
+            const before = this.expenditure.effort;
+            investment.execute({project: this.investmentContext, effort});
+            const spent = this.expenditure.effort - before;
+            for (const person of people) {
+              person.record(spent / people.length);
+              person.recordIdle(Math.max(0, WORK_INTERVAL - spent / people.length));
+            }
           }
-        }
-        for (const person of this.people) {
-          if (!person.investment) person.recordIdle(WORK_INTERVAL);
-        }
-        this.expenditure.recordIdle(Math.max(0, intervalCost - (this.expenditure.effort - beforeInterval)));
-        for (const complete of this.completedThisInterval) complete();
-        this.completedThisInterval.length = 0;
-        const end = this.expenditure.elapsedDays;
-        for (const person of this.people) person.update(end);
-        this.queue.updateEconomicValue(end);
-      });
+          for (const person of this.people) {
+            if (!person.investment) person.recordIdle(WORK_INTERVAL);
+          }
+          this.expenditure.recordIdle(Math.max(0, intervalCost - (this.expenditure.effort - beforeInterval)));
+          for (const complete of this.completedThisInterval) complete();
+          this.completedThisInterval.length = 0;
+          const end = this.expenditure.elapsedDays;
+          for (const person of this.people) person.update(end);
+          this.queue.updateEconomicValue(end);
+        }});
+      },
     });
     this.reportDuration += WORK_INTERVAL;
     this.reportAllocated += sum(allocations.map(({effort}) => effort));
@@ -385,7 +423,7 @@ class Simulation {
   }
 
   private recordProgress(remainingWork: number): void {
-    this.releaseReport.observe(remainingWork, this.expenditure, this.confidence);
+    this.releaseReport.observe({remainingWork, progress: this.expenditure, confidence: this.confidence});
     this.project.checkImplementationBalance();
 
   }

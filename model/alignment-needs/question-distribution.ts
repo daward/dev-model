@@ -43,7 +43,7 @@ export class QuestionDistribution {
   }
 
   /** Draw consequences independently of the work required to resolve them. */
-  draw(source: DiscoverySource, rng: Random): QuestionConsequences {
+  draw({source, rng}: {source: DiscoverySource; rng: Random}): QuestionConsequences {
     const scopeChanges = this.scopeChanges(source);
     let drawPosition = rng.random() *
         sum(scopeChanges.map(({probability}) => probability));
@@ -95,8 +95,7 @@ export class QuestionDistribution {
 
 /** Population statistics for unresolved questions, not a need's internals. */
 export function questionStatistics(
-  {scopeChangeMagnitude}: ResolutionConfig,
-  source: DiscoverySource,
+  {configuration: {scopeChangeMagnitude}, source}: {configuration: ResolutionConfig; source: DiscoverySource},
 ): QuestionStatistics {
   const distribution = new QuestionDistribution(
       scopeChangeMagnitude);

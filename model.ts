@@ -27,7 +27,7 @@ export {effectiveConfidenceDecay} from './model/config.js';
 /** A review uses the public saved configuration format. */
 export class CodeReview extends Review {
   constructor(configuration: Config, batch?: PendingReview, execution?: ReviewExecution) {
-    super(resolveConfiguration(configuration).codeReview, batch, execution);
+    super({configuration: resolveConfiguration(configuration).codeReview, batch, execution});
   }
 }
 
@@ -68,7 +68,7 @@ export function simulateProject(
   options: SimulationOptions = {},
 ) {
   validateConfiguration(configuration);
-  return runProject(resolveConfiguration(configuration), seed, options);
+  return runProject({configuration: resolveConfiguration(configuration), seed, options});
 }
 export {Channel, DiscoverySource} from './model/common/types.js';
 
@@ -78,22 +78,25 @@ export function createNeedFactory(
   seed: number,
   project: NeedFactoryContext = {},
 ) {
-  return needFactory(resolveConfiguration(configuration), seed, project);
+  return needFactory({configuration: resolveConfiguration(configuration), seed, project});
 }
 
 function needFactory(
-  {project: projectConfig, resolution, implementation, release, detection}: ModelConfiguration,
-  seed: number,
-  project: NeedFactoryContext = {},
+  {configuration: {project: projectConfig, resolution, implementation, release, detection},
+    seed, project = {}}: {configuration: ModelConfiguration; seed: number; project?: NeedFactoryContext},
 ) {
   return assembleNeedFactory({
-    project: projectConfig,
-    resolution,
-    implementation,
-  }, seed, {
-    ...project,
-    releasePolicy: new ReleasePolicy(release),
-    channels: createDetectionChannels(detection),
+    configuration: {
+      project: projectConfig,
+      resolution,
+      implementation,
+    },
+    seed,
+    context: {
+      ...project,
+      releasePolicy: new ReleasePolicy(release),
+      channels: createDetectionChannels({configuration: detection}),
+    },
   });
 }
 
@@ -108,13 +111,20 @@ export function deliveryQuality(
 ) {
   const resolved = resolveConfiguration(configuration);
   return auditDelivery({
-    actualScope: resolved.project.actualScope,
-    fixedScope: resolved.project.fixedScope,
-    buildingRate: resolved.resolution.buildingRate,
-  }, {
-    acceptedWork, understoodScope,
-    hiddenNeeds: channelRecord(channel => hiddenNeeds[channel]), knownNeeds,
-  }, needFactory(resolved, seed), seed);
+    configuration: {
+      actualScope: resolved.project.actualScope,
+      fixedScope: resolved.project.fixedScope,
+      buildingRate: resolved.resolution.buildingRate,
+    },
+    state: {
+      acceptedWork,
+      understoodScope,
+      hiddenNeeds: channelRecord(channel => hiddenNeeds[channel]),
+      knownNeeds,
+    },
+    factory: needFactory({configuration: resolved, seed}),
+    seed,
+  });
 }
 
 export function forecast(
@@ -124,19 +134,27 @@ export function forecast(
 ) {
   validateConfiguration(configuration);
   const resolved = resolveConfiguration(configuration);
-  return projectForecast(resolved, snapshot, {
-    ...options,
-    expectedScopeCorrection: channel =>
-        questionStatistics(resolved.resolution, channel).expectedScopeCorrection,
+  return projectForecast({
+    configuration: resolved,
+    snapshot,
+    options: {
+      ...options,
+      expectedScopeCorrection: channel =>
+      questionStatistics({configuration: resolved.resolution, source: channel}).expectedScopeCorrection,
+    },
   });
 }
 
 export function simulate(configuration: Config, seed: number, options: Options = {}) {
   validateConfiguration(configuration);
   const resolved = resolveConfiguration(configuration);
-  return simulateWithForecasts(resolved, seed, {
-    ...options,
-    expectedScopeCorrection: channel =>
-        questionStatistics(resolved.resolution, channel).expectedScopeCorrection,
+  return simulateWithForecasts({
+    configuration: resolved,
+    seed,
+    options: {
+      ...options,
+      expectedScopeCorrection: channel =>
+      questionStatistics({configuration: resolved.resolution, source: channel}).expectedScopeCorrection,
+    },
   });
 }

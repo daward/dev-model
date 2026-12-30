@@ -129,10 +129,10 @@ test('requirements and code complexity independently govern examination and loss
  const a=config({requirements_complexity:0,code_complexity:1}),b=config({requirements_complexity:1,code_complexity:0});
  for(const j of [0,1,2,3,4]){
   const isWhat=j===0||j===1;
-  assert.equal(new DetectionChannel(resolveConfiguration(a).detection.channels[j],j,{scope:0}).questionComplexity,isWhat?0:1);
+  assert.equal(new DetectionChannel({configuration: resolveConfiguration(a).detection.channels[j],id: j,initial: {scope:0}}).questionComplexity,isWhat?0:1);
   const invalidatedWork=(configuration,channel,exposedWork,severity)=>
-    createNeedFactory(configuration,0).restoreQuestions([{channel,severity,
-      scopeCorrection:0,resolutionWork:0}])[0].resolve({exposedWork,
+    createNeedFactory(configuration,0).restoreQuestions({snapshots: [{channel,severity,
+      scopeCorrection:0,resolutionWork:0}]})[0].resolve({exposedWork,
       understoodScope:exposedWork}).implementationInvalidated;
   assert.equal(invalidatedWork(a,j,100,1),isWhat?1:100);
   assert.equal(invalidatedWork(b,j,100,1),isWhat?100:1);
@@ -140,7 +140,7 @@ test('requirements and code complexity independently govern examination and loss
   assert.ok(invalidatedWork(a,j,.5,1)<=.5);
  }
  assert.equal(createNeedFactory(config({requirements_complexity:.5}),0)
-   .restoreQuestions([{channel:0,severity:1,scopeCorrection:0,resolutionWork:0}])[0]
+   .restoreQuestions({snapshots: [{channel:0,severity:1,scopeCorrection:0,resolutionWork:0}]})[0]
    .resolve({exposedWork:100,understoodScope:100}).implementationInvalidated,10);
  const q={...base,runs:1,scenario,axes:[{parameter:'requirements_complexity',values:[0,1]},{parameter:'code_complexity',values:[0,1]}]};
  const r=invoke('sweep_parameters',q);assert.equal(r.results.length,4);

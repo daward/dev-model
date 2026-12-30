@@ -11,7 +11,7 @@ test('free people receive marginal assignments; existing commitments are not rec
     assignedPeople: [],
     updateEconomicValue() {},
     canAssign() { return this.assignedPeople.length < limit; },
-    assign(person) { this.assignedPeople.push(person); return {kind}; },
+    assign({person}) { this.assignedPeople.push(person); return {kind}; },
     intervalCapacity: () => 1/32,
     assignmentEffort: () => 1/32,
     availability: () => 'optional',
@@ -23,7 +23,7 @@ test('free people receive marginal assignments; existing commitments are not rec
   const question=investment('question',1,[8]);
   const second=investment('question',1,[5]);
   for(const item of [detection,question,second]) queue.add(item);
-  const people=Array.from({length:3},(_,id)=>new Person(id,true));
+  const people=Array.from({length:3},(_,id)=>new Person({id,trace: true}));
   assert.equal(queue.assignAvailable({people, day: 0, release: false, allowOrdinary: true}),3);
   assert.deepEqual(detection.assignedPeople,[0,2]);
   assert.deepEqual(question.assignedPeople,[1]);
@@ -49,14 +49,14 @@ test('optional work competes with paid idle capacity over the assignment', () =>
     assignmentEffort() { return this.assignedPeople.length ? 1/32 : effort; },
     marginalEconomicValue: () => marginal,
     canAssign(person) { return this.assignedPeople.length < 2 && !this.assignedPeople.includes(person); },
-    assign(person) { this.assignedPeople.push(person); return {kind: 'detection'}; },
+    assign({person}) { this.assignedPeople.push(person); return {kind: 'detection'}; },
   });
   const build = item('fallback', 0, 1);
   const useful = item('optional', -.6, 1, -.02);
   const costly = item('optional', -.1, .05);
   const tie = item('optional', -1, 1);
   for (const investment of [useful, costly, tie, build]) queue.add(investment);
-  const people = Array.from({length: 4}, (_, id) => new Person(id, false));
+  const people = Array.from({length: 4}, (_, id) => new Person({id, trace: false}));
   assert.equal(queue.assignAvailable({people, day: 0, release: false, allowOrdinary: true}), 3);
   assert.equal(people[0].investment, build);
   assert.deepEqual(useful.assignedPeople, [1, 2]);

@@ -15,9 +15,15 @@ export interface ReviewExecution {
 
 /** Review probability for both actual review and anticipation of review. */
 export function reviewDiscoveryProbability(
-  {codeComplexity, discoveryRate, buildingRate}: CodeReviewConfig,
-  exposedWork: number,
-  opportunities: number,
+  {
+    configuration: {codeComplexity, discoveryRate, buildingRate},
+    exposedWork,
+    opportunities,
+  }: {
+    configuration: CodeReviewConfig;
+    exposedWork: number;
+    opportunities: number;
+  },
 ): number {
   const size = complexityAdjustedSize(exposedWork, codeComplexity);
   return -Math.expm1(-discoveryRate
@@ -40,11 +46,22 @@ export class CodeReview implements ReviewInvestment {
   private unsubscribe?: () => void;
   private completed = false;
 
+  private readonly configuration: CodeReviewConfig;
+  private readonly execution?: ReviewExecution;
+
   constructor(
-    private readonly configuration: CodeReviewConfig,
-    batch?: Omit<PendingReview, 'readyDay'> & {readyDay?: number},
-    private readonly execution?: ReviewExecution,
+    {
+      configuration,
+      batch,
+      execution,
+    }: {
+      configuration: CodeReviewConfig;
+      batch?: Omit<PendingReview, 'readyDay'> & {readyDay?: number};
+      execution?: ReviewExecution;
+    },
   ) {
+    this.configuration = configuration;
+    this.execution = execution;
     if (batch) {
       this.batch = {...batch, readyDay: batch.readyDay ?? this.dependencies.elapsed() + configuration.latency};
     }
@@ -83,7 +100,7 @@ export class CodeReview implements ReviewInvestment {
   }
 
   private changed(): void {
-    this.dependencies.state.reviewChanged(this.identity, this.batch!);
+    this.dependencies.state.reviewChanged({identity: this.identity, review: this.batch!});
   }
 
   nextAvailability(): {day: number; waitEvent: string} | undefined {
@@ -103,7 +120,7 @@ export class CodeReview implements ReviewInvestment {
   }
 
   /** Review cost depends on the completed need's own complexity. */
-  cost(amount: number, {requirements_complexity, code_complexity}: NeedComplexity): number {
+  cost({amount, complexity: {requirements_complexity, code_complexity}}: {amount: number; complexity: NeedComplexity}): number {
     const multiplier = 1 + Math.max(0, amount) / this.configuration.buildingRate
         * (1 + requirements_complexity + code_complexity);
     // Observed team-61 gross review-session P90/P10 = 147.2/6, rounded.
@@ -116,7 +133,7 @@ export class CodeReview implements ReviewInvestment {
   canAssign(person: number): boolean {
     return !!this.batch && this.batch.assignee === undefined && this.batch.author !== person;
   }
-  assign(person: number, restored = false): AssignmentActivity {
+  assign({person, restored = false}: {person: number; restored?: boolean}): AssignmentActivity {
     if (restored) {
       check(this.assignedPeople.includes(person), 'invalid restored review assignment');
     } else {
@@ -138,10 +155,10 @@ export class CodeReview implements ReviewInvestment {
   }
 
   private remainingCost(): number {
-    return this.batch ? Math.max(0, this.cost(this.batch.workUnits, this.complexity(this.batch)) - (this.batch.spent ?? 0)) : 0;
+    return this.batch ? Math.max(0, this.cost({amount: this.batch.workUnits, complexity: this.complexity(this.batch)}) - (this.batch.spent ?? 0)) : 0;
   }
 
-  execute(project: InvestmentContext, effort = this.intervalCapacity()): void {
+  execute({project, effort = this.intervalCapacity()}: {project: InvestmentContext; effort?: number}): void {
     const batch = this.batch;
     if (!batch || this.availability() !== 'immediate') {
       throw Error('code review is unavailable');
@@ -162,11 +179,17 @@ export class CodeReview implements ReviewInvestment {
     const reviewer = batch.assignee;
     project.complete(() => {
       const channel = confidence.channel(Channel.ExistingHow);
-      const expected = channel.applyDetection(reviewDiscoveryProbability(
-          this.configuration, confidence.scope(Channel.ExistingHow), batch.feedbackOpportunities));
-      const found = channel.discoverFeedbackQuestions(expected, random => {
-        project.add(execution.questionFactory.discoverQuestion(
-            DiscoverySource.Feedback, random, execution.state.discoveryContext()));
+      const expected = channel.applyDetection(reviewDiscoveryProbability({
+        configuration: this.configuration,
+        exposedWork: confidence.scope(Channel.ExistingHow),
+        opportunities: batch.feedbackOpportunities,
+      }));
+      const found = channel.discoverFeedbackQuestions({
+        expected,
+        addQuestion: random => {
+          project.add(execution.questionFactory.discoverQuestion(
+              {source: DiscoverySource.Feedback, rng: random, context: execution.state.discoveryContext()}));
+        },
       });
       this.completed = true;
       delete batch.assignee;
@@ -177,7 +200,7 @@ export class CodeReview implements ReviewInvestment {
         effort: cost, accepted: batch.workUnits, found,
       };
       for (const listener of execution.listeners) {
-        listener.onExecuted?.(event, project);
+        listener.onExecuted?.({event, context: project});
       }
       project.log({action: 'code_review', details: {author: batch.author ?? -1, reviewer: reviewer ?? -1, accepted: batch.workUnits, found, cost: batch.spent ?? cost, ...complexity}});
     });

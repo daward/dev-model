@@ -27,27 +27,27 @@ export class ReleasePolicy implements ReleaseRule {
     this.legacyDecision = legacyDecision;
   }
 
-  readyForRelease(remainingWork: number, pendingWork: number): boolean {
+  readyForRelease({remainingWork, pendingWork}: {remainingWork: number; pendingWork: number}): boolean {
     return remainingWork <= 1e-9 && pendingWork <= 1e-9;
   }
 
-  releaseValue(need: AlignmentNeed, context: ResolutionContext): number | undefined {
-    if (!this.requiresResolution(need, context)) {
+  releaseValue({need, context}: {need: AlignmentNeed; context: ResolutionContext}): number | undefined {
+    if (!this.requiresResolution({need, context})) {
       return undefined;
     }
     return this.legacyDecision
         ? -need.cost()
-        : this.consequenceValue(need, context) - this.resolutionPriority * need.cost();
+        : this.consequenceValue({need, context}) - this.resolutionPriority * need.cost();
   }
 
-  consequenceValue(need: AlignmentNeed, context: ResolutionContext): number {
+  consequenceValue({need, context}: {need: AlignmentNeed; context: ResolutionContext}): number {
     const {implementationInvalidated, scopeCorrection} = need.resolve(context);
     return (implementationInvalidated + Math.abs(scopeCorrection))
         / this.buildingRate;
   }
 
-  requiresResolution(need: AlignmentNeed, context: ResolutionContext): boolean {
+  requiresResolution({need, context}: {need: AlignmentNeed; context: ResolutionContext}): boolean {
     return this.strict ||
-        this.consequenceValue(need, context) > this.resolutionPriority * need.cost();
+        this.consequenceValue({need, context}) > this.resolutionPriority * need.cost();
   }
 }

@@ -19,11 +19,11 @@ export class ReleaseReport {
   private completion?: ImplementationCompletion;
   private readonly plannedBuildEffort: number;
 
-  constructor(actualScope: number, buildingRate: number) {
+  constructor({actualScope, buildingRate}: {actualScope: number; buildingRate: number}) {
     this.plannedBuildEffort = actualScope / buildingRate;
   }
 
-  observe(remainingWork: number, progress: Progress, confidence: Confidence): void {
+  observe({remainingWork, progress, confidence}: {remainingWork: number; progress: Progress; confidence: Confidence}): void {
     if (remainingWork <= 1e-9 && !this.completion) {
       const {effort, elapsedDays} = progress;
       const {existingConfidence, futureConfidence} = confidence;

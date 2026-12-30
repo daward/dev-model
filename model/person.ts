@@ -11,7 +11,12 @@ export class Person {
   private assignments = 0;
   private readonly history: Participation[] = [];
 
-  constructor(readonly id: number, private readonly trace: boolean, snapshot?: PersonSnapshot) {
+  readonly id: number;
+  private readonly trace: boolean;
+
+  constructor({id, trace, snapshot}: {id: number; trace: boolean; snapshot?: PersonSnapshot}) {
+    this.id = id;
+    this.trace = trace;
     if (snapshot) {
       const {effort, assignments, active, history} = snapshot;
       Object.assign(this.effort, effort);
@@ -27,7 +32,7 @@ export class Person {
 
   assign({investment, day}: {investment: Investment; day: number}): void {
     check(!this.current && investment.canAssign(this.id), 'person is not available');
-    const activity = investment.assign(this.id);
+    const activity = investment.assign({person: this.id});
     this.current = investment;
     this.assignments++;
     this.active = {...activity, start: day, effort: 0};
@@ -36,7 +41,7 @@ export class Person {
   restore({investment, day}: {investment: Investment; day: number}): void {
     check(!this.current && investment.assignedPeople.includes(this.id), 'invalid restored assignment');
     this.current = investment;
-    this.active ??= {...investment.assign(this.id, true), start: day, effort: 0};
+    this.active ??= {...investment.assign({person: this.id, restored: true}), start: day, effort: 0};
   }
 
   record(effort: number): void {

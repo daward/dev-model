@@ -12,19 +12,26 @@ import type {
  * This does not execute investments or change the project.
  */
 export function auditDelivery(
-  {fixedScope, actualScope, buildingRate}: {
-    readonly fixedScope: boolean;
-    readonly actualScope: number;
-    readonly buildingRate: number;
+  {
+    configuration: {fixedScope, actualScope, buildingRate},
+    state: {acceptedWork, understoodScope, hiddenNeeds, knownNeeds},
+    factory,
+    seed,
+  }: {
+    configuration: {
+      readonly fixedScope: boolean;
+      readonly actualScope: number;
+      readonly buildingRate: number;
+    };
+    state: {
+      acceptedWork: number;
+      understoodScope: number;
+      hiddenNeeds: Readonly<ChannelValues<number>>;
+      knownNeeds: readonly AlignmentNeed[];
+    };
+    factory: Pick<NeedFactory, 'discoverQuestion' | 'questionStatistics'>;
+    seed: number;
   },
-  {acceptedWork, understoodScope, hiddenNeeds, knownNeeds}: {
-    acceptedWork: number;
-    understoodScope: number;
-    hiddenNeeds: Readonly<ChannelValues<number>>;
-    knownNeeds: readonly AlignmentNeed[];
-  },
-  factory: Pick<NeedFactory, 'discoverQuestion' | 'questionStatistics'>,
-  seed: number,
 ): DeliveryAudit {
   const auditSeed = seedOf(seed, 104729, 987654321);
   const discoveryRandom = new Random(seedOf(auditSeed, 4, 2));
@@ -32,8 +39,13 @@ export function auditDelivery(
   const latentNeeds: AlignmentNeed[] = [];
   for (const channel of detectionChannels) {
     for (let k = discoveryRandom.poisson(hiddenNeeds[channel]); k > 0; k--) {
-      latentNeeds.push(factory.discoverQuestion(channel, consequenceRandom, {
-        exposedWork: acceptedWork, understoodScope,
+      latentNeeds.push(factory.discoverQuestion({
+        source: channel,
+        rng: consequenceRandom,
+        context: {
+          exposedWork: acceptedWork,
+          understoodScope,
+        },
       }));
     }
   }
@@ -41,9 +53,9 @@ export function auditDelivery(
     acceptedWork,
     scope: fixedScope ? actualScope : understoodScope,
   };
-  const known = evaluate(knownNeeds, initial, fixedScope);
-  const latent = evaluate(latentNeeds, initial, fixedScope);
-  const combined = evaluate([...knownNeeds, ...latentNeeds], initial, fixedScope);
+  const known = evaluate({items: knownNeeds, state: initial, fixedScope});
+  const latent = evaluate({items: latentNeeds, state: initial, fixedScope});
+  const combined = evaluate({items: [...knownNeeds, ...latentNeeds], state: initial, fixedScope});
 
   return {
     known,
@@ -64,9 +76,15 @@ export function auditDelivery(
 }
 
 function evaluate(
-  items: readonly AlignmentNeed[],
-  {acceptedWork, scope: initialScope}: {acceptedWork: number; scope: number},
-  fixedScope: boolean,
+  {
+    items,
+    state: {acceptedWork, scope: initialScope},
+    fixedScope,
+  }: {
+    items: readonly AlignmentNeed[];
+    state: {acceptedWork: number; scope: number};
+    fixedScope: boolean;
+  },
 ): ConsequenceSummary {
   let validWork = acceptedWork;
   let scope = initialScope;
