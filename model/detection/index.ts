@@ -1,7 +1,6 @@
 /** Public boundary of detection. */
 export type {
   CodeReviewConfig,
-  ConfidenceConfig,
   DetectionChannelConfig,
   DetectionConfig,
   DetectionScheduleConfig,
@@ -12,5 +11,4 @@ export type {ReviewExecution} from './code-review.js';
 export {DetectionChannel, createDetectionChannels} from './channel.js';
 export type {DetectionExecution} from './channel.js';
 export {legacyDetectionEffectiveness} from './configuration.js';
-export {ProjectConfidence} from './confidence.js';
 export {DetectionReport, ReviewReport} from './report.js';

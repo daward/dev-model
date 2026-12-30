@@ -28,6 +28,18 @@ export const detectionChannels = [
 
 /** The scope and completed implementation of a single project. */
 export interface Project extends InvestmentListener<QuestionResolvedEvent | ImplementationExecutedEvent | CodeReviewExecutedEvent, QuestionIdentifiedEvent | ImplementationIdentifiedEvent | CodeReviewIdentifiedEvent> {
+  readonly fixedScope: boolean;
+  readonly existingConfidence: number;
+  readonly futureConfidence: number;
+  readonly confidenceState: {
+    existingConfidence: number;
+    futureConfidence: number;
+    existingWhatConfidence: number;
+    existingHowConfidence: number;
+    futureWhatConfidence: number;
+    futureHowConfidence: number;
+  };
+  readonly hiddenNeeds: ChannelValues<number>;
   readonly actualScope: number;
   readonly understoodScope: number;
   readonly completedWork: number;
@@ -59,10 +71,10 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   initializeUnderstoodScope(
     {
       explicitScope,
-      estimate,
+      questions,
     }: {
       explicitScope: number | undefined;
-      estimate: {expectedCorrection: number; scopeKnown: boolean};
+      questions: Pick<NeedFactory, 'questionStatistics'>;
     },
   ): void;
   correctUnderstoodScope(amount: number): number;
@@ -81,7 +93,8 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
     Partial<Project['actualState']>;
   snapshot(): Pick<Snapshot, 'acceptedWork' | 'understoodScope' | 'knownNeeds' |
     'totalBuiltUnits' | 'nextBuildUnit' | 'unsubmittedReviewOpportunities' |
-    'carriedBuildRate' | 'remainingImplementation' | 'pendingReviews' | 'unsubmittedWork'> & {
+    'carriedBuildRate' | 'remainingImplementation' | 'pendingReviews' | 'unsubmittedWork' |
+    'hiddenNeeds' | 'detectionProgress' | 'detectionSchedule'> & {
       implementations: ImplementationNeed[];
     };
   discoveryContext(): DiscoveryContext;
@@ -342,6 +355,36 @@ export interface QuestionSnapshot {
   severity: number;
   spent?: number;
   assignee?: number;
+}
+
+/** An offered amount of detection and its estimated discoveries. */
+export interface DetectionEstimate {
+  readonly effort: number;
+  readonly cost: number;
+  readonly expectedDiscoveries: number;
+}
+
+/** The part of a detection projection needed to estimate remaining release effort. */
+export interface ReleaseDetectionProjection {
+  project(options: {expectedHiddenNeeds: number; effort: number; includeDecay?: boolean}):
+    {remainingHiddenNeeds: number; expectedDiscoveries: number};
+  hiddenNeedsAfterWaiting(options: {expectedHiddenNeeds: number; effort: number}): number;
+  hiddenNeedsAfterDays(options: {expectedHiddenNeeds: number; days: number}): number;
+  combinedEffortToReach(options: {
+    hiddenNeeds: number;
+    other: ReleaseDetectionProjection;
+    otherHiddenNeeds: number;
+    target: number;
+  }): number;
+}
+
+export interface DetectionReleaseRule {
+  detectionTarget(channel: Channel): number;
+  releaseSavings(options: {
+    channel: Channel;
+    estimates: readonly DetectionEstimate[];
+    interval?: number;
+  }): (DetectionEstimate & {releaseSavings: number})[];
 }
 
 /** Whether a discovered need must be resolved before release. */

@@ -2,10 +2,10 @@ import {check, complexityAdjustedSize} from '../common/utils.js';
 import {Channel, DiscoverySource, WORK_INTERVAL} from '../common/types.js';
 import type {AssignmentActivity, ReviewInvestment, InvestmentAvailability, InvestmentContext, InvestmentListener, CodeReviewExecutedEvent, CodeReviewIdentifiedEvent, NeedFactory, NeedComplexity, PendingReview, Project} from '../common/types.js';
 import type {CodeReviewConfig} from './types.js';
-import type {ProjectConfidence} from './confidence.js';
+import type {DetectionChannel} from './channel.js';
 
 export interface ReviewExecution {
-  readonly confidence: ProjectConfidence;
+  readonly channel: DetectionChannel;
   readonly state: Project;
   readonly questionFactory: Pick<NeedFactory, 'discoverQuestion'>;
   restoreComplexity(amount: number): NeedComplexity;
@@ -166,7 +166,7 @@ export class CodeReview implements ReviewInvestment {
     const execution = this.dependencies;
     const complexity = this.complexity(batch);
     const cost = Math.min(effort, this.remainingCost());
-    const {confidence} = execution;
+    const {channel} = execution;
     project.spend({effort: cost, work: () => {}});
     batch.spent = (batch.spent ?? 0) + cost;
     this.changed();
@@ -178,10 +178,9 @@ export class CodeReview implements ReviewInvestment {
     }
     const reviewer = batch.assignee;
     project.complete(() => {
-      const channel = confidence.channel(Channel.ExistingHow);
       const expected = channel.applyDetection(reviewDiscoveryProbability({
         configuration: this.configuration,
-        exposedWork: confidence.scope(Channel.ExistingHow),
+        exposedWork: execution.state.resolutionContext().exposedWork,
         opportunities: batch.feedbackOpportunities,
       }));
       const found = channel.discoverFeedbackQuestions({

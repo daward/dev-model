@@ -1,3 +1,7 @@
+import {Channel, detectionChannels} from './common/types.js';
+import {channelRecord} from './common/channels.js';
+import type {DetectionChannel} from './detection/index.js';
+import type {ChannelValues, NeedFactory} from './common/types.js';
 import type {DiscoveryContext, ImplementationExecutedEvent, ImplementationIdentifiedEvent, ImplementationNeed, ImplementationResizedEvent, Project, QuestionIdentifiedEvent, QuestionResolvedEvent, QuestionSnapshot, ResolutionContext, PendingReview, CodeReviewIdentifiedEvent, CodeReviewExecutedEvent} from './common/types.js';
 import {check, sum} from './common/utils.js';
 
@@ -15,7 +19,7 @@ export function createProject({
   fixedScope, implementationIdentified: initialIdentified, reviewsRequired,
   unsubmittedWork: initialUnsubmittedWork, totalBuiltUnits: initialBuiltUnits,
   nextBuildUnit: initialNextBuildUnit, carriedBuildRate: initialBuildRate,
-  buildingMultiplier: calculateBuildingMultiplier,
+  buildingMultiplier: calculateBuildingMultiplier, channels,
 }: {
   actualScope: number;
   understoodScope: number;
@@ -28,6 +32,7 @@ export function createProject({
   nextBuildUnit?: number;
   carriedBuildRate?: number | null;
   buildingMultiplier(index: number): number;
+  channels: Readonly<ChannelValues<DetectionChannel>>;
 }): Project {
   let understoodScope = initialScope;
   let completedWork = initialCompletedWork;
@@ -214,7 +219,19 @@ export function createProject({
     },
     snapshot() {
       const needs = implementationNeeds();
+      const hidden = this.hiddenNeeds;
+      const detectionSchedule: Partial<ChannelValues<number>> = {};
+      for (const id of detectionChannels) {
+        const next = channels[id].snapshotSchedule();
+        if (next !== undefined) detectionSchedule[id] = next;
+      }
       return {
+        // Retain the retired feedback slot in serialized snapshots.
+        hiddenNeeds: [hidden[Channel.ExistingWhat], hidden[Channel.FutureWhat], 0,
+          hidden[Channel.ExistingHow], hidden[Channel.FutureHow]],
+        detectionProgress: Object.fromEntries(detectionChannels.map(id =>
+          [id, channels[id].snapshotProgress()])),
+        detectionSchedule: Object.keys(detectionSchedule).length ? detectionSchedule : undefined,
         acceptedWork: this.acceptedWork,
         understoodScope,
         knownNeeds: this.questionSnapshots(),
@@ -258,6 +275,28 @@ export function createProject({
         scopeGap: fixedScope ? actualScope - understoodScope - knownScopeCorrection() : undefined,
       };
     },
+    get fixedScope() {
+      return fixedScope;
+    },
+    get existingConfidence() {
+      return channels[Channel.ExistingWhat].confidenceWith(channels[Channel.ExistingHow]);
+    },
+    get futureConfidence() {
+      return channels[Channel.FutureWhat].confidenceWith(channels[Channel.FutureHow]);
+    },
+    get confidenceState() {
+      return {
+        existingConfidence: this.existingConfidence,
+        futureConfidence: this.futureConfidence,
+        existingWhatConfidence: channels[Channel.ExistingWhat].confidence,
+        existingHowConfidence: channels[Channel.ExistingHow].confidence,
+        futureWhatConfidence: channels[Channel.FutureWhat].confidence,
+        futureHowConfidence: channels[Channel.FutureHow].confidence,
+      };
+    },
+    get hiddenNeeds() {
+      return channelRecord(channel => channels[channel].expectedHiddenNeeds);
+    },
     get actualScope() {
       return actualScope;
     },
@@ -290,11 +329,15 @@ export function createProject({
     },
     initializeUnderstoodScope({
         explicitScope,
-        estimate: {expectedCorrection, scopeKnown},
+        questions,
       }: {
         explicitScope: number | undefined;
-        estimate: { expectedCorrection: number; scopeKnown: boolean; };
+        questions: Pick<NeedFactory, 'questionStatistics'>;
       }): void {
+      // Preserve the historical prior: future-what contributes expected scope correction.
+      const futureWhat = channels[Channel.FutureWhat].expectedHiddenNeeds;
+      const expectedCorrection = futureWhat * questions.questionStatistics(Channel.FutureWhat).expectedScopeCorrection;
+      const scopeKnown = channels[Channel.ExistingWhat].expectedHiddenNeeds + futureWhat <= 1e-12;
       const scope = explicitScope ?? Math.max(
           this.acceptedWork, actualScope - expectedCorrection);
       check(Number.isFinite(scope) && scope >= this.acceptedWork, 'invalid initial understood scope');

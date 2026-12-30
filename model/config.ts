@@ -7,7 +7,6 @@ import type {ProjectConfig} from './project.js';
 import type {ImplementationConfig, ResolutionConfig} from './alignment-needs/index.js';
 import type {
   CodeReviewConfig,
-  ConfidenceConfig,
   DetectionConfig,
   DetectionScheduleConfig,
 } from './detection/index.js';
@@ -20,7 +19,6 @@ export type {Config, Policy, ExaminationTrigger, ExaminationPolicyState} from '.
 export interface ModelConfiguration {
   readonly project: ProjectConfig;
   readonly implementation: ImplementationConfig;
-  readonly confidence: ConfidenceConfig;
   readonly detection: DetectionConfig;
   readonly resolution: ResolutionConfig;
   readonly codeReview: CodeReviewConfig;
@@ -58,14 +56,7 @@ export function resolveConfiguration({
     requirementsComplexity: requirements_complexity,
     codeComplexity: code_complexity,
   };
-  const confidence = {
-    initialExistingConfidence: CI0,
-    initialFutureConfidence: CF0,
-    dailyDecay: effectiveConfidenceDecay({confidence_decay, R}),
-    density,
-    actionDependentDecay: action_dependent_decay ?? false,
-    riskTransferOnBuild: risk_transfer_on_build ?? false,
-  };
+  const dailyDecay = effectiveConfidenceDecay({confidence_decay, R});
   const resolution = {
     setupCost: fR,
     resolutionRate: kR,
@@ -115,14 +106,14 @@ export function resolveConfiguration({
       implementationDiscoveryWeight: channel === Channel.FutureWhat ? 1 : 0,
       questionComplexity: what
           ? implementation.requirementsComplexity : implementation.codeComplexity,
-      initialConfidence: existing
-          ? confidence.initialExistingConfidence : confidence.initialFutureConfidence,
-      dailyDecay: confidence.dailyDecay,
-      density: confidence.density,
+      initialConfidence: existing ? CI0 : CF0,
+      dailyDecay,
+      density,
       capacity: project.capacity,
       incidentalRate: kDB,
       incidentalScale: incidentalScale ?? 1,
-      riskTransfersOnBuild: confidence.riskTransferOnBuild,
+      riskTransfersOnBuild: risk_transfer_on_build ?? false,
+      actionDependentDecay: channel === Channel.ExistingWhat && (action_dependent_decay ?? false),
       reviewRequired: codeReview.required,
       reviewOpportunitiesPerWork: codeReview.feedbackProbability,
       buildingRate: implementation.buildingRate,
@@ -131,7 +122,6 @@ export function resolveConfiguration({
   return {
     project,
     implementation,
-    confidence,
     detection: {channels},
     resolution,
     codeReview,

@@ -2,15 +2,6 @@ import type {ChannelValues} from '../common/types.js';
 
 export type DetectionTrigger = 'economic' | 'progress' | 'time';
 
-export interface ConfidenceConfig {
-  readonly initialExistingConfidence: number | null;
-  readonly initialFutureConfidence: number | null;
-  readonly dailyDecay: number;
-  readonly density: number;
-  readonly actionDependentDecay: boolean;
-  readonly riskTransferOnBuild: boolean;
-}
-
 export interface DetectionChannelConfig {
   readonly schedule?: DetectionScheduleConfig;
   readonly setupCost: number;
@@ -25,6 +16,7 @@ export interface DetectionChannelConfig {
   readonly incidentalRate?: number;
   readonly incidentalScale: number;
   readonly riskTransfersOnBuild: boolean;
+  readonly actionDependentDecay: boolean;
   readonly reviewRequired: boolean;
   readonly reviewOpportunitiesPerWork: number;
   readonly buildingRate: number;

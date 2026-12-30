@@ -11,7 +11,7 @@ import type {
 import {check, sum} from './common/utils.js';
 import {Channel, detectionChannels, WORK_INTERVAL} from './common/types.js';
 import {
-  ProjectConfidence,
+  createDetectionChannels,
   DetectionReport,
   CodeReview,
   ReviewReport,
@@ -55,7 +55,6 @@ class Simulation {
   private readonly releaseReport: ReleaseReport;
   private readonly fixedScope: boolean;
   private readonly project: Project;
-  private readonly confidence: ProjectConfidence;
   private readonly reviewReport: ReviewReport;
   private readonly detectionReport: DetectionReport;
   private readonly expenditure: Expenditure;
@@ -86,7 +85,6 @@ class Simulation {
       new Person({id, trace: !!options.trace, snapshot: snapshot?.people?.find(({id: personId}) => personId === id)}));
     this.initialParticipantEffort = sum(this.people.map(({totalEffort}) => totalEffort));
     this.fixedScope = configuration.project.fixedScope;
-    this.releasePolicy = new ReleasePolicy(configuration.release);
     this.releaseReport = new ReleaseReport({
       actualScope: configuration.project.actualScope,
       buildingRate: configuration.implementation.buildingRate,
@@ -97,7 +95,21 @@ class Simulation {
     const initialScope = snapshot?.understoodScope ?? configuration.project.actualScope;
     const initialPending = (snapshot?.unsubmittedWork ?? 0) +
         sum((snapshot?.pendingReviews ?? []).map(({workUnits}) => workUnits));
+    const channels = createDetectionChannels({
+      configuration: configuration.detection,
+      initial: {
+        scope: initialScope,
+        acceptedWork: initialAccepted,
+        actualScope: configuration.project.actualScope,
+        fixedScope: this.fixedScope,
+        snapshot,
+      },
+      seed,
+    });
+    // Existing channels observe pre-transfer uncertainty before their future counterparts.
+    const channelInvestments = detectionChannels.map(id => channels[id]);
     this.project = createProject({
+      channels,
       actualScope: configuration.project.actualScope,
       understoodScope: initialScope,
       completedWork: initialAccepted + initialPending,
@@ -110,20 +122,9 @@ class Simulation {
       carriedBuildRate: snapshot?.carriedBuildRate,
       buildingMultiplier: index => buildMultiplier({seed, index, variability: configuration.implementation.buildVariability}),
     });
-    this.confidence = new ProjectConfidence({
-      configuration: {
-        project: configuration.project,
-        confidence: configuration.confidence,
-        detection: configuration.detection,
-      },
-      project: {
-        initialScope,
-        initialAccepted,
-        snapshot,
-        context: () => this.project.resolutionContext(),
-        actualRemaining: () => this.project.actualRemaining,
-      },
-      seed,
+    this.releasePolicy = new ReleasePolicy({
+      configuration: configuration.release,
+      detection: {project: this.project, channels},
     });
     this.expenditure = new Expenditure({
       configuration: {
@@ -132,7 +133,7 @@ class Simulation {
       },
       options,
     });
-    this.detectionReport = new DetectionReport({confidence: this.confidence, project: this.project});
+    this.detectionReport = new DetectionReport({channels, project: this.project});
     this.reviewReport = new ReviewReport({project: this.project, initialPending});
     this.alignmentReport = new AlignmentReport({project: this.project, snapshot: snapshot?.implementation});
     const implementationFactory: ReturnType<typeof createImplementationFactory> =
@@ -149,9 +150,9 @@ class Simulation {
                 feedbackProbability: configuration.codeReview.feedbackProbability,
                 create: batch => new CodeReview({configuration: configuration.codeReview, batch, execution: reviewExecution}),
                 incidentalFeedback: ({context, opportunities}) =>
-                    this.confidence.channel(Channel.ExistingHow).incidentalFeedback({context, opportunities}),
+                    channels[Channel.ExistingHow].incidentalFeedback({context, opportunities}),
               },
-              listeners: [this.expenditure, this.detectionReport, this.confidence,
+              listeners: [this.expenditure, this.detectionReport, ...channelInvestments,
               this.project, this.alignmentReport],
             },
           },
@@ -162,17 +163,17 @@ class Simulation {
       context: {
         fixedScope: this.fixedScope,
         releasePolicy: this.releasePolicy,
-        channels: this.confidence.questionChannels,
+        channels,
         readContext: () => this.project.resolutionContext(),
         execution: {
           tracksActualScope: this.fixedScope,
           state: this.project,
-          listeners: [this.expenditure, this.confidence, this.project],
+          listeners: [this.expenditure, ...channelInvestments, this.project],
         },
       },
     });
     const reviewExecution: ReviewExecution = {
-      confidence: this.confidence,
+      channel: channels[Channel.ExistingHow],
       state: this.project,
       restoreComplexity: amount => implementationFactory.restoreImplementation(amount).complexity,
       elapsed: () => this.expenditure.elapsedDays,
@@ -180,18 +181,16 @@ class Simulation {
       listeners: [this.expenditure, this.project, this.reviewReport],
     };
     const detectionExecution: DetectionExecution = {
-      confidence: this.confidence,
+      releasePolicy: this.releasePolicy,
       questionFactory: this.questionFactory,
       state: this.project,
       implementationFactory,
       listeners: [this.expenditure],
       codeReview: configuration.codeReview,
-      confidenceTarget: configuration.release.confidenceTarget,
       readyForRelease: () => this.releasePolicy.readyForRelease(
           {remainingWork: this.project.remainingWork, pendingWork: this.project.pendingWork}),
     };
-    for (const id of detectionChannels) {
-      const channel = this.confidence.channel(id);
+    for (const channel of channelInvestments) {
       channel.attachExecution(detectionExecution);
       this.queue.add(channel);
     }
@@ -214,7 +213,7 @@ class Simulation {
     if (this.fixedScope && !snapshot) {
       this.project.initializeUnderstoodScope({
         explicitScope: configuration.project.initialUnderstoodScope,
-        estimate: this.confidence.initialScopeEstimate(this.questionFactory),
+        questions: this.questionFactory,
       });
     }
     this.queue.restoreAssignments({people: this.people, day: this.expenditure.elapsedDays});
@@ -238,7 +237,7 @@ class Simulation {
         ...progress,
         day: this.expenditure.elapsedDays,
         ...(this.configuration.codeReview.required ? {pendingWork} : {}),
-        ...this.confidence.confidenceState,
+        ...this.project.confidenceState,
         ...this.alignmentReport.eventState(this.detectionReport.discoverySummary.discovered),
         ...details
       };
@@ -268,7 +267,6 @@ class Simulation {
     const {implementations, ...project} = this.project.snapshot();
     return {
       ...project,
-      ...this.confidence.snapshot(),
       ...this.expenditure.snapshot(),
       implementation: {implementations, ...this.alignmentReport.snapshot()},
       people: this.people.map(person => person.snapshot()),
@@ -287,7 +285,7 @@ class Simulation {
             acceptedWork: this.project.acceptedWork,
             understoodScope: this.project.understoodScope,
             knownNeeds: this.questionFactory.restoreQuestions({snapshots: this.project.questionSnapshots()}),
-            hiddenNeeds: this.confidence.hiddenNeeds,
+            hiddenNeeds: this.project.hiddenNeeds,
           },
           factory: this.questionFactory,
           seed: this.seed,
@@ -346,7 +344,7 @@ class Simulation {
     this.recordProgress(this.project.remainingWork);
     this.checkpoints.observe(this.expenditure.effort);
     const atRelease = this.releasePolicy.readyForRelease({remainingWork: this.project.remainingWork, pendingWork: this.project.pendingWork});
-    const needsDetection = !this.confidence.meetsConfidence(this.configuration.release.confidenceTarget);
+    const needsDetection = !this.releasePolicy.meetsConfidence();
     const day = this.expenditure.elapsedDays;
     if (this.people.some(({investment}) => !investment)) {
       this.queue.assignAvailable({people: this.people, day, release: atRelease, allowOrdinary: needsDetection});
@@ -423,7 +421,7 @@ class Simulation {
   }
 
   private recordProgress(remainingWork: number): void {
-    this.releaseReport.observe({remainingWork, progress: this.expenditure, confidence: this.confidence});
+    this.releaseReport.observe({remainingWork, progress: this.expenditure, confidence: this.project});
     this.project.checkImplementationBalance();
 
   }

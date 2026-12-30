@@ -94,7 +94,7 @@ function needFactory(
     seed,
     context: {
       ...project,
-      releasePolicy: new ReleasePolicy(release),
+      releasePolicy: new ReleasePolicy({configuration: release}),
       channels: createDetectionChannels({configuration: detection}),
     },
   });

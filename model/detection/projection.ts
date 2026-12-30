@@ -1,3 +1,5 @@
+import type {DetectionEstimate} from '../common/types.js';
+
 interface DetectionParameters {
   readonly size: number;
   readonly rate: number;
@@ -8,12 +10,6 @@ interface DetectionParameters {
 
 interface DiscoveryProjection {
   readonly remainingHiddenNeeds: number;
-  readonly expectedDiscoveries: number;
-}
-
-export interface DetectionEstimate {
-  readonly effort: number;
-  readonly cost: number;
   readonly expectedDiscoveries: number;
 }
 

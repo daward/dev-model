@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {config,simulate,CodeReview,createNeedFactory} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
 import {resolveConfiguration} from '../dist/model/config.js';
-import {ProjectConfidence} from '../dist/model/detection/index.js';
+import {createDetectionChannels} from '../dist/model/detection/index.js';
+import {createProject} from '../dist/model/project.js';
 
 test('pending review latency delays acceptance and consumes paid idle capacity',()=>{
  const run=readyDay=>{
@@ -80,12 +81,15 @@ test('isolated code review discovers feedback consistently in both scope models'
 test('risk transfers on implementation effort, not on acceptance of pending work',()=>{
  const p=config({...simple,R:2,CI0:.81,CF0:.25,CG:.1,risk_transfer_on_build:true});
  const configuration=resolveConfiguration(p);
- const confidence=new ProjectConfidence({configuration,project: {
-  initialScope:10,initialAccepted:0,context:()=>({understoodScope:10,exposedWork:0}),
-  actualRemaining:()=>10,
- },seed: 1});
- confidence.duringImplementation({effort: 2,amount: 2});
- const state=confidence.confidenceState;
+ const channels=createDetectionChannels({configuration:configuration.detection,
+  initial:{scope:10,acceptedWork:0,actualScope:10,fixedScope:true},seed:1});
+ const project=createProject({actualScope:10,understoodScope:10,completedWork:0,fixedScope:true,
+  implementationIdentified:0,reviewsRequired:true,unsubmittedWork:0,buildingMultiplier:()=>1,channels});
+ for(const channel of Object.values(channels)){
+  channel.attachExecution({state:project,listeners:[]});
+  channel.onWorking({kind:'implementation',effort:2,amount:2});
+ }
+ const state=project.confidenceState;
  near(state.futureWhatConfidence,Math.pow(.5,.8));
  near(state.futureHowConfidence,Math.pow(.5,.8));
  near(state.existingWhatConfidence,.9*Math.pow(.5,.2));
@@ -93,7 +97,7 @@ test('risk transfers on implementation effort, not on acceptance of pending work
  near(state.existingWhatConfidence*state.futureWhatConfidence,.45);
  near(state.existingHowConfidence*state.futureHowConfidence,.45);
 
- const snapshot={acceptedWork:0,understoodScope:10,hiddenNeeds:confidence.snapshotHiddenNeeds(),
+ const snapshot={acceptedWork:0,understoodScope:10,hiddenNeeds:project.snapshot().hiddenNeeds,
   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:10,nextBuildUnit:11,
   pendingReviews:[{workUnits:10,readyDay:0,feedbackOpportunities:0,author:0}]};
  const r=simulate(p,1,{snapshot,trace:true});
