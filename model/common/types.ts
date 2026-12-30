@@ -129,7 +129,7 @@ export interface Investment {
   nextAvailability?(): {day: number; waitEvent: string} | undefined;
   availability(): InvestmentAvailability;
   economicValue(): number;
-  execute({project, effort}: {project: InvestmentContext; effort?: number}): void;
+  execute({context, effort}: {context: InvestmentContext; effort?: number}): void;
 }
 
 /** Paid effort, emitted immediately after a successful spend. */
@@ -190,16 +190,11 @@ export interface LogEntry {
   readonly details?: Record<string, number>;
 }
 
-export interface SpendRequest<T> {
-  readonly effort: number;
-  work(): T;
-}
-
 /** Project state changes available to investments during execution. */
 export interface InvestmentContext {
-  spend<T>(request: SpendRequest<T>): T;
+  spend(effort: number): void;
   /** Publish consequences after all of the interval's allocations have been worked. */
-  complete(action: () => void): void;
+  defer(action: () => void): void;
   add(investment: Investment): void;
   remove(investment: Investment): void;
   log(entry: LogEntry): void;

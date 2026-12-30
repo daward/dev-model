@@ -268,17 +268,16 @@ class Question implements EstimatedQuestion {
     return Math.min(WORK_INTERVAL, this.cost());
   }
 
-  execute({project, effort = this.intervalCapacity()}: {project: InvestmentContext; effort?: number}): void {
+  execute({context, effort = this.intervalCapacity()}: {context: InvestmentContext; effort?: number}): void {
     const execution = this.execution;
     if (!execution) {
       throw new Error('question has no execution dependencies');
     }
     const cost = Math.min(effort, this.cost());
-    project.spend({effort: cost, work: () => {
-      for (const listener of this.listeners) {
-        listener.onWorking?.({investment: this, kind: 'question', effort: cost, channel: this.channel});
-      }
-    }});
+    context.spend(cost);
+    for (const listener of this.listeners) {
+      listener.onWorking?.({investment: this, kind: 'question', effort: cost, channel: this.channel});
+    }
     this.data.spent = (this.data.spent ?? 0) + cost;
     for (const listener of this.listeners) {
       listener.onSpent?.({investment: this, kind: 'question', channel: this.channel, effort: cost});
@@ -286,11 +285,11 @@ class Question implements EstimatedQuestion {
     if (this.cost() > 1e-9) {
       return;
     }
-    project.complete(() => {
+    context.defer(() => {
       delete this.data.assignee;
-      project.remove(this);
+      context.remove(this);
       const resolution = this.resolve(this.readContext());
-      const appliedCorrection = this.applyResolution({resolution, execution, project});
+      const appliedCorrection = this.applyResolution({resolution, execution, project: context});
       const event: QuestionResolvedEvent = {
         investment: this,
         kind: 'question',
@@ -302,9 +301,9 @@ class Question implements EstimatedQuestion {
         scopeCorrection: appliedCorrection,
       };
       for (const listener of this.listeners) {
-        listener.onExecuted?.({event, context: project});
+        listener.onExecuted?.({event, context});
       }
-      project.log({action: 'resolve', details: {
+      context.log({action: 'resolve', details: {
         channel: this.source,
         n: appliedCorrection,
         invalidatedWork: resolution.implementationInvalidated,

@@ -291,7 +291,7 @@ class Implementation implements ImplementationNeed {
     return Math.min(WORK_INTERVAL, this.assignmentEffort());
   }
 
-  execute({project, effort: allocation = this.intervalCapacity()}: {project: InvestmentContext; effort?: number}): void {
+  execute({context, effort: allocation = this.intervalCapacity()}: {context: InvestmentContext; effort?: number}): void {
     const execution = this.#execution;
     if (!execution) {
       throw new Error('implementation has no execution dependencies');
@@ -310,12 +310,11 @@ class Implementation implements ImplementationNeed {
         break;
       }
       const cost = amount * unitCost;
-      const completedUnit = project.spend({effort: cost, work: () => {
-        for (const listener of this.#listeners) {
-          listener.onWorking?.({investment: this, kind: 'implementation', effort: cost, amount});
-        }
-        return state.completeWork(amount);
-      }});
+      context.spend(cost);
+      for (const listener of this.#listeners) {
+        listener.onWorking?.({investment: this, kind: 'implementation', effort: cost, amount});
+      }
+      const completedUnit = state.completeWork(amount);
       if (review.required) {
         this.unsubmittedReview.workUnits += amount;
       }
@@ -329,19 +328,19 @@ class Implementation implements ImplementationNeed {
         completed: !!resolution, resolution,
       };
       for (const listener of this.#listeners) {
-        listener.onExecuted?.({event, context: project});
+        listener.onExecuted?.({event, context});
       }
       if (resolution || completedUnit) {
-        project.log({action: 'build', details: {person: this.author ?? -1}});
+        context.log({action: 'build', details: {person: this.author ?? -1}});
       }
       if (completedUnit && execution.feedbackOpportunity()) {
         if (review.required) {
           this.unsubmittedReview.feedbackOpportunities++;
         } else {
-          project.complete(() => review.incidentalFeedback({context: project, opportunities: 1}));
+          context.defer(() => review.incidentalFeedback({context, opportunities: 1}));
         }
       }
-      if (resolution) this.finish(project);
+      if (resolution) this.finish(context);
       remainingEffort -= cost;
     }
   }

@@ -8,7 +8,7 @@ import {DetectionProjection} from './projection.js';
 import {reviewDiscoveryProbability} from './code-review.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionReleaseRule, InvestmentWorkEvent, QuestionResolvedEvent, ImplementationExecutedEvent, Snapshot} from '../common/types.js';
-import type {AssignmentActivity, ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, DetectionProgress, DetectionPolicyState, ImplementationNeed, ResolutionContext, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener} from '../common/types.js';
+import type {AssignmentActivity, ChannelValues, Detection, DetectionChannel as ChannelContract, NeedFactory, DetectionProgress, DetectionPolicyState, ResolutionContext, Project, InvestmentAvailability, InvestmentContext, InvestmentExecutionEvent, InvestmentListener} from '../common/types.js';
 
 interface DetectionExecutedEvent extends InvestmentExecutionEvent {
   readonly kind: 'detection';
@@ -142,25 +142,23 @@ export class DetectionChannel implements ChannelContract, Detection {
     return count;
   }
 
-  private discoverImplementation(
-    {
-      availableWork,
-      probability,
-      factory,
-    }: {
-      availableWork: number;
-      probability: number;
-      factory: Pick<NeedFactory, 'discoverImplementation'>;
-    },
-  ): ImplementationNeed[] {
-    if (!this.implementationRandom || availableWork <= 1e-9) {
-      return [];
-    }
-    return factory.discoverImplementation({
+  private discoverImplementation({probability, context}: {probability: number; context: InvestmentContext}): void {
+    const {state, implementationFactory} = this.execution!;
+    const availableWork = state.unidentifiedWork;
+    if (!this.implementationRandom || availableWork <= 1e-9) return;
+    const needs = implementationFactory.discoverImplementation({
       availableWork,
       probability: probability * this.configuration.implementationDiscoveryWeight,
       rng: this.implementationRandom,
     });
+    for (const need of needs) {
+      const identified = state.limitImplementation(need);
+      if (!identified) break;
+      context.add(identified);
+      context.log({action: 'implementation_need_identified', details: {
+        size: identified.remaining, ...identified.complexity, channel: need.channel,
+      }});
+    }
   }
 
   /** Discover existing uncertainty through implementation or review feedback. */
@@ -500,66 +498,65 @@ export class DetectionChannel implements ChannelContract, Detection {
     return ordinary;
   }
 
-  execute({project, effort: allocation = this.intervalCapacity()}: {project: InvestmentContext; effort?: number}): void {
-    const execution = this.execution;
-    if (!execution || !this.progress) {
-      throw Error('detection is unavailable');
-    }
-    const {state} = execution;
+  execute({context, effort: allocation = this.intervalCapacity()}: {context: InvestmentContext; effort?: number}): void {
     const progress = this.progress;
-    const overhead = Math.min(allocation, progress.setupRemaining, WORK_INTERVAL);
-    progress.setupRemaining -= overhead;
-    project.spend({effort: overhead, work: () => {}});
-    this.notifySpent(overhead);
+    if (!this.execution || !progress) throw Error('detection is unavailable');
     const scale = this.intervalAllocation?.scale ?? this.effortScaleForInterval();
-    const effort = Math.min(allocation - overhead, progress.effortRemaining * scale);
+    const scope = this.intervalAllocation?.scope ?? this.actualScope;
+    const setup = Math.min(allocation, progress.setupRemaining, WORK_INTERVAL);
+    const effort = Math.min(allocation - setup, progress.effortRemaining * scale);
+    const cost = setup + effort;
+
+    context.spend(cost);
+    this.notifySpent(cost);
+    progress.setupRemaining -= setup;
     progress.effortRemaining = scale > 0 ? Math.max(0, progress.effortRemaining - effort / scale) : 0;
+    progress.spent = (progress.spent ?? 0) + effort + setup;
     const finished = progress.setupRemaining + progress.effortRemaining <= 1e-9;
     this.progress = finished ? undefined : progress;
-    const actualScope = this.intervalAllocation?.scope ?? this.actualScope;
-    project.spend({effort, work: () => {}});
-    this.notifySpent(effort);
-    progress.spent = (progress.spent ?? 0) + effort + overhead;
     if (this.selectedQuote !== undefined) this.selectedQuote = null;
     if (effort <= 0 && !finished) return;
-    project.complete(() => {
-      const expected = effort > 0 ? this.applyDetectionDuringEffort({scope: actualScope, effort, decayEnabled: false}) : 0;
-      const found = this.discoverQuestions({expected, source: this.id, project});
-      progress.found = (progress.found ?? 0) + found;
-      if (finished) {
-        const due = !execution.readyForRelease() ? this.duePeriod(state.resolutionContext()) : undefined;
-        if (due) {
-          this.nextMilestone = due.period + 1;
-          this.scheduledSessions++;
-        }
-        project.log({action: 'review', details: {channel: this.id, found: progress.found, cost: progress.spent ?? 0,
-          ...(due ? {milestone: due.milestone} : {})}});
-      } else if (found) {
-        project.log({action: 'detection_discovery', details: {channel: this.id, newQuestions: found}});
+
+    context.defer(() => this.realizeDiscoveries({context, scope, effort, cost, progress, finished}));
+  }
+
+  private realizeDiscoveries({
+    context, scope, effort, cost, progress, finished,
+  }: {
+    context: InvestmentContext;
+    scope: number;
+    effort: number;
+    cost: number;
+    progress: DetectionProgress;
+    finished: boolean;
+  }): void {
+    const execution = this.execution!;
+    const {state, listeners} = execution;
+    const expected = effort > 0 ? this.applyDetectionDuringEffort({scope, effort, decayEnabled: false}) : 0;
+    const found = this.discoverQuestions({expected, source: this.id, project: context});
+    progress.found = (progress.found ?? 0) + found;
+    if (finished) {
+      const due = !execution.readyForRelease() ? this.duePeriod(state.resolutionContext()) : undefined;
+      if (due) {
+        this.nextMilestone = due.period + 1;
+        this.scheduledSessions++;
       }
-      const needs = this.discoverImplementation({
-        availableWork: state.unidentifiedWork,
-        probability: effort > 0 ? this.discoveryProbability({scope: actualScope, effort}) : 0,
-        factory: execution.implementationFactory,
-      });
-      for (const need of needs) {
-        const identified = state.limitImplementation(need);
-        if (!identified) {
-          break;
-        }
-        project.add(identified);
-        project.log({action: 'implementation_need_identified', details: {
-          size: identified.remaining, ...identified.complexity, channel: need.channel,
-        }});
-      }
-      const event: DetectionExecutedEvent = {
-        investment: this, kind: 'detection', completed: false,
-        channel: this.id, effort: effort + overhead, found,
-      };
-      for (const listener of execution.listeners) {
-        listener.onExecuted?.({event, context: project});
-      }
+      context.log({action: 'review', details: {channel: this.id, found: progress.found, cost: progress.spent ?? 0,
+        ...(due ? {milestone: due.milestone} : {})}});
+    } else if (found) {
+      context.log({action: 'detection_discovery', details: {channel: this.id, newQuestions: found}});
+    }
+    this.discoverImplementation({
+      probability: effort > 0 ? this.discoveryProbability({scope, effort}) : 0,
+      context,
     });
+    const event: DetectionExecutedEvent = {
+      investment: this, kind: 'detection', completed: false,
+      channel: this.id, effort: cost, found,
+    };
+    for (const listener of listeners) {
+      listener.onExecuted?.({event, context});
+    }
   }
 
   private notifySpent(effort: number): void {

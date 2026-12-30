@@ -67,7 +67,7 @@ class Simulation {
   private readonly initialParticipantEffort: number;
   private reportDuration = 0;
   private reportAllocated = 0;
-  private readonly completedThisInterval: (() => void)[] = [];
+  private readonly deferredThisInterval: (() => void)[] = [];
   private readonly configuration: ModelConfiguration;
   private readonly seed: number;
   private readonly options: SimulationOptions;
@@ -254,8 +254,8 @@ class Simulation {
 
   private createInvestmentContext(): InvestmentContext {
     return {
-      spend: request => this.expenditure.spend(request),
-      complete: action => this.completedThisInterval.push(action),
+      spend: effort => this.expenditure.spend(effort),
+      defer: action => this.deferredThisInterval.push(action),
       add: investment => this.addInvestment(investment),
       remove: investment => this.queue.remove(investment),
       log: entry => this.log(entry),
@@ -386,7 +386,7 @@ class Simulation {
           const beforeInterval = this.expenditure.effort;
           for (const {investment, effort, people} of allocations) {
             const before = this.expenditure.effort;
-            investment.execute({project: this.investmentContext, effort});
+            investment.execute({context: this.investmentContext, effort});
             const spent = this.expenditure.effort - before;
             for (const person of people) {
               person.record(spent / people.length);
@@ -397,8 +397,8 @@ class Simulation {
             if (!person.investment) person.recordIdle(WORK_INTERVAL);
           }
           this.expenditure.recordIdle(Math.max(0, intervalCost - (this.expenditure.effort - beforeInterval)));
-          for (const complete of this.completedThisInterval) complete();
-          this.completedThisInterval.length = 0;
+          for (const action of this.deferredThisInterval) action();
+          this.deferredThisInterval.length = 0;
           const end = this.project.elapsedDays;
           for (const person of this.people) person.update(end);
           this.queue.updateEconomicValue(end);

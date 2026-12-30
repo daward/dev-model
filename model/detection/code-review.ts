@@ -160,7 +160,7 @@ export class CodeReview implements ReviewInvestment {
     }) - spent);
   }
 
-  execute({project, effort = this.intervalCapacity()}: {project: InvestmentContext; effort?: number}): void {
+  execute({context, effort = this.intervalCapacity()}: {context: InvestmentContext; effort?: number}): void {
     const {batch, execution} = this;
     if (this.availability() !== 'immediate') {
       throw Error('code review is unavailable');
@@ -168,7 +168,7 @@ export class CodeReview implements ReviewInvestment {
     const complexity = this.complexity();
     const cost = Math.min(effort, this.remainingCost());
     const {channel} = execution;
-    project.spend({effort: cost, work: () => {}});
+    context.spend(cost);
     batch.spent = (batch.spent ?? 0) + cost;
     this.changed();
     for (const listener of execution.listeners) {
@@ -178,25 +178,25 @@ export class CodeReview implements ReviewInvestment {
       return;
     }
     const reviewer = batch.assignee;
-    project.complete(() => {
+    context.defer(() => {
       const probability = reviewDiscoveryProbability({
         configuration: this.configuration,
         exposedWork: execution.state.resolutionContext().exposedWork,
         opportunities: batch.feedbackOpportunities,
       });
-      const found = channel.discoverFeedback({probability, project});
+      const found = channel.discoverFeedback({probability, project: context});
       this.completed = true;
       delete batch.assignee;
       this.unsubscribe?.();
-      project.remove(this);
+      context.remove(this);
       const event: CodeReviewExecutedEvent = {
         investment: this, kind: 'codeReview', completed: true, identity: this.identity,
         effort: cost, accepted: batch.workUnits, found,
       };
       for (const listener of execution.listeners) {
-        listener.onExecuted?.({event, context: project});
+        listener.onExecuted?.({event, context});
       }
-      project.log({action: 'code_review', details: {author: batch.author ?? -1, reviewer: reviewer ?? -1, accepted: batch.workUnits, found, cost: batch.spent ?? cost, ...complexity}});
+      context.log({action: 'code_review', details: {author: batch.author ?? -1, reviewer: reviewer ?? -1, accepted: batch.workUnits, found, cost: batch.spent ?? cost, ...complexity}});
     });
   }
 

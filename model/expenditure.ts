@@ -1,7 +1,7 @@
 import {check} from './common/utils.js';
 import {Channel} from './common/types.js';
 import {channelRecord, isExisting} from './common/channels.js';
-import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentStartedEvent, InvestmentListener, SimulationOptions, Snapshot, ResearchCheckpoint, SpendRequest} from './common/types.js';
+import type {ExpenditureSummary, InvestmentSpendEvent, InvestmentStartedEvent, InvestmentListener, SimulationOptions, Snapshot, ResearchCheckpoint} from './common/types.js';
 
 /** Tracks paid team capacity and productive and idle effort. */
 export class Expenditure implements InvestmentListener {
@@ -148,17 +148,15 @@ export class Expenditure implements InvestmentListener {
     };
   }
 
-  spend<T>({effort, work}: SpendRequest<T>): T {
+  spend(effort: number): void {
     if (this.spent + effort > this.limit + 1e-8) {
       throw Error('resource limit');
     }
-    const result = work();
     this.spent += effort;
-    return result;
   }
 
   recordIdle(effort: number): void {
-    this.spend({effort, work: () => {}});
+    this.spend(effort);
     this.idleSpent += effort;
     this.today.idle += effort;
   }
