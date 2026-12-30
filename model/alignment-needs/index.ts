@@ -5,4 +5,3 @@ export {buildMultiplier, createImplementationFactory} from './implementation.js'
 export {createQuestionFactory, snapshotQuestion} from './question.js';
 export {questionStatistics} from './question-distribution.js';
 export {AlignmentReport} from './report.js';
-export {auditDelivery} from './audit.js';

@@ -295,6 +295,7 @@ export interface NeedFactory {
     context: DiscoveryContext,
   ): AlignmentNeed;
   estimateQuestion(source: DiscoverySource, size: number): EstimatedQuestion;
+  questionStatistics(source: DiscoverySource): QuestionStatistics;
   restoreQuestions(
     snapshots: readonly QuestionSnapshot[],
     scopeGap?: number,
@@ -556,7 +557,7 @@ export interface ConsequenceSummary {
   surplus: number;
 }
 
-/** Consequences of observed and sampled latent needs after delivery. */
+/** Estimated consequences of known needs and a fresh sample of latent needs after delivery. */
 export interface DeliveryAudit {
   known: ConsequenceSummary;
   latent: ConsequenceSummary;

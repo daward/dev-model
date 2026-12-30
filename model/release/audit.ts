@@ -1,4 +1,3 @@
-import type {QuestionConfig} from './types.js';
 import {Random, seedOf} from '../common/random.js';
 import {detectionChannels} from '../common/types.js';
 import type {
@@ -8,18 +7,23 @@ import type {
   DeliveryAudit,
   NeedFactory,
 } from '../common/types.js';
-import {questionStatistics} from './question-distribution.js';
 
-/** Audit delivery quality using the observed needs and sampled latent needs. */
+/** Estimate delivery quality using known needs and a fresh sample of latent needs.
+ * This does not execute investments or change the project.
+ */
 export function auditDelivery(
-  configuration: QuestionConfig,
+  configuration: {
+    readonly fixedScope: boolean;
+    readonly actualScope: number;
+    readonly buildingRate: number;
+  },
   state: {
     acceptedWork: number;
     understoodScope: number;
     hiddenNeeds: Readonly<ChannelValues<number>>;
     knownNeeds: readonly AlignmentNeed[];
   },
-  factory: Pick<NeedFactory, 'discoverQuestion'>,
+  factory: Pick<NeedFactory, 'discoverQuestion' | 'questionStatistics'>,
   seed: number,
 ): DeliveryAudit {
   const {acceptedWork, understoodScope, hiddenNeeds, knownNeeds} = state;
@@ -34,10 +38,10 @@ export function auditDelivery(
       }));
     }
   }
-  const fixedScope = configuration.project.fixedScope;
+  const fixedScope = configuration.fixedScope;
   const initial = {
     acceptedWork,
-    scope: fixedScope ? configuration.project.actualScope : understoodScope,
+    scope: fixedScope ? configuration.actualScope : understoodScope,
   };
   const known = evaluate(knownNeeds, initial, fixedScope);
   const latent = evaluate(latentNeeds, initial, fixedScope);
@@ -51,13 +55,13 @@ export function auditDelivery(
       - knownNeeds.reduce(
         (confidence, need) => {
           const {consequenceProbability: probability} =
-              questionStatistics(configuration.resolution, need.source ?? need.channel);
+              factory.questionStatistics(need.source ?? need.channel);
           return confidence * (1 - probability);
         },
         1
       ),
     latentQuestions: latentNeeds.length,
-    repairEffort: combined.repair / configuration.resolution.buildingRate,
+    repairEffort: combined.repair / configuration.buildingRate,
   };
 }
 

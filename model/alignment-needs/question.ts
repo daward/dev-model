@@ -35,7 +35,7 @@ export interface QuestionExecution {
 }
 
 type QuestionFactory = Pick<
-  NeedFactory, 'discoverQuestion' | 'estimateQuestion' | 'restoreQuestions'
+  NeedFactory, 'discoverQuestion' | 'estimateQuestion' | 'restoreQuestions' | 'questionStatistics'
 >;
 
 /**
@@ -86,6 +86,8 @@ export function createQuestionFactory(
   }
 
   return {
+    questionStatistics: source => distribution.statistics(source),
+
     /** Determine resolution difficulty once, at discovery. */
     discoverQuestion(
       source: DiscoverySource,

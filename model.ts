@@ -2,9 +2,9 @@
 import {resolveConfiguration, validateConfiguration} from './model/config.js';
 import type {Config, ModelConfiguration} from './model/config.js';
 import {
-  createNeedFactory as assembleNeedFactory, questionStatistics, auditDelivery,
+  createNeedFactory as assembleNeedFactory, questionStatistics,
 } from './model/alignment-needs/index.js';
-import {ReleasePolicy} from './model/release/index.js';
+import {ReleasePolicy, auditDelivery} from './model/release/index.js';
 import {channelRecord} from './model/common/channels.js';
 import {CodeReview as Review, createDetectionChannels} from './model/detection/index.js';
 import type {ReviewExecution} from './model/detection/index.js';
@@ -108,7 +108,9 @@ export function deliveryQuality(
 ) {
   const resolved = resolveConfiguration(configuration);
   return auditDelivery({
-    project: resolved.project, resolution: resolved.resolution,
+    actualScope: resolved.project.actualScope,
+    fixedScope: resolved.project.fixedScope,
+    buildingRate: resolved.resolution.buildingRate,
   }, {
     acceptedWork, understoodScope,
     hiddenNeeds: channelRecord(channel => hiddenNeeds[channel]), knownNeeds,

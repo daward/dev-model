@@ -1,6 +1,7 @@
 import type {AlignmentNeed, ReleaseRule, ResolutionContext} from '../common/types.js';
 
 export {ReleaseReport} from './report.js';
+export {auditDelivery} from './audit.js';
 
 export interface ReleaseConfig {
   readonly strict: boolean;

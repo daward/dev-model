@@ -12,11 +12,3 @@ export interface ResolutionConfig {
   readonly scopeChangeMagnitude: number;
   readonly buildingRate: number;
 }
-
-export interface QuestionConfig {
-  readonly project: {
-    readonly actualScope: number;
-    readonly fixedScope: boolean;
-  };
-  readonly resolution: ResolutionConfig;
-}

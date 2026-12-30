@@ -99,6 +99,7 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
     }
     const {actualScope, actualRemainingWork, actual_useful_work,
       actual_unnecessary_work} = this.project.actualState;
+    // At release, legacy "actual" result fields report the sampled quality estimate.
     const initial = {
       scope: actualScope,
       remainingWork: audit ? audit.combined.repair : actualRemainingWork,

@@ -17,7 +17,7 @@ import {
   validateReviewConfiguration,
 } from './detection/index.js';
 import type {DetectionExecution, ReviewExecution} from './detection/index.js';
-import {ReleasePolicy, ReleaseReport} from './release/index.js';
+import {ReleasePolicy, ReleaseReport, auditDelivery} from './release/index.js';
 import {Person} from './person.js';
 import {InvestmentQueue} from './investment-queue.js';
 import {Expenditure} from './expenditure.js';
@@ -27,7 +27,6 @@ import {
   buildMultiplier,
   createImplementationFactory,
   createQuestionFactory,
-  auditDelivery,
   questionStatistics,
 } from './alignment-needs/index.js';
 import type {InvestmentContext} from './common/types.js';
@@ -301,7 +300,9 @@ class Simulation {
   private result(complete: boolean): SimulationResult {
     const audit = complete
         ? auditDelivery({
-          project: this.configuration.project, resolution: this.configuration.resolution,
+          actualScope: this.configuration.project.actualScope,
+          fixedScope: this.configuration.project.fixedScope,
+          buildingRate: this.configuration.resolution.buildingRate,
         }, {
           acceptedWork: this.project.acceptedWork,
           understoodScope: this.project.understoodScope,
