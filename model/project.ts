@@ -221,14 +221,6 @@ export function createProject(initial: {
         scopeGap: initial.fixedScope ? actualScope - understoodScope - knownScopeCorrection() : undefined,
       };
     },
-    reconcileScope(): boolean {
-      const correction = actualScope - understoodScope - knownScopeCorrection();
-      if (Math.abs(correction) <= 1e-9) {
-        return false;
-      }
-      correctedScope += correctScope(correction);
-      return true;
-    },
     get actualScope() {
       return actualScope;
     },

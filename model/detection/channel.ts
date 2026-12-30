@@ -25,7 +25,6 @@ export interface DetectionExecution {
   readonly confidenceTarget: number;
   readyForRelease(): boolean;
   readonly listeners: readonly InvestmentListener<DetectionExecutedEvent>[];
-  reconcileScope(): void;
 }
 
 interface DetectionQuote {
@@ -507,10 +506,6 @@ export class DetectionChannel implements ChannelContract, Detection {
         project.add(execution.questionFactory.discoverQuestion(
             this.id, random, state.discoveryContext()));
       });
-      if ((this.id === Channel.ExistingWhat || this.id === Channel.FutureWhat) &&
-          confidence.tracksActualScope && confidence.scopeKnown(1e-10)) {
-        execution.reconcileScope();
-      }
       progress.found = (progress.found ?? 0) + found;
       if (finished) {
         const milestone = !execution.readyForRelease()

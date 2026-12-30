@@ -67,7 +67,6 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   limitImplementation(need: ImplementationNeed): ImplementationNeed | undefined;
   discoveryContext(): DiscoveryContext;
   questionSnapshots(): QuestionSnapshot[];
-  reconcileScope(): boolean;
 }
 
 /** Whether an investment can compete in the current decision. */

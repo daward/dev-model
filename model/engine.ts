@@ -161,12 +161,6 @@ class Simulation {
       state: this.project,
       implementationFactory: this.implementation.factory,
       listeners: [this.expenditure],
-      reconcileScope: () => {
-        const previous = this.project.remainingWork;
-        if (this.project.reconcileScope()) {
-          this.implementation.resize(previous);
-        }
-      },
       codeReview: configuration.codeReview,
       confidenceTarget: configuration.release.confidenceTarget,
       readyForRelease: () => this.releasePolicy.readyForRelease(

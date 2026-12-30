@@ -107,3 +107,19 @@ test('fixed scope: understating and overstating work are both visible in deliver
  assert.equal(over.implementation.actual?.scope,200);assert.ok(over.implementation.actual?.unnecessaryWork>0);assert.ok(over.implementation.builtUnits>200);
  for(const r of [under,over]){near(r.implementation.actual?.usefulWork+r.implementation.actual?.remainingWork,200);near(r.implementation.builtUnits,r.implementation.actual?.usefulWork+r.implementation.actual?.wasteUnits);}
 });
+
+test('fixed scope: near-perfect detection does not correct scope without resolving a question',()=>{
+ const p=config({T0:20,R:2,reviewRequired:false,confidence_decay:0,CI0:null,CF0:.5,
+  CG:.99999999999,kD:.95,fD:.125,thetaI:1,thetaF:1,thetaR:1,betaB:0});
+ const r=simulateProject(p,1,{trace:true,budget:2000});
+ const understood=20-Math.log(2);
+ near(r.implementation.initialUnderstoodScope,understood);
+ assert.ok(r.events.some(e=>e.action==='review'));
+ assert.ok(r.confidence.existing>1-1e-9&&r.confidence.future>1-1e-9);
+ assert.equal(r.alignmentNeeds.existingQuestions+r.alignmentNeeds.futureQuestions,0);
+ assert.ok(r.events.every(e=>Math.abs(e.understoodScope-understood)<1e-8));
+ near(r.implementation.understoodScope,understood);
+ near(r.implementation.actual.scope,20);
+ near(r.implementation.actual.remainingWork,20-understood);
+ near(r.audit.combined.repair,20-understood);
+});
