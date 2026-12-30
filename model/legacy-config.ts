@@ -128,7 +128,7 @@ export const config = (overrides: Partial<Config> = {}): Config => {
 };
 
 /** The historical actual_scope name now uses the fixed project target. */
-export function hasFixedScope(configuration: Config): boolean {
-  return configuration.world_model === 'fixed_scope' ||
-      configuration.world_model === 'actual_scope';
+export function hasFixedScope({world_model}: Pick<Config, 'world_model'>): boolean {
+  return world_model === 'fixed_scope' ||
+      world_model === 'actual_scope';
 }

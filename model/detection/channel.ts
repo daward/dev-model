@@ -85,7 +85,17 @@ export class DetectionChannel implements ChannelContract, Detection {
   private readonly implementationRandom?: Random;
   private readonly implementationDiscoveryWeight: number;
 
-  constructor(configuration: DetectionChannelConfig, id: Channel, initial: InitialExposure, seed = 0) {
+  constructor(
+    {
+      implementationDiscoveryWeight, riskTransfersOnBuild, reviewRequired,
+      reviewOpportunitiesPerWork, buildingRate, priority, schedule, setupCost,
+      effectiveness, dailyDecay, capacity, questionComplexity, density,
+      incidentalRate, incidentalScale, initialConfidence,
+    }: DetectionChannelConfig,
+    id: Channel,
+    {expectedHiddenNeeds, scope}: InitialExposure,
+    seed = 0,
+  ) {
     // Preserve the historical, independent discovery and consequence sequences.
     const offsets: Record<Channel, {discovery: number; consequence: number; implementation: number; feedback?: number}> = {
       [Channel.ExistingWhat]: {discovery: 2, consequence: 4, implementation: 711},
@@ -101,7 +111,7 @@ export class DetectionChannel implements ChannelContract, Detection {
       this.feedbackProcess = new PoissonProcess(new Random(seedOf(seed, 16, feedback)));
       this.feedbackRandom = new Random(seedOf(seed, 16, feedback + 1));
     }
-    this.implementationDiscoveryWeight = configuration.implementationDiscoveryWeight;
+    this.implementationDiscoveryWeight = implementationDiscoveryWeight;
     check(Number.isFinite(this.implementationDiscoveryWeight) &&
         this.implementationDiscoveryWeight >= 0 && this.implementationDiscoveryWeight <= 1,
         'invalid implementation discovery weight');
@@ -109,20 +119,19 @@ export class DetectionChannel implements ChannelContract, Detection {
       this.implementationRandom = new Random(seedOf(seed, 1000037, implementation));
     }
     this.id = id;
-    this.riskTransfersOnBuild = configuration.riskTransfersOnBuild;
-    this.reviewRequired = configuration.reviewRequired;
-    this.reviewOpportunitiesPerWork = configuration.reviewOpportunitiesPerWork;
-    this.buildingRate = configuration.buildingRate;
-    this.priority = configuration.priority;
-    this.schedule = configuration.schedule ?? {trigger: 'economic'};
+    this.riskTransfersOnBuild = riskTransfersOnBuild;
+    this.reviewRequired = reviewRequired;
+    this.reviewOpportunitiesPerWork = reviewOpportunitiesPerWork;
+    this.buildingRate = buildingRate;
+    this.priority = priority;
+    this.schedule = schedule ?? {trigger: 'economic'};
     const {trigger, interval} = this.schedule;
     check(['economic', 'progress', 'time'].includes(trigger) &&
         (trigger === 'economic' ? interval === undefined :
           interval !== undefined && Number.isFinite(interval) &&
           interval >= 0.01 && (trigger !== 'progress' || interval <= 100)),
         'invalid examination policy');
-    this.setupCost = configuration.setupCost;
-    const effectiveness = configuration.effectiveness;
+    this.setupCost = setupCost;
     const name = Object.entries(Channel).find(([, channel]) => channel === id)?.[0];
     check(Number.isFinite(effectiveness) && effectiveness >= 0 && effectiveness <= 1,
         `invalid configuration: ${name} detection effectiveness must be between 0 and 1`);
@@ -132,14 +141,14 @@ export class DetectionChannel implements ChannelContract, Detection {
         `invalid configuration: ${name} detection priority must be finite and positive`);
     this.rate = -Math.log1p(-Math.min(1 - Number.EPSILON, effectiveness))
         * DETECTION_REFERENCE_SIZE;
-    this.dailyDecay = this.share * configuration.dailyDecay;
-    this.capacity = configuration.capacity;
-    this.questionComplexity = configuration.questionComplexity;
-    this.density = configuration.density;
-    this.incidentalRate = configuration.incidentalRate
-        ?? (this.rate * configuration.incidentalScale);
-    this.hiddenNeedExpectation = initial.expectedHiddenNeeds
-        ?? this.initialNeeds(configuration.initialConfidence, initial.scope);
+    this.dailyDecay = this.share * dailyDecay;
+    this.capacity = capacity;
+    this.questionComplexity = questionComplexity;
+    this.density = density;
+    this.incidentalRate = incidentalRate
+        ?? (this.rate * incidentalScale);
+    this.hiddenNeedExpectation = expectedHiddenNeeds
+        ?? this.initialNeeds(initialConfidence, scope);
   }
 
   /** Realize discoveries in order, preserving the process across investments. */
@@ -215,9 +224,9 @@ export class DetectionChannel implements ChannelContract, Detection {
     return Math.exp(-this.hiddenNeedExpectation);
   }
 
-  confidenceWith(other: DetectionChannel): number {
+  confidenceWith({hiddenNeedExpectation}: DetectionChannel): number {
     return Math.exp(-(
-        this.hiddenNeedExpectation + other.hiddenNeedExpectation));
+        this.hiddenNeedExpectation + hiddenNeedExpectation));
   }
 
   projection(scope: number): DetectionProjection {
@@ -279,9 +288,9 @@ export class DetectionChannel implements ChannelContract, Detection {
     return this.scheduledSessions;
   }
 
-  private schedulePosition(project: ResolutionContext, day: number): number {
+  private schedulePosition({understoodScope, exposedWork}: ResolutionContext, day: number): number {
     return this.schedule.trigger === 'time' ? day :
-        project.understoodScope > 1e-9 ? 100 * project.exposedWork / project.understoodScope : 100;
+        understoodScope > 1e-9 ? 100 * exposedWork / understoodScope : 100;
   }
 
   private dueMilestone(project: ResolutionContext, day: number): number | undefined {
@@ -571,15 +580,15 @@ export class DetectionChannel implements ChannelContract, Detection {
       estimates.push({effort, cost: total, expectedDiscoveries:
           projection.project(this.expectedHiddenNeeds, effort, false).expectedDiscoveries});
     }
-    const investments = confidence.releaseSavings(this.id, confidenceTarget, estimates).map(option => ({
-      effort: option.effort,
+    const investments = confidence.releaseSavings(this.id, confidenceTarget, estimates).map(({effort, releaseSavings, cost, expectedDiscoveries}) => ({
+      effort,
       // Before release, value avoided rework and detection expenditure in
       // person-days. Once detection is mandatory, favor savings per effort,
       // even if none of the options has a positive net return.
-      value: requiredForRelease ? option.releaseSavings / option.cost
-        : option.expectedDiscoveries * value + option.releaseSavings - this.priority * option.cost,
+      value: requiredForRelease ? releaseSavings / cost
+        : expectedDiscoveries * value + releaseSavings - this.priority * cost,
     }));
-    return bestBy(investments, investment => investment.value);
+    return bestBy(investments, ({value}) => value);
   }
 
   /** Expected savings from discovery now instead of later feedback. */
@@ -595,9 +604,10 @@ export class DetectionChannel implements ChannelContract, Detection {
     return Math.max(0, this.costOfWaiting(context, late.later) - detectingNow);
   }
 
-  private costOfWaiting(context: DetectionContext, waiting: number): number {
-    const {project, needs, codeReview} = context;
-    const {exposedWork, understoodScope} = project;
+  private costOfWaiting(
+    {project: {exposedWork, understoodScope}, needs, codeReview}: DetectionContext,
+    waiting: number,
+  ): number {
     const reviewCanDiscover = this.id === Channel.ExistingHow ||
         (this.id === Channel.FutureHow && this.riskTransfersOnBuild);
     if (!this.reviewRequired || !reviewCanDiscover ||
@@ -674,11 +684,11 @@ export class DetectionChannel implements ChannelContract, Detection {
 
 /** Construct the channels for a project, or unpopulated channels for need creation. */
 export function createDetectionChannels(
-  configuration: DetectionConfig,
+  {channels}: DetectionConfig,
   initial: (channel: Channel) => InitialExposure =
       () => ({scope: 0, expectedHiddenNeeds: 0}),
   seed = 0,
 ): ChannelValues<DetectionChannel> {
   return channelRecord(channel =>
-    new DetectionChannel(configuration.channels[channel], channel, initial(channel), seed));
+    new DetectionChannel(channels[channel], channel, initial(channel), seed));
 }

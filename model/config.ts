@@ -29,59 +29,68 @@ export interface ModelConfiguration {
 
 /** The confidence decay parameter is referenced to a ten-person team. */
 export function effectiveConfidenceDecay(
-  configuration: Pick<Config, 'confidence_decay' | 'R'>,
+  {confidence_decay, R}: Pick<Config, 'confidence_decay' | 'R'>,
 ): number {
-  return configuration.confidence_decay * configuration.R / 10;
+  return confidence_decay * R / 10;
 }
 
 /** Translate the saved configuration once, before it enters the model. */
-export function resolveConfiguration(configuration: Config): ModelConfiguration {
+export function resolveConfiguration({
+  T0, I0, initial_understood_scope, R, world_model,
+  kB, build_variability, requirements_complexity, code_complexity,
+  CI0, CF0, density, confidence_decay, action_dependent_decay, risk_transfer_on_build,
+  fR, kR, thetaR, scope_change_magnitude,
+  reviewRequired, fDB, kDB, tDB, betaB,
+  thetaIW, thetaI, thetaFW, thetaF, thetaIH, thetaFH,
+  channels: channelSettings, examination_trigger, examination_interval,
+  fDI, fDF, fD, kDI, kDF, kD, incidentalScale, release_rule, CG, decision_policy,
+}: Config): ModelConfiguration {
   const project = {
-    actualScope: configuration.T0,
-    initialAcceptedWork: configuration.I0,
-    initialUnderstoodScope: configuration.initial_understood_scope,
-    fixedScope: hasFixedScope(configuration),
-    capacity: configuration.R,
+    actualScope: T0,
+    initialAcceptedWork: I0,
+    initialUnderstoodScope: initial_understood_scope,
+    fixedScope: hasFixedScope({world_model}),
+    capacity: R,
   };
   const implementation = {
-    buildingRate: configuration.kB,
-    buildVariability: configuration.build_variability,
-    requirementsComplexity: configuration.requirements_complexity,
-    codeComplexity: configuration.code_complexity,
+    buildingRate: kB,
+    buildVariability: build_variability,
+    requirementsComplexity: requirements_complexity,
+    codeComplexity: code_complexity,
   };
   const confidence = {
-    initialExistingConfidence: configuration.CI0,
-    initialFutureConfidence: configuration.CF0,
-    dailyDecay: effectiveConfidenceDecay(configuration),
-    density: configuration.density,
-    actionDependentDecay: configuration.action_dependent_decay ?? false,
-    riskTransferOnBuild: configuration.risk_transfer_on_build ?? false,
+    initialExistingConfidence: CI0,
+    initialFutureConfidence: CF0,
+    dailyDecay: effectiveConfidenceDecay({confidence_decay, R}),
+    density,
+    actionDependentDecay: action_dependent_decay ?? false,
+    riskTransferOnBuild: risk_transfer_on_build ?? false,
   };
   const resolution = {
-    setupCost: configuration.fR,
-    resolutionRate: configuration.kR,
-    priority: configuration.thetaR,
-    scopeChangeMagnitude: configuration.scope_change_magnitude,
+    setupCost: fR,
+    resolutionRate: kR,
+    priority: thetaR,
+    scopeChangeMagnitude: scope_change_magnitude,
     buildingRate: implementation.buildingRate,
   };
   const codeReview = {
-    required: configuration.reviewRequired ?? false,
-    minimumCost: configuration.fDB ?? 0.25,
-    discoveryRate: configuration.kDB ?? 5,
-    latency: configuration.tDB ?? 0,
+    required: reviewRequired ?? false,
+    minimumCost: fDB ?? 0.25,
+    discoveryRate: kDB ?? 5,
+    latency: tDB ?? 0,
     capacity: project.capacity,
     buildingRate: implementation.buildingRate,
     codeComplexity: implementation.codeComplexity,
-    feedbackProbability: configuration.betaB,
+    feedbackProbability: betaB,
   };
   const priorities = {
-    [Channel.ExistingWhat]: configuration.thetaIW ?? configuration.thetaI,
-    [Channel.FutureWhat]: configuration.thetaFW ?? configuration.thetaF,
-    [Channel.ExistingHow]: configuration.thetaIH ?? configuration.thetaI,
-    [Channel.FutureHow]: configuration.thetaFH ?? configuration.thetaF,
+    [Channel.ExistingWhat]: thetaIW ?? thetaI,
+    [Channel.FutureWhat]: thetaFW ?? thetaF,
+    [Channel.ExistingHow]: thetaIH ?? thetaI,
+    [Channel.FutureHow]: thetaFH ?? thetaF,
   };
   // The saved format omits code review from its four-element settings array.
-  const [existingWhat, futureWhat, existingHow, futureHow] = configuration.channels ?? [];
+  const [existingWhat, futureWhat, existingHow, futureHow] = channelSettings ?? [];
   const settings = {
     [Channel.ExistingWhat]: existingWhat,
     [Channel.FutureWhat]: futureWhat,
@@ -89,8 +98,8 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
     [Channel.FutureHow]: futureHow,
   };
   const schedule: DetectionScheduleConfig = {
-    trigger: configuration.examination_trigger ?? 'economic',
-    interval: configuration.examination_interval,
+    trigger: examination_trigger ?? 'economic',
+    interval: examination_interval,
   };
   const channels = channelRecord(channel => {
     const existing = isExisting(channel);
@@ -98,9 +107,9 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
     return {
       schedule,
       setupCost: settings[channel]?.cost
-          ?? (existing ? configuration.fDI : configuration.fDF) ?? configuration.fD,
+          ?? (existing ? fDI : fDF) ?? fD,
       effectiveness: settings[channel]?.rate
-          ?? (existing ? configuration.kDI : configuration.kDF) ?? configuration.kD,
+          ?? (existing ? kDI : kDF) ?? kD,
       priority: priorities[channel] ?? 1,
       // Preserve the current model: only future-what identifies implementation.
       implementationDiscoveryWeight: channel === Channel.FutureWhat ? 1 : 0,
@@ -111,8 +120,8 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
       dailyDecay: confidence.dailyDecay,
       density: confidence.density,
       capacity: project.capacity,
-      incidentalRate: configuration.kDB,
-      incidentalScale: configuration.incidentalScale ?? 1,
+      incidentalRate: kDB,
+      incidentalScale: incidentalScale ?? 1,
       riskTransfersOnBuild: confidence.riskTransferOnBuild,
       reviewRequired: codeReview.required,
       reviewOpportunitiesPerWork: codeReview.feedbackProbability,
@@ -127,9 +136,9 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
     resolution,
     codeReview,
     release: {
-      strict: configuration.release_rule === 'strict',
-      confidenceTarget: configuration.CG,
-      legacyDecision: configuration.decision_policy === 'legacy',
+      strict: release_rule === 'strict',
+      confidenceTarget: CG,
+      legacyDecision: decision_policy === 'legacy',
       buildingRate: implementation.buildingRate,
       resolutionPriority: resolution.priority,
     },
@@ -137,14 +146,13 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
 }
 
 /** Validate model inputs before constructing a simulation. */
-export function validateConfiguration(configuration: Config): void {
-  const {
-    world_model, decision_policy, scope_change_magnitude, confidence_decay,
-    R, kB, kR, thetaI, thetaF, CG, build_variability,
-    requirements_complexity, code_complexity,
-  } = configuration;
+export function validateConfiguration({
+  world_model, decision_policy, scope_change_magnitude, confidence_decay,
+  R, kB, kR, thetaI, thetaF, CG, build_variability,
+  requirements_complexity, code_complexity,
+}: Config): void {
   check(
-      world_model === undefined || world_model === 'legacy' || hasFixedScope(configuration),
+      world_model === undefined || world_model === 'legacy' || hasFixedScope({world_model}),
       'invalid world model');
   check(
       decision_policy === 'legacy' || decision_policy === 'net_value',

@@ -19,12 +19,12 @@ export class ReleasePolicy implements ReleaseRule {
   private readonly confidenceTarget: number;
   private readonly legacyDecision: boolean;
 
-  constructor(configuration: ReleaseConfig) {
-    this.strict = configuration.strict;
-    this.buildingRate = configuration.buildingRate;
-    this.resolutionPriority = configuration.resolutionPriority;
-    this.confidenceTarget = configuration.confidenceTarget;
-    this.legacyDecision = configuration.legacyDecision;
+  constructor({strict, buildingRate, resolutionPriority, confidenceTarget, legacyDecision}: ReleaseConfig) {
+    this.strict = strict;
+    this.buildingRate = buildingRate;
+    this.resolutionPriority = resolutionPriority;
+    this.confidenceTarget = confidenceTarget;
+    this.legacyDecision = legacyDecision;
   }
 
   readyForRelease(remainingWork: number, pendingWork: number): boolean {

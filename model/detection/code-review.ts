@@ -15,21 +15,21 @@ export interface ReviewExecution {
 
 /** Review probability for both actual review and anticipation of review. */
 export function reviewDiscoveryProbability(
-  configuration: CodeReviewConfig,
+  {codeComplexity, discoveryRate, buildingRate}: CodeReviewConfig,
   exposedWork: number,
   opportunities: number,
 ): number {
-  const size = complexityAdjustedSize(exposedWork, configuration.codeComplexity);
-  return -Math.expm1(-configuration.discoveryRate
-      * (opportunities / configuration.buildingRate) / size);
+  const size = complexityAdjustedSize(exposedWork, codeComplexity);
+  return -Math.expm1(-discoveryRate
+      * (opportunities / buildingRate) / size);
 }
 
-export function validateReviewConfiguration(configuration: CodeReviewConfig): void {
-  if (configuration.required) {
-    check(Number.isFinite(configuration.minimumCost) && configuration.minimumCost > 0 &&
-        Number.isFinite(configuration.discoveryRate) && configuration.discoveryRate >= 0 &&
-        configuration.capacity >= 2 && Number.isFinite(configuration.latency) &&
-        configuration.latency >= 0, 'invalid review configuration');
+export function validateReviewConfiguration({required, minimumCost, discoveryRate, capacity, latency}: CodeReviewConfig): void {
+  if (required) {
+    check(Number.isFinite(minimumCost) && minimumCost > 0 &&
+        Number.isFinite(discoveryRate) && discoveryRate >= 0 &&
+        capacity >= 2 && Number.isFinite(latency) &&
+        latency >= 0, 'invalid review configuration');
   }
 }
 
@@ -103,9 +103,9 @@ export class CodeReview implements ReviewInvestment {
   }
 
   /** Review cost depends on the completed need's own complexity. */
-  cost(amount: number, complexity: NeedComplexity): number {
+  cost(amount: number, {requirements_complexity, code_complexity}: NeedComplexity): number {
     const multiplier = 1 + Math.max(0, amount) / this.configuration.buildingRate
-        * (1 + complexity.requirements_complexity + complexity.code_complexity);
+        * (1 + requirements_complexity + code_complexity);
     // Observed team-61 gross review-session P90/P10 = 147.2/6, rounded.
     return this.configuration.minimumCost * Math.min(24.5, multiplier);
   }

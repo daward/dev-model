@@ -6,7 +6,7 @@ import type {QuestionExecution} from './question.js';
 
 /** Construct complete needs using the model's discovery and sizing rules. */
 export function createNeedFactory(
-  configuration: {
+  {project: {initialAcceptedWork, actualScope, fixedScope}, implementation: implementationConfig, resolution}: {
     readonly project: {
       readonly initialAcceptedWork: number;
       readonly actualScope: number;
@@ -16,24 +16,27 @@ export function createNeedFactory(
     readonly resolution: ResolutionConfig;
   },
   seed: number,
-  project: NeedFactoryContext & {
+  {
+    nextImplementationIndex: readImplementationIndex, resolutionContext,
+    implementationExecution, releasePolicy, channels, questionExecution,
+  }: NeedFactoryContext & {
     releasePolicy: ReleaseRule;
     channels: Readonly<ChannelValues<DetectionChannel>>;
     questionExecution?: QuestionExecution;
     implementationExecution?: ImplementationExecution;
   },
 ): NeedFactory {
-  const nextImplementationIndex = project.nextImplementationIndex ?? (() => 0);
-  const readContext = project.resolutionContext ?? (() => ({
-    exposedWork: configuration.project.initialAcceptedWork, understoodScope: configuration.project.actualScope,
+  const nextImplementationIndex = readImplementationIndex ?? (() => 0);
+  const readContext = resolutionContext ?? (() => ({
+    exposedWork: initialAcceptedWork, understoodScope: actualScope,
   }));
   const implementation = createImplementationFactory(
-      configuration.implementation, seed, {nextImplementationIndex, readContext,
-        execution: project.implementationExecution});
+      implementationConfig, seed, {nextImplementationIndex, readContext,
+        execution: implementationExecution});
   const questions = createQuestionFactory(
-      configuration.resolution, implementation.planImplementation, {
-        readContext, fixedScope: configuration.project.fixedScope, releasePolicy: project.releasePolicy, channels: project.channels,
-        execution: project.questionExecution,
+      resolution, implementation.planImplementation, {
+        readContext, fixedScope, releasePolicy, channels,
+        execution: questionExecution,
       });
 
   return {

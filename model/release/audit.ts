@@ -12,12 +12,12 @@ import type {
  * This does not execute investments or change the project.
  */
 export function auditDelivery(
-  configuration: {
+  {fixedScope, actualScope, buildingRate}: {
     readonly fixedScope: boolean;
     readonly actualScope: number;
     readonly buildingRate: number;
   },
-  state: {
+  {acceptedWork, understoodScope, hiddenNeeds, knownNeeds}: {
     acceptedWork: number;
     understoodScope: number;
     hiddenNeeds: Readonly<ChannelValues<number>>;
@@ -26,7 +26,6 @@ export function auditDelivery(
   factory: Pick<NeedFactory, 'discoverQuestion' | 'questionStatistics'>,
   seed: number,
 ): DeliveryAudit {
-  const {acceptedWork, understoodScope, hiddenNeeds, knownNeeds} = state;
   const auditSeed = seedOf(seed, 104729, 987654321);
   const discoveryRandom = new Random(seedOf(auditSeed, 4, 2));
   const consequenceRandom = new Random(seedOf(auditSeed, 4, 3));
@@ -38,10 +37,9 @@ export function auditDelivery(
       }));
     }
   }
-  const fixedScope = configuration.fixedScope;
   const initial = {
     acceptedWork,
-    scope: fixedScope ? configuration.actualScope : understoodScope,
+    scope: fixedScope ? actualScope : understoodScope,
   };
   const known = evaluate(knownNeeds, initial, fixedScope);
   const latent = evaluate(latentNeeds, initial, fixedScope);
@@ -53,25 +51,25 @@ export function auditDelivery(
     combined,
     knownConsequenceProbability: 1
       - knownNeeds.reduce(
-        (confidence, need) => {
+        (confidence, {source, channel}) => {
           const {consequenceProbability: probability} =
-              factory.questionStatistics(need.source ?? need.channel);
+              factory.questionStatistics(source ?? channel);
           return confidence * (1 - probability);
         },
         1
       ),
     latentQuestions: latentNeeds.length,
-    repairEffort: combined.repair / configuration.buildingRate,
+    repairEffort: combined.repair / buildingRate,
   };
 }
 
 function evaluate(
   items: readonly AlignmentNeed[],
-  initial: {acceptedWork: number; scope: number},
+  {acceptedWork, scope: initialScope}: {acceptedWork: number; scope: number},
   fixedScope: boolean,
 ): ConsequenceSummary {
-  let validWork = initial.acceptedWork;
-  let scope = initial.scope;
+  let validWork = acceptedWork;
+  let scope = initialScope;
   let missing = 0;
   let removed = 0;
   let bugs = 0;
@@ -95,7 +93,7 @@ function evaluate(
   return {
     bugs,
     changes,
-    invalidatedWork: initial.acceptedWork - validWork,
+    invalidatedWork: acceptedWork - validWork,
     scopeAdded: missing,
     scopeRemoved: removed,
     repair: Math.max(0, scope - validWork),

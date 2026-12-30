@@ -50,7 +50,7 @@ function affectedWork(size: number, complexity: number, severity = 1): number {
 export function createQuestionFactory(
   configuration: ResolutionConfig,
   planImplementation: ImplementationPlanner,
-  project: {
+  {readContext, releasePolicy, channels, execution, fixedScope}: {
     readContext: () => ResolutionContext;
     fixedScope: boolean;
     releasePolicy: ReleaseRule;
@@ -76,10 +76,10 @@ export function createQuestionFactory(
     return Object.freeze(
         new Question(configuration, snapshot, {
           planImplementation,
-          readContext: project.readContext,
-          releasePolicy: project.releasePolicy,
-          complexity: project.channels[channelOf(snapshot.channel)].questionComplexity,
-          execution: project.execution,
+          readContext,
+          releasePolicy,
+          complexity: channels[channelOf(snapshot.channel)].questionComplexity,
+          execution,
         }));
   }
 
@@ -90,23 +90,21 @@ export function createQuestionFactory(
     discoverQuestion(
       source: DiscoverySource,
       rng: Random,
-      context: DiscoveryContext,
+      {exposedWork, understoodScope, actual, scopeGap}: DiscoveryContext,
     ): AlignmentNeed {
       const channel = channelOf(source);
-      const consequences = distribution.draw(source, rng);
-      const {severity} = consequences;
-      const {exposedWork, understoodScope, actual, scopeGap} = context;
+      const {severity, scopeCorrection: proposedCorrection} = distribution.draw(source, rng);
       const scopeCorrection = scopeGap === undefined
-          ? consequences.scopeCorrection
+          ? proposedCorrection
           : boundedScopeCorrection(
-              channel, consequences.scopeCorrection, scopeGap);
-      const complexity = project.channels[channel].questionComplexity;
+              channel, proposedCorrection, scopeGap);
+      const complexity = channels[channel].questionComplexity;
       let size = exposedWork;
 
       if (channel === Channel.FutureWhat || channel === Channel.FutureHow) {
         size = understoodScope - exposedWork;
         if (actual) {
-          const correction = project.fixedScope
+          const correction = fixedScope
               ? 0 : scopeCorrection;
           const scope = Math.max(0, actual.scope + correction);
           const validWork = actual.validWork - affectedWork(
@@ -129,7 +127,7 @@ export function createQuestionFactory(
         severity: distribution.meanSeverity(source),
         scopeCorrection: 0,
         resolutionWork: affectedWork(
-            size, project.channels[channelOf(source)].questionComplexity),
+            size, channels[channelOf(source)].questionComplexity),
       });
     },
 
@@ -168,9 +166,9 @@ class Question implements EstimatedQuestion {
   private readonly listeners: readonly InvestmentListener<QuestionResolvedEvent, QuestionIdentifiedEvent>[];
 
   constructor(
-    configuration: ResolutionConfig,
+    {setupCost, resolutionRate, buildingRate, priority}: ResolutionConfig,
     data: QuestionSnapshot,
-    project: {
+    {complexity, planImplementation, readContext, releasePolicy, execution}: {
       planImplementation: ImplementationPlanner;
       readContext: () => ResolutionContext;
       releasePolicy: ReleaseRule;
@@ -178,19 +176,20 @@ class Question implements EstimatedQuestion {
       execution?: QuestionExecution;
     },
   ) {
+    const {channel, resolutionWork} = data;
     this.data = {...data};
-    this.source = data.channel;
+    this.source = channel;
     this.channel = channelOf(this.source);
     this.resolutionCost =
-        configuration.setupCost + data.resolutionWork / configuration.resolutionRate;
-    this.complexity = project.complexity;
-    this.planImplementation = project.planImplementation;
-    this.readContext = project.readContext;
-    this.releasePolicy = project.releasePolicy;
-    this.buildingRate = configuration.buildingRate;
-    this.resolutionPriority = configuration.priority;
-    this.execution = project.execution;
-    this.listeners = project.execution?.listeners.slice() ?? [];
+        setupCost + resolutionWork / resolutionRate;
+    this.complexity = complexity;
+    this.planImplementation = planImplementation;
+    this.readContext = readContext;
+    this.releasePolicy = releasePolicy;
+    this.buildingRate = buildingRate;
+    this.resolutionPriority = priority;
+    this.execution = execution;
+    this.listeners = execution?.listeners.slice() ?? [];
   }
 
   identified(): void {

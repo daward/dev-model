@@ -17,8 +17,8 @@ export class DetectionReport implements InvestmentListener {
     private readonly project: Pick<Project, 'understoodScope'>,
   ) {}
 
-  onExecutionStarted(event: InvestmentStartedEvent): void {
-    if (event.kind === 'implementation') {
+  onExecutionStarted({kind}: InvestmentStartedEvent): void {
+    if (kind === 'implementation') {
       this.firstBuildConfidence ??= this.confidence.futureConfidence;
     }
   }
@@ -44,7 +44,7 @@ export class DetectionReport implements InvestmentListener {
     if (!channels.some(channel => channel.snapshotSchedule() !== undefined)) {
       return undefined;
     }
-    return {scheduledDetections: sum(channels.map(channel => channel.scheduledDetections))};
+    return {scheduledDetections: sum(channels.map(({scheduledDetections}) => scheduledDetections))};
   }
 
   get discoverySummary() {

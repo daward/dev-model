@@ -13,10 +13,11 @@ export class Person {
 
   constructor(readonly id: number, private readonly trace: boolean, snapshot?: PersonSnapshot) {
     if (snapshot) {
-      Object.assign(this.effort, snapshot.effort);
-      this.assignments = snapshot.assignments;
-      this.active = snapshot.active && {...snapshot.active};
-      this.history.push(...(trace ? snapshot.history ?? [] : []).map(item => ({...item})));
+      const {effort, assignments, active, history} = snapshot;
+      Object.assign(this.effort, effort);
+      this.assignments = assignments;
+      this.active = active && {...active};
+      this.history.push(...(trace ? history ?? [] : []).map(item => ({...item})));
     }
   }
 

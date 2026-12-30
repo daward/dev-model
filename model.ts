@@ -82,18 +82,18 @@ export function createNeedFactory(
 }
 
 function needFactory(
-  configuration: ModelConfiguration,
+  {project: projectConfig, resolution, implementation, release, detection}: ModelConfiguration,
   seed: number,
   project: NeedFactoryContext = {},
 ) {
   return assembleNeedFactory({
-    project: configuration.project,
-    resolution: configuration.resolution,
-    implementation: configuration.implementation,
+    project: projectConfig,
+    resolution,
+    implementation,
   }, seed, {
     ...project,
-    releasePolicy: new ReleasePolicy(configuration.release),
-    channels: createDetectionChannels(configuration.detection),
+    releasePolicy: new ReleasePolicy(release),
+    channels: createDetectionChannels(detection),
   });
 }
 

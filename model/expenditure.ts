@@ -23,7 +23,7 @@ export class Expenditure implements InvestmentListener {
   private futureDetectionSpent = 0;
 
   constructor(
-    configuration: {
+    {project: {capacity, actualScope}, implementation: {buildingRate}}: {
       readonly project: {
         readonly capacity: number;
         readonly actualScope: number;
@@ -32,47 +32,46 @@ export class Expenditure implements InvestmentListener {
         readonly buildingRate: number;
       };
     },
-    options: Pick<SimulationOptions, 'snapshot' | 'budget'>,
+    {budget, snapshot}: Pick<SimulationOptions, 'snapshot' | 'budget'>,
   ) {
-    this.capacity = configuration.project.capacity;
-    this.limit = options.budget ?? 10 * configuration.project.actualScope / configuration.implementation.buildingRate;
-    this.spent = options.snapshot?.expenditure ?? 0;
-    this.day = options.snapshot?.elapsedDays ?? this.spent / this.capacity;
+    this.capacity = capacity;
+    this.limit = budget ?? 10 * actualScope / buildingRate;
+    this.spent = snapshot?.expenditure ?? 0;
+    this.day = snapshot?.elapsedDays ?? this.spent / this.capacity;
     this.initialEffort = this.spent;
     this.initialDay = this.day;
   }
 
-  onSpent(event: InvestmentSpendEvent): void {
-    switch (event.kind) {
+  onSpent({kind, effort, channel}: InvestmentSpendEvent): void {
+    switch (kind) {
       case 'question':
-        this.resolutionSpent += event.effort;
-        this.today.resolution += event.effort;
+        this.resolutionSpent += effort;
+        this.today.resolution += effort;
         break;
       case 'implementation':
-        this.buildingSpent += event.effort;
-        this.today.building += event.effort;
+        this.buildingSpent += effort;
+        this.today.building += effort;
         break;
       case 'codeReview':
-        this.reviewSpent += event.effort;
-        this.today.review += event.effort;
+        this.reviewSpent += effort;
+        this.today.review += effort;
         break;
       case 'detection': {
-        const channel = event.channel;
         if (channel === undefined) {
           throw new Error('missing detection channel');
         }
-        this.detectionByChannel[channel] += event.effort;
+        this.detectionByChannel[channel] += effort;
         const name = {
           [Channel.ExistingWhat]: 'existingWhat',
           [Channel.FutureWhat]: 'futureWhat',
           [Channel.ExistingHow]: 'existingHow',
           [Channel.FutureHow]: 'futureHow',
         } as const;
-        this.today[name[channel]] += event.effort;
+        this.today[name[channel]] += effort;
         if (isExisting(channel)) {
-          this.existingDetectionSpent += event.effort;
+          this.existingDetectionSpent += effort;
         } else {
-          this.futureDetectionSpent += event.effort;
+          this.futureDetectionSpent += effort;
         }
         break;
       }
@@ -124,8 +123,8 @@ export class Expenditure implements InvestmentListener {
     return this.day - this.initialDay;
   }
 
-  onExecutionStarted(event: InvestmentStartedEvent): void {
-    if (event.kind === 'implementation') this.firstBuild ??= this.spent;
+  onExecutionStarted({kind}: InvestmentStartedEvent): void {
+    if (kind === 'implementation') this.firstBuild ??= this.spent;
   }
 
   snapshot(): Pick<Snapshot, 'expenditure' | 'elapsedDays'> {

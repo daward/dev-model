@@ -36,15 +36,15 @@ export class AlignmentReport implements InvestmentListener<ImplementationExecute
     }
   }
 
-  onExecuted(event: ImplementationExecutedEvent): void {
-    if (event.resolution) {
+  onExecuted({resolution}: ImplementationExecutedEvent): void {
+    if (resolution) {
       this.completed++;
-      this.resolved.push(event.resolution);
+      this.resolved.push(resolution);
     }
   }
 
-  onResized(event: ImplementationResizedEvent): void {
-    if (event.cancelled) {
+  onResized({cancelled}: ImplementationResizedEvent): void {
+    if (cancelled) {
       this.cancelled++;
     }
   }

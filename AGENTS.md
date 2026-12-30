@@ -15,6 +15,7 @@ This is an individual's research project, not an enterprise software program. Ke
 Follow the Google TypeScript Style Guide and these project-specific preferences:
 
 - Use two-space indentation, descriptive names, and `const` unless reassignment is necessary. Keep functions short and focused, with few parameters. Use named properties rather than positional arrays or tuples when the values represent distinct concepts.
+- Prefer destructuring, especially in function and constructor parameters: destructure the individual data properties a function consumes instead of repeatedly accessing the input object. Destructure local data and return values as well when it improves readability. Keep stateful objects intact when their identity, method receiver, or changing values matter; avoid destructuring mutable values prematurely.
 - Every `types.ts` file contains only type and interface declarations, constants, and their imports and exports. Never define executable functions or classes there, including functions assigned to constants.
 - Organize code around meaningful domain concepts, not generic piles of functions. Classes and functions are both acceptable; do not use static methods. Avoid needless wrappers, generic coordinators, and objects created merely to hide member variables.
 - Keep the flat saved configuration at the public boundary. Each domain owns its configuration types; the root configuration imports and assembles them. Only model-wide orchestration and continuation simulations consume the aggregate configuration.

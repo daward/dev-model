@@ -10,7 +10,13 @@ export interface ProjectConfig {
 }
 
 /** A project owns its fixed target, current understanding and completed work. */
-export function createProject(initial: {
+export function createProject({
+  actualScope, understoodScope: initialScope, completedWork: initialCompletedWork,
+  fixedScope, implementationIdentified: initialIdentified, reviewsRequired,
+  unsubmittedWork: initialUnsubmittedWork, totalBuiltUnits: initialBuiltUnits,
+  nextBuildUnit: initialNextBuildUnit, carriedBuildRate: initialBuildRate,
+  buildingMultiplier: calculateBuildingMultiplier,
+}: {
   actualScope: number;
   understoodScope: number;
   completedWork: number;
@@ -23,10 +29,9 @@ export function createProject(initial: {
   carriedBuildRate?: number | null;
   buildingMultiplier(index: number): number;
 }): Project {
-  const actualScope = initial.actualScope;
-  let understoodScope = initial.understoodScope;
-  let completedWork = initial.completedWork;
-  let unsubmittedWork = initial.unsubmittedWork;
+  let understoodScope = initialScope;
+  let completedWork = initialCompletedWork;
+  let unsubmittedWork = initialUnsubmittedWork;
   // Observed acceptance facts, not a second collection of investments.
   const pendingReviews = new Map<symbol, PendingReview>();
   const invalidationListeners = new Set<(fraction: number) => void>();
@@ -45,20 +50,20 @@ export function createProject(initial: {
   let invalidatedWork = 0;
   let correctedScope = 0;
   let builtUnits = 0;
-  let totalBuiltUnits = initial.totalBuiltUnits ?? 0;
-  let nextBuildUnit = initial.nextBuildUnit ?? 1;
-  let carriedBuildRate = initial.carriedBuildRate ?? null;
+  let totalBuiltUnits = initialBuiltUnits ?? 0;
+  let nextBuildUnit = initialNextBuildUnit ?? 1;
+  let carriedBuildRate = initialBuildRate ?? null;
   function buildingMultiplier(): number {
-    return carriedBuildRate ?? initial.buildingMultiplier(nextBuildUnit);
+    return carriedBuildRate ?? calculateBuildingMultiplier(nextBuildUnit);
   }
   let initialUnderstoodScope = understoodScope;
-  let implementationIdentified = initial.implementationIdentified;
+  let implementationIdentified = initialIdentified;
   const identifiedImplementation = new Map<symbol, ImplementationNeed>();
 
   function implementationNeeds(): ImplementationNeed[] {
     // Keep started work ahead of unstarted work, preserving identification order.
     return Array.from(identifiedImplementation.values()).sort(
-        (a, b) => Number(b.started) - Number(a.started));
+        ({started: a}, {started: b}) => Number(b) - Number(a));
   }
 
   function remainingWork(): number {
@@ -68,11 +73,11 @@ export function createProject(initial: {
   function identifiedWork(): number {
     // Preserve the existing sum order for a restored, partially built need.
     const amounts = Array.from(identifiedImplementation.values());
-    const active = amounts.findIndex(need => need.started);
+    const active = amounts.findIndex(({started}) => started);
     if (active > 0) {
       amounts.unshift(amounts.splice(active, 1)[0]);
     }
-    return sum(amounts.map(need => need.remaining));
+    return sum(amounts.map(({remaining}) => remaining));
   }
 
   function unidentifiedWork(): number {
@@ -83,7 +88,7 @@ export function createProject(initial: {
   const unresolvedConsequences = new Map<Readonly<QuestionSnapshot>, (work: number) => number>();
 
   function knownScopeCorrection(): number {
-    return sum(Array.from(unresolvedConsequences.keys(), question => question.scopeCorrection));
+    return sum(Array.from(unresolvedConsequences.keys(), ({scopeCorrection}) => scopeCorrection));
   }
 
   function validImplementation(): number {
@@ -107,13 +112,16 @@ export function createProject(initial: {
   return {
     onIdentified(event: QuestionIdentifiedEvent | ImplementationIdentifiedEvent | CodeReviewIdentifiedEvent): void {
       if (event.kind === 'question') {
-        unresolvedConsequences.set(event.question, event.invalidationAt);
+        const {question, invalidationAt} = event;
+        unresolvedConsequences.set(question, invalidationAt);
       } else if (event.kind === 'codeReview') {
-        pendingReviews.set(event.identity, {...event.review});
+        const {identity, review} = event;
+        pendingReviews.set(identity, {...review});
         submittedWork = undefined;
       } else {
-        identifiedImplementation.set(event.identity, event.investment);
-        if (!event.restored) {
+        const {identity, investment, restored} = event;
+        identifiedImplementation.set(identity, investment);
+        if (!restored) {
           implementationIdentified++;
         }
       }
@@ -130,10 +138,10 @@ export function createProject(initial: {
         check(identifiedImplementation.has(event.identity), 'untracked implementation progress');
       }
     },
-    onResized(event: ImplementationResizedEvent): void {
-      check(identifiedImplementation.has(event.identity), 'untracked implementation resize');
-      if (event.cancelled) {
-        identifiedImplementation.delete(event.identity);
+    onResized({identity, cancelled}: ImplementationResizedEvent): void {
+      check(identifiedImplementation.has(identity), 'untracked implementation resize');
+      if (cancelled) {
+        identifiedImplementation.delete(identity);
       }
     },
     get acceptedWork() {
@@ -191,7 +199,7 @@ export function createProject(initial: {
     },
     excessImplementation() {
       const needs = implementationNeeds();
-      const excess = sum(needs.map(need => need.remaining)) - remainingWork();
+      const excess = sum(needs.map(({remaining}) => remaining)) - remainingWork();
       if (excess <= 1e-9) return undefined;
       const need = needs[needs.length - 1];
       return {need, amount: Math.min(excess, need.remaining)};
@@ -201,7 +209,7 @@ export function createProject(initial: {
         acceptedWork: this.acceptedWork,
         understoodScope,
         pendingWork: pendingWork(),
-        ...(initial.fixedScope ? this.actualState : {}),
+        ...(fixedScope ? this.actualState : {}),
       };
     },
     snapshot() {
@@ -214,7 +222,7 @@ export function createProject(initial: {
         pendingReviews: Array.from(pendingReviews.values(), review => ({...review})),
         unsubmittedWork,
         totalBuiltUnits, nextBuildUnit,
-        unsubmittedReviewOpportunities: sum(needs.map(need => need.unsubmittedReview.feedbackOpportunities)),
+        unsubmittedReviewOpportunities: sum(needs.map(({unsubmittedReview}) => unsubmittedReview.feedbackOpportunities)),
         implementations: needs.map(need => need.copy()),
         carriedBuildRate: totalBuiltUnits > nextBuildUnit - 1 + 1e-9
             ? buildingMultiplier() : null,
@@ -246,8 +254,8 @@ export function createProject(initial: {
       return {
         exposedWork: completedWork,
         understoodScope,
-        actual: initial.fixedScope ? {scope: actualScope, validWork: validImplementation()} : undefined,
-        scopeGap: initial.fixedScope ? actualScope - understoodScope - knownScopeCorrection() : undefined,
+        actual: fixedScope ? {scope: actualScope, validWork: validImplementation()} : undefined,
+        scopeGap: fixedScope ? actualScope - understoodScope - knownScopeCorrection() : undefined,
       };
     },
     get actualScope() {
@@ -280,13 +288,13 @@ export function createProject(initial: {
     get initialUnderstoodScope() {
       return initialUnderstoodScope;
     },
-    initializeUnderstoodScope(explicitScope, estimate): void {
+    initializeUnderstoodScope(explicitScope, {expectedCorrection, scopeKnown}): void {
       const scope = explicitScope ?? Math.max(
-          this.acceptedWork, actualScope - estimate.expectedCorrection);
+          this.acceptedWork, actualScope - expectedCorrection);
       check(Number.isFinite(scope) && scope >= this.acceptedWork, 'invalid initial understood scope');
       correctScope(scope - understoodScope);
       initialUnderstoodScope = understoodScope;
-      if (estimate.scopeKnown) {
+      if (scopeKnown) {
         check(Math.abs(understoodScope - actualScope) < 1e-8,
             'perfect understanding requires the true scope estimate');
       }
@@ -300,7 +308,7 @@ export function createProject(initial: {
       completedWork += amount;
       builtUnits += amount;
       totalBuiltUnits += amount;
-      if (initial.reviewsRequired) {
+      if (reviewsRequired) {
         unsubmittedWork += amount;
       }
       if (totalBuiltUnits >= nextBuildUnit - 1e-9) {
@@ -314,7 +322,7 @@ export function createProject(initial: {
       const fraction = completedWork > 0 ? amount / completedWork : 0;
       completedWork -= amount;
       invalidatedWork += amount;
-      if (initial.reviewsRequired) {
+      if (reviewsRequired) {
         unsubmittedWork *= 1 - fraction;
         for (const listener of invalidationListeners) {
           listener(fraction);
@@ -323,7 +331,7 @@ export function createProject(initial: {
     },
     checkAccounting(): void {
       check(
-          Math.abs(completedWork - initial.completedWork - builtUnits + invalidatedWork) < 1e-6 &&
+          Math.abs(completedWork - initialCompletedWork - builtUnits + invalidatedWork) < 1e-6 &&
           Math.abs(understoodScope - initialUnderstoodScope - correctedScope) < 1e-6,
           'accounting');
     },

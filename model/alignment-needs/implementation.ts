@@ -23,9 +23,9 @@ interface ImplementationRuntime extends ImplementationExecution {
 
 /** Creation and sizing of identified implementation work. */
 export function createImplementationFactory(
-  configuration: ImplementationConfig,
+  {buildingRate, requirementsComplexity, codeComplexity}: ImplementationConfig,
   seed: number,
-  project: {
+  {nextImplementationIndex, readContext, execution}: {
     nextImplementationIndex: () => number;
     readContext: () => ResolutionContext;
     execution?: ImplementationExecution;
@@ -37,7 +37,6 @@ export function createImplementationFactory(
   // Feedback opportunities are sampled on gross whole-unit boundaries, shared
   // by all implementation needs in this simulation.
   const feedbackRandom = new Random(seedOf(seed, 16, 1));
-  const execution = project.execution;
   const runtime: ImplementationRuntime | undefined = execution && {
     ...execution,
     feedbackOpportunity: () => feedbackRandom.random() < execution.review.feedbackProbability,
@@ -59,10 +58,10 @@ export function createImplementationFactory(
 
   function implementation(amount: number): ImplementationNeed {
     return new Implementation(amount, {
-      scope: project.readContext().understoodScope,
-      buildingRate: configuration.buildingRate,
-      requirementsComplexity: configuration.requirementsComplexity,
-      codeComplexity: configuration.codeComplexity,
+      scope: readContext().understoodScope,
+      buildingRate,
+      requirementsComplexity,
+      codeComplexity,
     }, runtime);
   }
 
@@ -85,7 +84,7 @@ export function createImplementationFactory(
     ): ImplementationNeed[] {
       const needs: ImplementationNeed[] = [];
       const opportunities = Math.ceil(availableWork / meanImplementationSize);
-      const index = project.nextImplementationIndex();
+      const index = nextImplementationIndex();
       let remaining = availableWork;
       for (let i = 0; i < opportunities; i++) {
         if (rng.random() >= probability) {
@@ -101,26 +100,26 @@ export function createImplementationFactory(
       return needs;
     },
     planImplementation(work: number): () => ImplementationNeed[] {
-      const index = project.nextImplementationIndex();
+      const index = nextImplementationIndex();
       return () => split(work, index);
     },
     restoreImplementation: implementation,
-    restoreNeeds(snapshot: Snapshot): ImplementationNeed[] {
-      const needs = (snapshot.implementation?.implementations ?? []).map(need => {
+    restoreNeeds({implementation, unsubmittedWork, unsubmittedReviewOpportunities}: Snapshot): ImplementationNeed[] {
+      const needs = (implementation?.implementations ?? []).map(need => {
         if (!(need instanceof Implementation)) throw Error('expected an implementation snapshot');
         return need.copy(runtime);
       });
       // Legacy snapshots attributed all unsubmitted work to the first active need.
-      const active = needs.find(need => need.started);
-      if (active && snapshot.unsubmittedWork &&
-          !needs.some(need => need.unsubmittedReview.workUnits > 0)) {
-        active.unsubmittedReview.workUnits = snapshot.unsubmittedWork;
-        active.unsubmittedReview.feedbackOpportunities = snapshot.unsubmittedReviewOpportunities ?? 0;
+      const active = needs.find(({started}) => started);
+      if (active && unsubmittedWork &&
+          !needs.some(({unsubmittedReview}) => unsubmittedReview.workUnits > 0)) {
+        active.unsubmittedReview.workUnits = unsubmittedWork;
+        active.unsubmittedReview.feedbackOpportunities = unsubmittedReviewOpportunities ?? 0;
       }
       return needs;
     },
     implementationNeeds(work: number): ImplementationNeed[] {
-      return split(work, project.nextImplementationIndex());
+      return split(work, nextImplementationIndex());
     },
   };
 }

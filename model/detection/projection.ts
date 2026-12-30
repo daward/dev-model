@@ -27,14 +27,14 @@ export class DetectionProjection {
   private readonly capacity: number;
   private readonly decayPerEffort: number;
 
-  constructor(parameters: DetectionParameters) {
-    this.size = parameters.size;
-    this.rate = parameters.rate;
+  constructor({size, rate, dailyDecay, capacity, setupCost}: DetectionParameters) {
+    this.size = size;
+    this.rate = rate;
     this.ratePerEffort = this.rate / this.size;
-    this.dailyDecay = parameters.dailyDecay;
-    this.capacity = parameters.capacity;
+    this.dailyDecay = dailyDecay;
+    this.capacity = capacity;
     this.decayPerEffort = this.dailyDecay / this.capacity;
-    this.setupCost = parameters.setupCost;
+    this.setupCost = setupCost;
   }
 
   get possible(): boolean {
@@ -42,8 +42,8 @@ export class DetectionProjection {
   }
 
   /** Convert estimated effort to the actual extent of work. */
-  effortScaleTo(actual: DetectionProjection): number {
-    return actual.size / this.size;
+  effortScaleTo({size}: DetectionProjection): number {
+    return size / this.size;
   }
 
   discoveryProbability(effort: number): number {

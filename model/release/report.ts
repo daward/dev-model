@@ -25,25 +25,27 @@ export class ReleaseReport {
 
   observe(remainingWork: number, progress: Progress, confidence: Confidence): void {
     if (remainingWork <= 1e-9 && !this.completion) {
+      const {effort, elapsedDays} = progress;
+      const {existingConfidence, futureConfidence} = confidence;
       this.completion = {
-        implementationEffort: progress.effort,
-        implementationDay: progress.elapsedDays,
-        existingConfidenceAtImplementation: confidence.existingConfidence,
-        futureConfidenceAtImplementation: confidence.futureConfidence,
+        implementationEffort: effort,
+        implementationDay: elapsedDays,
+        existingConfidenceAtImplementation: existingConfidence,
+        futureConfidenceAtImplementation: futureConfidence,
       };
     }
   }
 
-  summarize(progress: Progress): ReleaseSummary | undefined {
+  summarize({effort, elapsedDays}: Progress): ReleaseSummary | undefined {
     if (!this.completion) {
       return undefined;
     }
-    const panicEffort = progress.effort - this.completion.implementationEffort;
+    const panicEffort = effort - this.completion.implementationEffort;
     return {
       ...this.completion,
       panicEffort,
       panicPercentage: 100 * panicEffort / this.plannedBuildEffort,
-      panicDays: progress.elapsedDays - this.completion.implementationDay,
+      panicDays: elapsedDays - this.completion.implementationDay,
     };
   }
 }

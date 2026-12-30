@@ -71,8 +71,8 @@ class Simulation {
     const snapshot = options.snapshot;
     check(Number.isSafeInteger(configuration.project.capacity) && configuration.project.capacity > 0, 'team size must be a positive integer');
     this.people = Array.from({length: configuration.project.capacity}, (_, id) =>
-      new Person(id, !!options.trace, snapshot?.people?.find(person => person.id === id)));
-    this.initialParticipantEffort = sum(this.people.map(person => person.totalEffort));
+      new Person(id, !!options.trace, snapshot?.people?.find(({id: personId}) => personId === id)));
+    this.initialParticipantEffort = sum(this.people.map(({totalEffort}) => totalEffort));
     this.fixedScope = configuration.project.fixedScope;
     this.releasePolicy = new ReleasePolicy(configuration.release);
     this.releaseReport = new ReleaseReport(
@@ -82,7 +82,7 @@ class Simulation {
     const initialAccepted = snapshot?.acceptedWork ?? configuration.project.initialAcceptedWork;
     const initialScope = snapshot?.understoodScope ?? configuration.project.actualScope;
     const initialPending = (snapshot?.unsubmittedWork ?? 0) +
-        sum((snapshot?.pendingReviews ?? []).map(review => review.workUnits));
+        sum((snapshot?.pendingReviews ?? []).map(({workUnits}) => workUnits));
     this.project = createProject({
       actualScope: configuration.project.actualScope,
       understoodScope: initialScope,
@@ -316,7 +316,7 @@ class Simulation {
     const atRelease = this.releasePolicy.readyForRelease(this.project.remainingWork, this.project.pendingWork);
     const needsDetection = !this.confidence.meetsConfidence(this.configuration.release.confidenceTarget);
     const day = this.expenditure.elapsedDays;
-    if (this.people.some(person => !person.investment)) {
+    if (this.people.some(({investment}) => !investment)) {
       this.queue.assignAvailable(this.people, day, atRelease, needsDetection);
     }
 
@@ -333,7 +333,7 @@ class Simulation {
     }
     if (!groups.size && atRelease && !needsDetection) {
       this.checkAccounting();
-      check(Math.abs(sum(this.people.map(person => person.totalEffort)) -
+      check(Math.abs(sum(this.people.map(({totalEffort}) => totalEffort)) -
         this.initialParticipantEffort - this.expenditure.effortSinceStart) < 1e-6, 'participant effort accounting');
       this.finishReport();
       return this.result(true);
@@ -374,7 +374,7 @@ class Simulation {
       });
     });
     this.reportDuration += WORK_INTERVAL;
-    this.reportAllocated += sum(allocations.map(allocation => allocation.effort));
+    this.reportAllocated += sum(allocations.map(({effort}) => effort));
     if (this.reportDuration >= 1 - 1e-9) this.finishReport();
     return undefined;
   }

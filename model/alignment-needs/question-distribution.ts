@@ -30,8 +30,8 @@ export class QuestionDistribution {
     const scopeChanges = this.scopeChanges(source);
     const probabilityOfInvalidation = this.invalidationProbability(source);
     const scopeChangeProbability = sum(scopeChanges
-      .filter(change => change.scopeCorrection !== 0)
-      .map(change => change.probability));
+      .filter(({scopeCorrection}) => scopeCorrection !== 0)
+      .map(({probability}) => probability));
     return {
       consequenceProbability:
           1 - (1 - scopeChangeProbability) * (1 - probabilityOfInvalidation),
@@ -46,7 +46,7 @@ export class QuestionDistribution {
   draw(source: DiscoverySource, rng: Random): QuestionConsequences {
     const scopeChanges = this.scopeChanges(source);
     let drawPosition = rng.random() *
-        sum(scopeChanges.map(change => change.probability));
+        sum(scopeChanges.map(({probability}) => probability));
     let scopeCorrection = scopeChanges[scopeChanges.length - 1].scopeCorrection;
     for (const {probability, scopeCorrection: change} of scopeChanges) {
       drawPosition -= probability;
@@ -95,10 +95,10 @@ export class QuestionDistribution {
 
 /** Population statistics for unresolved questions, not a need's internals. */
 export function questionStatistics(
-  configuration: ResolutionConfig,
+  {scopeChangeMagnitude}: ResolutionConfig,
   source: DiscoverySource,
 ): QuestionStatistics {
   const distribution = new QuestionDistribution(
-      configuration.scopeChangeMagnitude);
+      scopeChangeMagnitude);
   return distribution.statistics(source);
 }

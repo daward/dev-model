@@ -34,25 +34,26 @@ export class InvestmentQueue {
   /** Assign only free people. Revalue just the investment whose staffing changed. */
   assignAvailable(people: readonly Person[], day: number, release: boolean,
       allowOrdinary: boolean): number {
-    const free = people.filter(person => !person.investment);
+    const free = people.filter(({investment}) => !investment);
     if (!free.length) return 0;
     const candidates = this.investments.flatMap(investment => {
-      if (!free.some(person => investment.canAssign(person.id))) return [];
+      if (!free.some(({id}) => investment.canAssign(id))) return [];
       const candidate = this.candidate(investment, release, allowOrdinary);
       return candidate ? [candidate] : [];
     });
     let assigned = 0;
     while (free.length) {
-      candidates.sort((a, b) => a.rank - b.rank || b.value - a.value);
-      const index = candidates.findIndex(candidate =>
-        free.some(person => candidate.investment.canAssign(person.id)));
+      candidates.sort(({rank: aRank, value: aValue}, {rank: bRank, value: bValue}) =>
+        aRank - bRank || bValue - aValue);
+      const index = candidates.findIndex(({investment}) =>
+        free.some(({id}) => investment.canAssign(id)));
       if (index < 0) break;
       const [{investment}] = candidates.splice(index, 1);
-      const personIndex = free.findIndex(person => investment.canAssign(person.id));
+      const personIndex = free.findIndex(({id}) => investment.canAssign(id));
       const [person] = free.splice(personIndex, 1);
       person.assign(investment, day);
       assigned++;
-      if (free.some(person => investment.canAssign(person.id))) {
+      if (free.some(({id}) => investment.canAssign(id))) {
         const updated = this.candidate(investment, release, allowOrdinary);
         if (updated) candidates.push(updated);
       }
