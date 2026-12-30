@@ -206,11 +206,6 @@ export interface DetectionChannel {
   readonly questionComplexity: number;
 }
 
-/** A specific detection investment offered by a channel. */
-export interface Detection extends Investment {
-  readonly channel: Channel;
-}
-
 /** A discovered piece of work, whether implementation or a question. */
 export interface AlignmentNeed extends Investment {
   readonly channel: Channel;

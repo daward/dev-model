@@ -35,7 +35,6 @@ export type {
   Investment,
   InvestmentAvailability,
   InvestmentContext,
-  Detection,
   Forecast,
   ForecastOptions,
   Options,

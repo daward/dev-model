@@ -1,5 +1,5 @@
 import {Channel, detectionChannels} from '../common/types.js';
-import {channelRecord, isExisting} from '../common/channels.js';
+import {channelRecord} from '../common/channels.js';
 import type {ChannelValues, DetectionEstimate, DetectionReleaseRule, Project, ReleaseDetectionProjection} from '../common/types.js';
 import type {AlignmentNeed, ReleaseRule, ResolutionContext} from '../common/types.js';
 
@@ -18,7 +18,7 @@ interface ReleaseDetection {
   readonly project: Pick<Project, 'resolutionContext' | 'hiddenNeeds'>;
   readonly channels: Readonly<ChannelValues<{
     readonly expectedHiddenNeeds: number;
-    projection(scope: number): ReleaseDetectionProjection;
+    projection(): ReleaseDetectionProjection;
     decayEnabled(): boolean;
   }>>;
 }
@@ -113,9 +113,7 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
     }
     const hidden = project.hiddenNeeds;
     // Projections and decay eligibility depend on observed scope, not hidden needs.
-    const projections = sameScope ? previous.projections : channelRecord(id =>
-      channels[id].projection(Math.max(0, isExisting(id) ?
-        exposedWork : understoodScope - exposedWork)));
+    const projections = sameScope ? previous.projections : channelRecord(id => channels[id].projection());
     const decay = sameScope ? previous.decay : channelRecord(id => channels[id].decayEnabled());
     return this.releaseBaseline = {
       exposedWork, understoodScope, target, hidden, projections, decay,

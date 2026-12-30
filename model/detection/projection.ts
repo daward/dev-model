@@ -157,14 +157,27 @@ export class DetectionProjection {
         factor => factor / this.ratePerEffort);
   }
 
-  /** Compare investments using only the currently expected hidden needs. */
-  opportunities(expectedHiddenNeeds: number): DetectionEstimate[] {
-    return this.durations().map(effort => ({
+  /** Estimate discoveries from active effort; cost includes any setup. */
+  estimate({expectedHiddenNeeds, effort, cost}: {
+    expectedHiddenNeeds: number; effort: number; cost: number;
+  }): DetectionEstimate {
+    return {
       effort,
-      cost: this.setupCost + effort,
-      expectedDiscoveries:
-          this.project({expectedHiddenNeeds, effort, includeDecay: false}).expectedDiscoveries,
+      cost,
+      expectedDiscoveries: this.project({expectedHiddenNeeds, effort, includeDecay: false}).expectedDiscoveries,
+    };
+  }
+
+  /** Candidate efforts, including the effort to reach the local confidence target. */
+  opportunities({expectedHiddenNeeds, target}: {expectedHiddenNeeds: number; target: number}): DetectionEstimate[] {
+    const estimates = this.durations().map(effort => this.estimate({
+      expectedHiddenNeeds, effort, cost: this.setupCost + effort,
     }));
+    const total = this.effortToReach({expectedHiddenNeeds, target});
+    if (Number.isFinite(total) && total > this.setupCost) {
+      estimates.push(this.estimate({expectedHiddenNeeds, effort: total - this.setupCost, cost: total}));
+    }
+    return estimates;
   }
 
   /** Lowest total cost per unit of discovery probability. */
