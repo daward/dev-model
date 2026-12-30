@@ -90,10 +90,10 @@ test('individual waiting preference increases only while unassigned and resets o
   assert.equal(restored.snapshot().effort.idle, 2.25);
 });
 
-test('quarter-hour execution retains people, serial setup, independent review and partial work', () => {
+test('quarter-hour execution retains people, concurrent detection, independent review and partial work', () => {
   const p = config({R:5,T0:60,reviewRequired:true,tDB:2,fDB:1,kDB:5,confidence_decay:.01});
   let concurrent = 0, question = false, review = false, detection = false;
-  let resume, maxSetup=0,maxActive=0;
+  let resume, maxActive=0;
   const result = simulate(p,42,{
     trace:true, budget:1000, checkpoints:Array.from({length:600},(_,i)=>i/2),
     onCheckpoint:(_,snapshot)=>{
@@ -107,8 +107,7 @@ test('quarter-hour execution retains people, serial setup, independent review an
         ...(snapshot.pendingReviews??[]).flatMap(r=>r.assignee===undefined?[]:[r.assignee])];
       for(const progress of Object.values(snapshot.detectionProgress??{}))if(progress){
         assignees.push(...(progress.assignees??[]));
-        if(progress.setupRemaining>1e-9)maxSetup=Math.max(maxSetup,progress.assignees?.length??0);
-        else maxActive=Math.max(maxActive,progress.assignees?.length??0);
+        maxActive=Math.max(maxActive,progress.assignees?.length??0);
       }
       assert.equal(new Set(assignees).size,assignees.length);
       const pending=needs.reduce((n,k)=>n+k.unsubmittedReview.workUnits,0);
@@ -117,7 +116,6 @@ test('quarter-hour execution retains people, serial setup, independent review an
     }
   });
   assert.ok(concurrent>1 && question && review && detection && resume);
-  assert.equal(maxSetup,1);
   assert.ok(maxActive>1);
   assert.equal(result.days*32,Math.round(result.days*32));
   assert.ok(result.events.filter(e=>e.action==='code_review').every(e=>e.author>=0&&e.reviewer>=0&&e.author!==e.reviewer));

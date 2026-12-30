@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {config,simulate,Channel} from '../dist/model.js';
 import {near,simple} from './model-fixtures.mjs';
+import {DetectionChannel} from '../dist/model/detection/index.js';
+import {resolveConfiguration} from '../dist/model/config.js';
 
 test('economic detection default is unchanged and explicit economic is identical',()=>{
  for(const decision_policy of ['legacy','net_value']){
@@ -43,18 +45,25 @@ test('schedule pressure changes valuation without changing ordinary release scor
  const base=config({...simple,R:1,T0:100,reviewRequired:false,thetaI:1,thetaF:10,fD:.25,kD:.9});
  const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1,0,0,0],
   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
- const quote=(configuration,state)=>{
-  let chosen;
-  assert.throws(()=>simulate(configuration,42,{snapshot:state,budget:1/32,checkpoints:[1/32],
-   onCheckpoint:(_,s)=>chosen=s.detectionProgress[Channel.FutureWhat]}),/resource limit/);
-  assert.ok(chosen);
-  return chosen;
+ const quote=(configuration,next)=>{
+  const resolved=resolveConfiguration(configuration);
+  const channel=new DetectionChannel({id:Channel.FutureWhat,configuration:resolved.detection.channels[Channel.FutureWhat],
+    initial:{scope:50,confidenceDeficit:1}});
+  channel.attachExecution({
+    state:{resolutionContext:()=>({exposedWork:50,understoodScope:100}),remainingWork:50,identifiedWork:50},
+    questionFactory:{estimateQuestion:()=>({remainingExpenditure:()=>({now:1,later:1})})},
+    releasePolicy:{releaseSavings:()=>0},readyForRelease:()=>false,codeReview:resolved.codeReview,
+  });
+  if(next!==undefined)channel.restoreSchedule({next,hasSnapshot:true});
+  return {value:channel.economicValue(),duration:channel.assignmentEffort()};
  };
  const due={...base,examination_trigger:'progress',examination_interval:25};
- const waiting={...snapshot,detectionSchedule:{0:4,1:4,3:4,4:4}};
- const ready={...snapshot,detectionSchedule:{0:4,1:2,3:4,4:4}};
- assert.deepEqual(quote(due,waiting),quote(base,snapshot));
- assert.notDeepEqual(quote(due,ready),quote(base,snapshot));
+ const ordinary=quote(base);
+ const waiting=quote(due,4);
+ const ready=quote(due,2);
+ assert.deepEqual(waiting,ordinary);
+ assert.ok(ready.value>ordinary.value);
+ assert.equal(ready.duration,ordinary.duration);
  // When implementation and review are complete, the schedule must not
  // change the remaining mandatory confidence work.
  const release={...snapshot,acceptedWork:100,totalBuiltUnits:100,nextBuildUnit:101,

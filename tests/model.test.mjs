@@ -44,18 +44,18 @@ test('actual scope remains fixed across discovery and resolution',()=>{
  near(r.expenditure.total,r.expenditure.building+r.expenditure.existingDetection+r.expenditure.futureDetection+r.expenditure.resolution+r.expenditure.idle);
 });
 
-test('future detection commits effort using understood scope and detects against actual scope',()=>{
+test('future detection commits a fixed duration and detects against actual scope',()=>{
  const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1,0,0,0],
   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
  const observe=T0=>{
   const p=config({...simple,R:1,T0,reviewRequired:false,world_model:'actual_scope',
-   thetaI:1000,thetaF:.1,fDF:.125});
+   thetaI:1000,thetaF:.1,fDF:.5});
   const observations=[];
-  // Stop after setup and four active intervals, before any session completes.
+  // Observe eight working intervals before the fixed half-day session completes.
   assert.throws(()=>simulate(p,42,{snapshot,budget:.25,checkpoints:[.125,.25],
    onCheckpoint:(checkpoint,state)=>{
     const progress=state.detectionProgress[1];
-    assert.ok(progress);near(progress.setupRemaining,0);
+    assert.ok(progress);
     observations.push({checkpoint,progress,deficit:state.hiddenNeeds[1]});
    }}),/resource limit/);
   assert.equal(observations.length,2);
@@ -63,14 +63,14 @@ test('future detection commits effort using understood scope and detects against
  };
  const [knownSetup,knownWorked]=observe(100);
  const [largerSetup,largerWorked]=observe(120);
- near(knownSetup.progress.effortRemaining,largerSetup.progress.effortRemaining);
+ near(knownSetup.progress.remainingDuration,largerSetup.progress.remainingDuration);
  near(knownSetup.checkpoint.actualRemainingWork,50);
  near(largerSetup.checkpoint.actualRemainingWork,70);
  near(knownWorked.progress.spent-knownSetup.progress.spent,.125);
  near(largerWorked.progress.spent-largerSetup.progress.spent,.125);
  // Both commitments spend the same effort; detection covers less of a larger actual scope.
- near(knownSetup.progress.effortRemaining-knownWorked.progress.effortRemaining,.125);
- near(largerSetup.progress.effortRemaining-largerWorked.progress.effortRemaining,.125);
+ near(knownSetup.progress.remainingDuration-knownWorked.progress.remainingDuration,.125);
+ near(largerSetup.progress.remainingDuration-largerWorked.progress.remainingDuration,.125);
  assert.ok(largerWorked.deficit>knownWorked.deficit);
 });
 

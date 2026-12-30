@@ -15,7 +15,7 @@ export function legacyDetectionEffectiveness(rate: number): number {
 /** Validate the resolved settings before constructing detection channels. */
 export function validateDetectionConfiguration({channels}: DetectionConfig): void {
   for (const id of detectionChannels) {
-    const {implementationDiscoveryWeight, schedule, effectiveness, setupCost, priority} = channels[id];
+    const {implementationDiscoveryWeight, schedule, effectiveness, duration, priority} = channels[id];
     check(Number.isFinite(implementationDiscoveryWeight) &&
         implementationDiscoveryWeight >= 0 && implementationDiscoveryWeight <= 1,
         'invalid implementation discovery weight');
@@ -28,8 +28,8 @@ export function validateDetectionConfiguration({channels}: DetectionConfig): voi
     const name = Object.entries(Channel).find(([, channel]) => channel === id)?.[0];
     check(Number.isFinite(effectiveness) && effectiveness >= 0 && effectiveness <= 1,
         `invalid configuration: ${name} detection effectiveness must be between 0 and 1`);
-    check(Number.isFinite(setupCost) && setupCost >= 0,
-        `invalid configuration: ${name} detection setup cost must be finite and nonnegative`);
+    check(Number.isFinite(duration) && duration >= 0,
+        `invalid configuration: ${name} detection duration must be finite and nonnegative`);
     check(Number.isFinite(priority) && priority > 0,
         `invalid configuration: ${name} detection priority must be finite and positive`);
   }

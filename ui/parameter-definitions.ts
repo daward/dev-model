@@ -53,33 +53,33 @@ export const researchParameterDefinitions = [
     "legacy": "existing_cost",
     "name": "existing_examination_fixed_cost",
     "symbol": "channels[0,2].cost",
-    "label": "Fixed detection setup cost",
-    "description": "Fixed setup effort in person-days for each detection session concerning existing work, before investigative effort."
+    "label": "Detection duration",
+    "description": "Elapsed working days per existing-work detection session; additional participants increase effectiveness, not speed."
   },
   {
     "legacy": "future_cost",
     "name": "future_examination_fixed_cost",
     "symbol": "channels[1,3].cost",
-    "label": "Fixed detection setup cost",
-    "description": "Fixed setup effort in person-days for each detection session concerning future work, before investigative effort."
+    "label": "Detection duration",
+    "description": "Elapsed working days per future-work detection session; additional participants increase effectiveness, not speed."
   },
   {
     "legacy": "existing_rate",
     "name": "existing_examination_effectiveness",
     "symbol": "channels[0,2].rate",
     "label": "Detection effectiveness",
-    "description": "Fraction (0–1) of remaining uncertainty removed in one active person-day examining 200 units of relevant work at complexity 0.5; adjusted for actual size and complexity."
+    "description": "Fraction (0–1) of the confidence deficit removed by one person in a full detection session examining 200 units of relevant work at complexity 0.5; adjusted for actual size and complexity."
   },
   {
     "legacy": "future_rate",
     "name": "future_examination_effectiveness",
     "symbol": "channels[1,3].rate",
     "label": "Detection effectiveness",
-    "description": "Fraction (0–1) of remaining uncertainty removed in one active person-day examining 200 units of relevant work at complexity 0.5; also identifies unknown implementation needs."
+    "description": "Fraction (0–1) of the confidence deficit removed by one person in a full detection session examining 200 units of relevant work at complexity 0.5; also identifies unknown implementation needs."
   }
 ] as const;
 export const parameterLabels: Record<string,string> = Object.fromEntries(researchParameterDefinitions.map(p=>[p.symbol,p.label]));
-export const examinationLabels = {cost:'Fixed detection setup cost',rate:'Detection effectiveness'} as const;
+export const examinationLabels = {cost:'Detection duration',rate:'Detection effectiveness'} as const;
 export const priorityDefinitions = [
  {name:'existing_priority',symbol:'thetaI',label:'Detection priority: existing work'},
  {name:'future_priority',symbol:'thetaF',label:'Detection priority: future work'},

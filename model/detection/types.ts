@@ -4,7 +4,7 @@ export type DetectionTrigger = 'economic' | 'progress' | 'time';
 
 export interface DetectionChannelConfig {
   readonly schedule?: DetectionScheduleConfig;
-  readonly setupCost: number;
+  readonly duration: number;
   readonly effectiveness: number;
   readonly implementationDiscoveryWeight: number;
   readonly priority: number;

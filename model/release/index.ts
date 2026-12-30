@@ -1,6 +1,6 @@
 import {Channel, detectionChannels} from '../common/types.js';
 import {channelRecord} from '../common/channels.js';
-import type {ChannelValues, DetectionEstimate, DetectionReleaseRule, Project} from '../common/types.js';
+import type {ChannelValues, DetectionReleaseRule, Project} from '../common/types.js';
 import type {AlignmentNeed, ReleaseRule, ResolutionContext} from '../common/types.js';
 
 export {ReleaseReport} from './report.js';
@@ -17,9 +17,8 @@ export interface ReleaseConfig {
 interface ReleaseDetectionChannel {
   readonly confidenceDeficit: number;
   readonly ratePerEffort: number;
-  forecastDetection(options: {confidenceDeficit: number; effort: number; includeDecay?: boolean}):
+  forecastDetection(options: {confidenceDeficit: number; duration: number; people: number; includeDecay?: boolean}):
     {remainingConfidenceDeficit: number; expectedDiscoveries: number};
-  confidenceDeficitAfterWaiting(options: {confidenceDeficit: number; effort: number}): number;
   confidenceDeficitAfterDays(options: {confidenceDeficit: number; days: number}): number;
   effortWithoutDecay(options: {confidenceDeficit: number; target: number}): number;
   decayEnabled(): boolean;
@@ -49,7 +48,7 @@ export function combinedDetectionEffort({
   const secondRate = second.ratePerEffort;
   if (firstRate > 0 && secondRate > 0) {
     // Equal marginal costs when both channels are used, bounded by their
-    // current confidence deficits. Also consider paying setup on only one channel.
+    // current confidence deficits.
     const remaining = Math.max(Math.max(0, target - secondDeficit),
         Math.min(firstDeficit, target * secondRate / (firstRate + secondRate)));
     candidates.push(first.effortWithoutDecay({confidenceDeficit: firstDeficit, target: remaining}) +
@@ -128,17 +127,6 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
     return Math.max(existing, future) <= -Math.log(this.configuration.confidenceTarget) + 1e-10;
   }
 
-  /** Target for this channel if its companion's confidence stays unchanged. */
-  detectionTarget(channel: Channel): number {
-    const companion = {
-      [Channel.ExistingWhat]: Channel.ExistingHow,
-      [Channel.ExistingHow]: Channel.ExistingWhat,
-      [Channel.FutureWhat]: Channel.FutureHow,
-      [Channel.FutureHow]: Channel.FutureWhat,
-    } as const;
-    return -Math.log(this.configuration.confidenceTarget) - this.detectionState.channels[companion[channel]].confidenceDeficit;
-  }
-
   /** Reuse the same observed state while competing investments are valued. */
   private releaseState() {
     const {project, channels} = this.detectionState;
@@ -160,45 +148,21 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
     };
   }
 
-  /** Value of the detection obligation removed by each offered investment. */
-  releaseSavings(
-    {
-      channel,
-      estimates,
-      interval,
-    }: {
-      channel: Channel;
-      estimates: readonly DetectionEstimate[];
-      interval?: number;
-    },
-  ): (DetectionEstimate & {releaseSavings: number})[] {
+  /** Savings from a session with fixed duration and a proposed number of people. */
+  releaseSavings({channel, duration, people}: {channel: Channel; duration: number; people: number}): number {
     const {target, deficits, decay, effort: before} = this.releaseState();
     const {channels} = this.detectionState;
-    const after = {...deficits};
-    return estimates.map(estimate => {
-      const {cost, effort} = estimate;
-      const setupCost = cost - effort;
-      for (const id of detectionChannels) {
-        const detection = channels[id];
-        if (interval !== undefined) {
-          // Additional participants work during the same interval, not
-          // additional elapsed time. Apply decay at the common boundary.
-          const deficit = id === channel ? detection.forecastDetection(
-              {confidenceDeficit: deficits[id], effort, includeDecay: false}).remainingConfidenceDeficit : deficits[id];
-          after[id] = decay[id] ? detection.confidenceDeficitAfterDays({confidenceDeficit: deficit, days: interval}) : deficit;
-        } else {
-          // Setup is serial; active effort still uses the historical pooled
-          // rate approximation for longer-run valuation.
-          const afterSetup = decay[id] ? detection.confidenceDeficitAfterDays({confidenceDeficit: deficits[id], days: setupCost}) : deficits[id];
-          after[id] = id === channel
-            ? detection.forecastDetection({confidenceDeficit: afterSetup, effort, includeDecay: decay[id]}).remainingConfidenceDeficit
-            : decay[id] ? detection.confidenceDeficitAfterWaiting({confidenceDeficit: afterSetup, effort}) : afterSetup;
-        }
+    const after = channelRecord(id => {
+      const detection = channels[id];
+      if (id === channel) {
+        return detection.forecastDetection({
+          confidenceDeficit: deficits[id], duration, people, includeDecay: decay[id],
+        }).remainingConfidenceDeficit;
       }
-      const remaining = this.releaseDetectionEffort({deficits: after, target});
-      return {...estimate, releaseSavings: Number.isFinite(before) && Number.isFinite(remaining)
-        ? before - remaining : 0};
+      return decay[id] ? detection.confidenceDeficitAfterDays({confidenceDeficit: deficits[id], days: duration}) : deficits[id];
     });
+    const remaining = this.releaseDetectionEffort({deficits: after, target});
+    return Number.isFinite(before) && Number.isFinite(remaining) ? before - remaining : 0;
   }
 
   private releaseDetectionEffort({deficits, target}: {deficits: ChannelValues<number>; target: number}): number {

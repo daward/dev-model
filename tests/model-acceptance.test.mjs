@@ -9,12 +9,12 @@ import {defaultJob} from '../dist/ui/presets.js';
 import {scenarioConfig} from '../dist/ui/configuration.js';
 
 const goal=-Math.log(.9);
-const channel=(rate,setupCost=0)=>{
+const channel=(rate,duration=1)=>{
   const configuration=resolveConfiguration(config()).detection.channels[Channel.ExistingWhat];
   const detection=new DetectionChannel({
     id: Channel.ExistingWhat,
     initial: {scope:1},
-    configuration: {...configuration, effectiveness:legacyDetectionEffectiveness(rate),questionComplexity:0,setupCost},
+    configuration: {...configuration, effectiveness:legacyDetectionEffectiveness(rate),questionComplexity:0,duration},
   });
   detection.attachExecution({state:{resolutionContext:()=>({exposedWork:1,understoodScope:2})}});
   return detection;
@@ -35,8 +35,33 @@ test('release effort estimate can use both channels without inventing equal indi
   const a=channel(1,.25),b=channel(.5,.25);
   const estimated=combinedDetectionEffort({first:a,second:b,firstDeficit:.4,secondDeficit:.3,target:goal});
   const remaining=goal/3;
-  const expected=.5+Math.log(.4/remaining)+Math.log(.3/(goal-remaining))/.5;
+  const expected=.25*(Math.log(.4/remaining)+Math.log(.3/(goal-remaining))/.5);
   assert.ok(Math.abs(estimated-expected)<1e-10);
+});
+
+test('additional detection participants restore more confidence without shortening the session',()=>{
+  const configuration=resolveConfiguration(config()).detection.channels[Channel.ExistingWhat];
+  for(const count of [1,2,4]){
+    const channel=new DetectionChannel({
+      id:Channel.ExistingWhat, initial:{scope:200,confidenceDeficit:1},
+      configuration:{...configuration,duration:.125,effectiveness:.25,questionComplexity:.5},
+    });
+    channel.attachExecution({
+      state:{fixedScope:false,resolutionContext:()=>({exposedWork:200,understoodScope:200}),unidentifiedWork:0},
+      questionFactory:{discoverQuestion:()=>({})},
+      readyForRelease:()=>true,listeners:[],
+    });
+    let spent=0;
+    const context={spend:effort=>spent+=effort,defer:action=>action(),add:()=>{},log:()=>{}};
+    for(let person=0;person<count;person++)channel.assign({person});
+    for(let interval=0;interval<4;interval++){
+      assert.equal(channel.assignedPeople.length,count);
+      channel.execute({context});
+    }
+    assert.equal(channel.assignedPeople.length,0);
+    assert.ok(Math.abs(spent-count*.125)<1e-10);
+    assert.ok(Math.abs(channel.confidenceDeficit-.75**count)<1e-10);
+  }
 });
 
 test('the ordinary investment queue completes required detection even after implementation is finished',()=>{

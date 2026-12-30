@@ -28,7 +28,7 @@ export interface Config {
   CG: number;
   /** Implementation units built per person-day. */
   kB: number;
-  /** Fraction of the confidence deficit removed by one active person-day at reference scope/complexity. */
+  /** Fraction of the confidence deficit removed by one person in a full detection session at reference scope/complexity. */
   kD: number;
   /** Override of detection effectiveness for existing work. */
   kDI?: number;
@@ -48,11 +48,11 @@ export interface Config {
   fDB?: number;
   /** Independent confidence acquisition effectiveness for learning by doing. */
   kDB?: number;
-  /** Detection setup cost, in person-days. */
+  /** Detection session duration, in working days. */
   fD: number;
-  /** Existing-work detection setup cost override, in person-days. */
+  /** Existing-work detection duration override, in working days. */
   fDI?: number;
-  /** Future-work detection setup cost override, in person-days. */
+  /** Future-work detection duration override, in working days. */
   fDF?: number;
   /** Resolution setup cost, in person-days. */
   fR: number;

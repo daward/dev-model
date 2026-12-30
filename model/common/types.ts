@@ -370,20 +370,8 @@ export interface QuestionSnapshot {
   assignee?: number;
 }
 
-/** An offered amount of detection and its estimated discoveries. */
-export interface DetectionEstimate {
-  readonly effort: number;
-  readonly cost: number;
-  readonly expectedDiscoveries: number;
-}
-
 export interface DetectionReleaseRule {
-  detectionTarget(channel: Channel): number;
-  releaseSavings(options: {
-    channel: Channel;
-    estimates: readonly DetectionEstimate[];
-    interval?: number;
-  }): (DetectionEstimate & {releaseSavings: number})[];
+  releaseSavings(options: {channel: Channel; duration: number; people: number}): number;
 }
 
 /** Whether a discovered need must be resolved before release. */
@@ -447,14 +435,19 @@ export interface ReviewSnapshot {
   unsubmittedReviewOpportunities?: number;
 }
 
-/** Unfinished setup and active effort for a channel's chosen detection session. */
+/** Elapsed time remaining in a detection session, regardless of staffing. */
 export interface DetectionProgress {
-  setupRemaining: number;
-  effortRemaining: number;
+  remainingDuration: number;
   assignees?: number[];
   spent?: number;
   found?: number;
 }
+
+/** Historical snapshots used separate setup and active effort. */
+export type LegacyDetectionProgress = Omit<DetectionProgress, 'remainingDuration'> & {
+  setupRemaining: number;
+  effortRemaining: number;
+};
 
 export interface DetectionPolicyState {
   next: number;
@@ -492,7 +485,7 @@ export interface Snapshot extends ReviewSnapshot {
   detectionSchedule?: Partial<ChannelValues<number>>;
   /** Legacy shared-period snapshots can still be restored. */
   examinationPolicyState?: DetectionPolicyState;
-  detectionProgress?: Partial<ChannelValues<DetectionProgress>>;
+  detectionProgress?: Partial<ChannelValues<DetectionProgress | LegacyDetectionProgress>>;
   people?: PersonSnapshot[];
 }
 

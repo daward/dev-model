@@ -98,7 +98,7 @@ export function resolveConfiguration({
     const what = channel === Channel.ExistingWhat || channel === Channel.FutureWhat;
     return {
       schedule,
-      setupCost: settings[channel]?.cost
+      duration: settings[channel]?.cost
           ?? (existing ? fDI : fDF) ?? fD,
       effectiveness: settings[channel]?.rate
           ?? (existing ? kDI : kDF) ?? kD,
