@@ -5,6 +5,7 @@ import {hasFixedScope} from './legacy-config.js';
 import type {Config} from './legacy-config.js';
 import type {ProjectConfig} from './project.js';
 import type {ImplementationConfig, ResolutionConfig} from './alignment-needs/index.js';
+import {validateDetectionConfiguration} from './detection/index.js';
 import type {
   CodeReviewConfig,
   DetectionConfig,
@@ -119,10 +120,12 @@ export function resolveConfiguration({
       buildingRate: implementation.buildingRate,
     };
   });
+  const detection = {channels};
+  validateDetectionConfiguration(detection);
   return {
     project,
     implementation,
-    detection: {channels},
+    detection,
     resolution,
     codeReview,
     release: {

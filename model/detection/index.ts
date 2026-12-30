@@ -10,5 +10,5 @@ export {CodeReview, reviewCost, validateReviewConfiguration} from './code-review
 export type {ReviewExecution} from './code-review.js';
 export {DetectionChannel, createDetectionChannels} from './channel.js';
 export type {DetectionExecution} from './channel.js';
-export {legacyDetectionEffectiveness} from './configuration.js';
+export {legacyDetectionEffectiveness, validateDetectionConfiguration} from './configuration.js';
 export {DetectionReport, ReviewReport} from './report.js';

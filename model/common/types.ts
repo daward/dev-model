@@ -455,7 +455,6 @@ export interface ReviewSnapshot {
 export interface DetectionProgress {
   setupRemaining: number;
   effortRemaining: number;
-  implementationDiscovery?: boolean;
   assignees?: number[];
   spent?: number;
   found?: number;
