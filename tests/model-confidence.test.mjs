@@ -6,20 +6,20 @@ import {migrateEnvironment} from '../dist/ui/configuration.js';
 
 import {near,simple} from './model-fixtures.mjs';
 
-test('combined decay includes waiting',()=>{const r=simulate(config({...simple,tDB:3,confidence_decay:.01}),1,{trace:true});let n=0;for(const [i,e] of r.events.entries())if(e.action==='wait_review'){n++;const prev=r.events[i-1];near(e.existingConfidence/prev.existingConfidence,Math.exp(-.01*simple.R/10*e.duration));near(e.futureConfidence/prev.futureConfidence,Math.exp(-.01*simple.R/10*e.duration));}assert.ok(n>0);});
+test('combined decay includes waiting',()=>{const r=simulate(config({...simple,tDB:3,confidence_decay:.01}),1,{trace:true});let n=0;for(const [i,e] of r.events.entries())if(e.action==='wait_review'){n++;const prev=r.events[i-1];near(e.existingConfidence/prev.existingConfidence,Math.exp(-.01*Math.sqrt(simple.R/10)*e.duration));near(e.futureConfidence/prev.futureConfidence,Math.exp(-.01*Math.sqrt(simple.R/10)*e.duration));}assert.ok(n>0);});
 
 test('equal what/how weights and retired allocation migration',()=>{const env=migrateEnvironment({howShare:.2});assert.ok(!('howShare' in env));const r=simulate(config({...simple,betaB:0}),1,{trace:true});near(r.events[0].existingWhatConfidence,.9);near(r.events[0].existingHowConfidence,.9);near(r.events[0].futureWhatConfidence,.9);near(r.events[0].futureHowConfidence,.9);});
 
-test('one exponential decay rate scales linearly with team size equally across channels',()=>{for(const R of [2,5,10,20]){const r=simulate(config({...simple,R,tDB:3,confidence_decay:.01}),1,{trace:true});let n=0;for(const [i,e] of r.events.entries())if(e.action==='wait_review'){n++;const prev=r.events[i-1];for(const k of ['existingWhatConfidence','existingHowConfidence','futureWhatConfidence','futureHowConfidence'])near(e[k]/prev[k],Math.exp(-.005*R/10*e.duration));}assert.ok(n>0);}});
+test('one exponential decay rate reflects sublinear team exposure equally across channels',()=>{for(const R of [2,5,10,20]){const r=simulate(config({...simple,R,tDB:3,confidence_decay:.01}),1,{trace:true});let n=0;for(const [i,e] of r.events.entries())if(e.action==='wait_review'){n++;const prev=r.events[i-1];for(const k of ['existingWhatConfidence','existingHowConfidence','futureWhatConfidence','futureHowConfidence'])near(e[k]/prev[k],Math.exp(-.005*Math.sqrt(R/10)*e.duration));}assert.ok(n>0);}});
 
-test('effective decay doubles with team size while decay per person-day is constant',()=>{for(const R of [2,5,10,20]){near(effectiveConfidenceDecay({confidence_decay:.025,R}),.025*R/10);near(effectiveConfidenceDecay({confidence_decay:.025,R})/R,.0025);near(effectiveConfidenceDecay({confidence_decay:0,R}),0);}});
+test('team exposure doubles when team size quadruples without changing environmental decay',()=>{for(const R of [2,5,10,20]){near(effectiveConfidenceDecay({confidence_decay:.025,R}),.025*Math.sqrt(R/10));near(effectiveConfidenceDecay({confidence_decay:.025,R:4*R}),2*effectiveConfidenceDecay({confidence_decay:.025,R}));near(effectiveConfidenceDecay({confidence_decay:0,R}),0);}});
 
 test('action-dependent decay increases existing-what risk during building only to the extent future what is uncertain',()=>{
  const p=config({...simple,reviewRequired:false,CG:.5,confidence_decay:.025,thetaI:1000,thetaF:1000,action_dependent_decay:true});
  for(const CF0 of [1,.81,.04]){
   const r=simulate({...p,CF0},1,{trace:true,budget:1000}),e=r.events.find(e=>e.action==='build');
   assert.equal(e.action,'build');
-  const a=.025/20*e.expenditure, extra=a+Math.sqrt(CF0)*Math.expm1(-a);
+  const a=.025*Math.sqrt(p.R/10)/(2*p.R)*e.expenditure, extra=a+Math.sqrt(CF0)*Math.expm1(-a);
   near(e.existingWhatConfidence,Math.sqrt(p.CI0)*Math.exp(-a-extra));
   near(e.existingHowConfidence,Math.sqrt(p.CI0)*Math.exp(-a));
   near(e.futureWhatConfidence,Math.sqrt(CF0)*Math.exp(-a));
@@ -32,7 +32,7 @@ test('resolution adds the same action-dependent decay without creating new quest
  const snapshot={acceptedWork:5,understoodScope:10,hiddenNeeds:[.1,1,0,.1,.1],expenditure:0,knownNeeds:[{channel:1,resolutionWork:1,scopeCorrection:0,severity:0}],totalBuiltUnits:0,nextBuildUnit:1};
  const r=simulate(p,1,{snapshot,trace:true,budget:1000}),e=r.events[1];
  assert.equal(e.action,'resolve');assert.equal(e.acceptedWork,5);assert.equal(e.understoodScope,10);
- const a=.025/20*e.expenditure,extra=a+Math.exp(-1)*Math.expm1(-a);
+ const a=.025*Math.sqrt(p.R/10)/(2*p.R)*e.expenditure,extra=a+Math.exp(-1)*Math.expm1(-a);
  near(e.existingWhatConfidence,Math.exp(-.1-a-extra));near(e.existingHowConfidence,Math.exp(-.1-a));
  near(e.futureWhatConfidence,Math.exp(-1-a));
 });
@@ -45,7 +45,7 @@ test('examination, code review and waiting do not incur action-dependent decay',
   if(i===0)continue;
   const prev=r.events[i-1];
   if(e.action==='wait_review'||e.action==='code_review'||(e.action==='review'&&e.channel!==0)){
-   seen.add(e.action);near(e.existingWhatConfidence/prev.existingWhatConfidence,Math.exp(-.025*p.R/20*(e.day-prev.day)));
+   seen.add(e.action);near(e.existingWhatConfidence/prev.existingWhatConfidence,Math.exp(-.025*Math.sqrt(p.R/10)/2*(e.day-prev.day)));
   }
  }
  for(const action of ['wait_review','code_review','review'])assert.ok(seen.has(action),action);

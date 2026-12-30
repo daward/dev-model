@@ -101,7 +101,7 @@ export const defaults: Readonly<Config> = Object.freeze({
   CF0: null,
   CG: .9,
   kB: 1,
-  kD: .25,
+  kD: .4,
   kR: 1,
   betaB: .05,
   fD: 4,

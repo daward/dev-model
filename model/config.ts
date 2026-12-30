@@ -26,11 +26,11 @@ export interface ModelConfiguration {
   readonly release: ReleaseConfig;
 }
 
-/** The confidence decay parameter is referenced to a ten-person team. */
+/** Exposure grows sublinearly with team size, normalized to ten people. */
 export function effectiveConfidenceDecay(
   {confidence_decay, R}: Pick<Config, 'confidence_decay' | 'R'>,
 ): number {
-  return confidence_decay * R / 10;
+  return confidence_decay * Math.sqrt(R / 10);
 }
 
 /** Translate the saved configuration once, before it enters the model. */
