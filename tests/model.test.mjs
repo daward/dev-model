@@ -27,7 +27,25 @@ test('wrong what and how decisions invalidate actual work according to their own
  }
 });
 
-test('resolution work depends only on appropriate complexity and relevant size',()=>{const resolutionWork=(p,j,size)=>(createNeedFactory(p,0).estimateQuestion({source: j,size}).cost()-p.fR)*p.kR;const p=config({requirements_complexity:0,code_complexity:1});for(const j of [0,1])near(resolutionWork(p,j,100),1);for(const j of [2,3,4])near(resolutionWork(p,j,100),100);near(resolutionWork(p,3,0),0);near(resolutionWork(config({code_complexity:.5}),3,100),10);const env=migrateEnvironment({c_range:[1,2],c_range_B:[1,2],channels:[{resolution:[1,2]},{},{},{}]});assert.ok(!('c_range' in env)&&!('c_range_B' in env)&&!('channels' in env));});
+test('expected resolution work is half the complexity-adjusted relevant size',()=>{const resolutionWork=(p,j,size)=>(createNeedFactory(p,0).estimateQuestion({source: j,size}).cost()-p.fR)*p.kR;const p=config({requirements_complexity:0,code_complexity:1});for(const j of [0,1])near(resolutionWork(p,j,100),.5);for(const j of [2,3,4])near(resolutionWork(p,j,100),50);near(resolutionWork(p,3,0),0);near(resolutionWork(config({code_complexity:.5}),3,100),5);const env=migrateEnvironment({c_range:[1,2],c_range_B:[1,2],channels:[{resolution:[1,2]},{},{},{}]});assert.ok(!('c_range' in env)&&!('c_range_B' in env)&&!('channels' in env));});
+
+test('discovered question research work is sampled once independently of severity',()=>{
+ const p=config({requirements_complexity:.5,code_complexity:.5,fR:.25,kR:1});
+ const factory=createNeedFactory(p,0);
+ const make=(severityDraw,difficulty)=>factory.discoverQuestion({
+  source:0,
+  rng:{random:()=>severityDraw,uniform:(min,max)=>min+(max-min)*difficulty},
+  context:{exposedWork:100,understoodScope:100},
+ });
+ const mild=make(.99,.25),severe=make(.1,.25),difficult=make(.99,.75);
+ near(mild.cost(),2.75);
+ near(severe.cost(),mild.cost());
+ near(difficult.cost(),7.75);
+ assert.equal(mild.snapshot().severity,0);
+ assert.ok(severe.snapshot().severity>0);
+ near(factory.restoreQuestions({snapshots:[difficult.snapshot()]})[0].cost(),difficult.cost());
+ near(factory.estimateQuestion({source:0,size:100}).cost(),5.25);
+});
 
 test('one scope magnitude scales expected absolute scope changes in every channel',()=>{for(const j of [0,1,2,3,4]){const normal=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:1})).resolution,source: j}),large=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:2})).resolution,source: j}),zero=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:0})).resolution,source: j});near(large.expectedAbsoluteScopeCorrection,normal.expectedAbsoluteScopeCorrection*2);near(zero.expectedAbsoluteScopeCorrection,0);near(large.consequenceProbability,normal.consequenceProbability);}});
 

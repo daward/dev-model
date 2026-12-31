@@ -131,7 +131,7 @@ export function createQuestionFactory(
         channel: source,
         severity,
         scopeCorrection,
-        resolutionWork: affectedWork({size, complexity}),
+        resolutionWork: rng.uniform(0, affectedWork({size, complexity})),
         ...(!isExisting(channel) ? {futureExposure: {
           exposedWork, remainingWork: Math.max(0, understoodScope - exposedWork),
         }} : {}),
@@ -145,7 +145,7 @@ export function createQuestionFactory(
         scopeCorrection: 0,
         // Hypothetical questions are not yet actionable commitments.
         urgency: 0,
-        resolutionWork: affectedWork(
+        resolutionWork: 0.5 * affectedWork(
             {size, complexity: channels[channelOf(source)].questionComplexity}),
       });
     },
