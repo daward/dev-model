@@ -28,7 +28,18 @@ test('empirical Agile process preset preserves team capabilities',()=>{const env
 
 test('four independent playground preset categories round trip and do not change other categories',()=>{const e=defaultEnvironment(),s=presetScenario('test');for(const k of categories){const before=Object.fromEntries(categories.map(c=>[c,values(c,s,e)]));const [name,p]=Object.entries(builtInPresets[k])[0];apply(k,s,p);assert.equal(matchingPreset(k,s,e,builtInPresets),name);for(const c of categories.filter(x=>x!==k))assert.deepEqual(values(c,s,e),before[c]);}const restored=migrateScenario(JSON.parse(JSON.stringify(s)));assert.deepEqual(scenarioConfig({environment:e,size:200,people:10},restored),scenarioConfig({environment:e,size:200,people:10},s));});
 
-test('scenario environment and codebase are independent and project is shared',()=>{const e=defaultEnvironment(),a=presetScenario('a'),b=presetScenario('b');apply('Environment',b,builtInPresets.Environment.Chaotic);apply('Codebase',b,builtInPresets.Codebase['Intricate monolith']);const j={environment:e,size:250,people:8};const pa=scenarioConfig(j,a),pb=scenarioConfig(j,b);assert.equal(pa.confidence_decay,.025);assert.equal(pb.confidence_decay,.1);assert.equal(pa.code_complexity,.5);assert.equal(pb.code_complexity,1);assert.equal(pa.T0,pb.T0);assert.equal(pa.R,pb.R);});
+test('scenario environment and codebase are independent and project is shared',()=>{const e=defaultEnvironment(),a=presetScenario('a'),b=presetScenario('b');apply('Environment',b,builtInPresets.Environment.Chaotic);apply('Codebase',b,builtInPresets.Codebase['Intricate monolith']);const j={environment:e,size:250,people:8};const pa=scenarioConfig(j,a),pb=scenarioConfig(j,b);assert.equal(pa.confidence_decay,.025);assert.equal(pb.confidence_decay,.1);assert.equal(pa.code_complexity,.4);assert.equal(pa.requirements_complexity,.4);assert.equal(pb.code_complexity,1);assert.equal(pa.T0,pb.T0);assert.equal(pa.R,pb.R);});
+
+test('default model and Monolith preset share density and complexity',()=>{
+ const p=config(),environment=defaultEnvironment(),s=presetScenario('Default');
+ const cp=scenarioConfig({environment,size:200,people:10},s);
+ for(const settings of [p,environment,cp]){
+  assert.equal(settings.density,.1);
+  assert.equal(settings.requirements_complexity,.4);
+  assert.equal(settings.code_complexity,.4);
+  assert.equal(settings.confidence_decay,.025);
+ }
+});
 
 test('defaults to strict release, fixed scope, action-dependent decay and build risk transfer',()=>{
  const p=config();assert.equal(p.release_rule,'strict');assert.equal(p.world_model,'fixed_scope');assert.equal(p.action_dependent_decay,true);assert.equal(p.risk_transfer_on_build,true);

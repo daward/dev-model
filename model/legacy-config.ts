@@ -118,8 +118,8 @@ export const defaults: Readonly<Config> = Object.freeze({
   risk_transfer_on_build: true,
   release_rule: 'strict',
   build_variability: 0,
-  requirements_complexity: .5,
-  code_complexity: .5
+  requirements_complexity: .4,
+  code_complexity: .4
 });
 export const config = (overrides: Partial<Config> = {}): Config => {
   const result = { ...defaults, ...overrides };

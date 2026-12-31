@@ -35,7 +35,7 @@ function capability(kind:'Junior'|'Senior'|'Continuously aligned'):Capability{
 }
 export const builtInPresets:PresetLibrary={
  Environment:{Stable:{...normal,confidence_decay:.005,scope_change_magnitude:.5},Normal:normal,Chaotic:{...normal,confidence_decay:.1,scope_change_magnitude:2}},
- Codebase:{'Intricate monolith':{requirements_complexity:.8,code_complexity:1,density:base.density},Monolith:{requirements_complexity:.5,code_complexity:.5,density:base.density},'Microservice ecosystem':{requirements_complexity:.65,code_complexity:.5,density:base.density},'Microservice product':{requirements_complexity:.25,code_complexity:.25,density:base.density}},
+ Codebase:{'Intricate monolith':{requirements_complexity:.8,code_complexity:1,density:base.density},Monolith:{requirements_complexity:base.requirements_complexity,code_complexity:base.code_complexity,density:base.density},'Microservice ecosystem':{requirements_complexity:.65,code_complexity:.5,density:base.density},'Microservice product':{requirements_complexity:.25,code_complexity:.25,density:base.density}},
  Process:{Agile:scheduledProcess('Agile','time',10),'Agile (10-day cycle)':scheduledProcess('Agile','time',10),'Economic Agile':process('Agile'),Waterfall:scheduledProcess('Waterfall','progress',25),'Waterfall (25% progress)':scheduledProcess('Waterfall','progress',25),'Economic Waterfall':process('Waterfall'),TSP:process('TSP')},
  Capabilities:{Junior:capability('Junior'),Senior:capability('Senior'),'Continuously aligned':capability('Continuously aligned')}
 };
