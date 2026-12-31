@@ -215,6 +215,8 @@ svg text.report-term:hover{fill:#155c51}
 
 /* Shared Cartesian chart layout: titles above evidence, y axis on the left,
    x axis below the tick labels. Native SVG marks and HTML bar variants share it. */
+.chart-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media(max-width:800px){.chart-pair{grid-template-columns:minmax(0,1fr);gap:4px}}
 .report-slide .axis-chart{margin:14px 0 10px;min-width:0;max-width:100%}
 .story-frame .chart-title{font-size:16px;line-height:1.3;font-weight:700;color:#193b36;margin:0 0 8px;text-align:center}
 .story-frame .batching-chart .chart-title{line-height:1.25;margin-bottom:4px}
