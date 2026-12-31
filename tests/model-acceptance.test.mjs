@@ -110,7 +110,7 @@ test('release does not wait for an assigned detection session, but still resolve
 });
 
 
-test('urgent resolution preserves its research commitment and returns skipped research to the affected channels',()=>{
+test('urgency changes during a restored resolution and only unperformed research affects confidence',()=>{
   const {resolution,detection}=resolveConfiguration(config({R:10,fR:.25,kR:1,density:.025,confidence_decay:0,action_dependent_decay:false}));
   const channels=createDetectionChannels({configuration:detection});
   const state={
@@ -140,11 +140,23 @@ test('urgent resolution preserves its research commitment and returns skipped re
   [question]=factory.restoreQuestions({snapshots:[snapshot]});
   question.assign({person:0,restored:true});
   near(question.cost(),1);
-  for(let i=0;i<32;i++)question.execute({context,effort:1/32});
-  near(paid,1.25);
-  near(events.at(-1).details.skippedResearch,9);
-  near(channels[Channel.ExistingWhat].confidenceDeficit,.025/2*4.5);
-  near(channels[Channel.FutureWhat].confidenceDeficit,.025/2*4.5);
+  question.updateEconomicValue(1/4);
+  near(snapshotQuestion(question).urgency,0);
+  near(question.cost(),10);
+  for(let i=0;i<64;i++)question.execute({context,effort:1/32});
+  near(paid,2.25);
+  state.openImplementationCount=0;
+  question.updateEconomicValue(2.25);
+  near(snapshotQuestion(question).urgency,.9);
+  assert.deepEqual(question.assignedPeople,[0]);
+  near(question.cost(),0);
+  question.execute({context});
+  assert.deepEqual(question.assignedPeople,[]);
+  near(paid,2.25);
+  near(events.at(-1).details.cost,2.25);
+  near(events.at(-1).details.skippedResearch,8);
+  near(channels[Channel.ExistingWhat].confidenceDeficit,.025/2*4);
+  near(channels[Channel.FutureWhat].confidenceDeficit,.025/2*4);
   near(channels[Channel.ExistingHow].confidenceDeficit,0);
   near(channels[Channel.FutureHow].confidenceDeficit,0);
 });

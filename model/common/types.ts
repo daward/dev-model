@@ -368,7 +368,7 @@ export interface QuestionSnapshot {
   resolutionWork: number;
   scopeCorrection: number;
   severity: number;
-  /** Urgency fixed when resolution begins; absent for unassigned or legacy questions. */
+  /** Most recent urgency during resolution; absent for unassigned or legacy questions. */
   urgency?: number;
   /** Observed boundary when a future-work question was discovered. */
   futureExposure?: {exposedWork: number; remainingWork: number};

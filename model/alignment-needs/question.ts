@@ -241,7 +241,10 @@ class Question implements EstimatedQuestion {
 
   /** Pressure to decide grows with the shortage of independent actionable work. */
   private get urgency(): number {
-    if (this.data.urgency !== undefined) return this.data.urgency;
+    return this.data.urgency ?? this.projectUrgency;
+  }
+
+  private get projectUrgency(): number {
     if (!this.execution) return 0;
     const {openQuestionCount, openImplementationCount, pendingReviewCount} = this.execution.state;
     const needs = Math.max(1, openQuestionCount + openImplementationCount + pendingReviewCount);
@@ -263,7 +266,7 @@ class Question implements EstimatedQuestion {
   /** Attribute the skipped research to the subject of the decision at resolution.
    * For future questions, work built since discovery is now existing exposure. */
   private unresearchedWork({exposedWork, understoodScope}: ResolutionContext): Partial<ChannelValues<number>> {
-    const amount = Math.max(0, this.resolutionCost - this.plannedCost) * this.configuration.resolutionRate;
+    const amount = Math.max(0, this.resolutionCost - (this.data.spent ?? 0)) * this.configuration.resolutionRate;
     if (amount <= 1e-9) return {};
     if (isExisting(this.channel)) return {[this.channel]: amount};
     const {futureExposure} = this.data;
@@ -319,7 +322,9 @@ class Question implements EstimatedQuestion {
     return {kind: 'question', channel: this.channel};
   }
 
-  updateEconomicValue(_day: number): void {}
+  updateEconomicValue(_day: number): void {
+    if (this.data.assignee !== undefined) this.data.urgency = this.projectUrgency;
+  }
 
   assignmentEffort(): number {
     return this.cost();
@@ -371,9 +376,9 @@ class Question implements EstimatedQuestion {
         channel: this.source,
         n: appliedCorrection,
         invalidatedWork: resolution.implementationInvalidated,
-        ...(execution.tracksActualScope ? {cost: this.plannedCost} : {}),
+        ...(execution.tracksActualScope ? {cost: this.data.spent ?? 0} : {}),
         urgency: this.urgency, fullCost: this.resolutionCost,
-        skippedResearch: Math.max(0, this.resolutionCost - this.plannedCost) * this.configuration.resolutionRate,
+        skippedResearch: Math.max(0, this.resolutionCost - (this.data.spent ?? 0)) * this.configuration.resolutionRate,
       }});
     });
   }
