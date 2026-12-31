@@ -8,7 +8,7 @@ for(const path of ['dist/model.js','dist/ui/configuration.js','dist/ui/parameter
  const dir=path.slice(0,path.lastIndexOf('/'));mkdirSync(join(dest,dir),{recursive:true});cpSync(path,join(dest,path));
 }
 cpSync('dist/model',join(dest,'dist/model'),{recursive:true});
-const p=JSON.parse(readFileSync('package.json','utf8'));writeFileSync(join(dest,'package.json'),JSON.stringify({private:true,type:'module',dependencies:p.dependencies}));
+const p=JSON.parse(readFileSync('package.json','utf8'));writeFileSync(join(dest,'package.json'),JSON.stringify({private:true,type:'module',version:p.version,dependencies:p.dependencies}));
 if(existsSync('package-lock.json')){
  // Preserve the original lockfile and let npm reconcile the reduced manifest.
  cpSync('package-lock.json',join(dest,'package-lock.json'));

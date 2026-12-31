@@ -1,4 +1,5 @@
 import {simulate} from '../dist/model.js';
+import {readFileSync} from 'node:fs';
 import {defaultEnvironment, newScenario, scenarioConfig, capabilityPresets, strategies} from '../dist/ui/configuration.js';
 import {activityTrace,bucketActivity,activities} from '../dist/ui/activity.js';
 import {z} from 'zod';
@@ -178,7 +179,8 @@ function runResearchSimulation(configuration,seed,options){
   }));
 }
 
-const version='0.28.0', revision=process.env.MODEL_REVISION??'0.28.0', baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
+const {version}=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+const revision=process.env.MODEL_REVISION??version, baseUrl='http://dev-model-dward.s3-website-us-east-1.amazonaws.com';
 const finite=(min,max)=>z.number().finite().min(min).max(max);
 const priority=finite(.01,10);
 const channelCapability=z.object({cost:finite(0,100).optional(),rate:finite(0,1).optional()}).strict();

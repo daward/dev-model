@@ -30,7 +30,7 @@ test('four independent playground preset categories round trip and do not change
 
 test('scenario environment and codebase are independent and project is shared',()=>{const e=defaultEnvironment(),a=presetScenario('a'),b=presetScenario('b');apply('Environment',b,builtInPresets.Environment.Chaotic);apply('Codebase',b,builtInPresets.Codebase['Intricate monolith']);const j={environment:e,size:250,people:8};const pa=scenarioConfig(j,a),pb=scenarioConfig(j,b);assert.equal(pa.confidence_decay,.025);assert.equal(pb.confidence_decay,.1);assert.equal(pa.code_complexity,.4);assert.equal(pa.requirements_complexity,.4);assert.equal(pb.code_complexity,1);assert.equal(pa.T0,pb.T0);assert.equal(pa.R,pb.R);});
 
-test('default model and Monolith preset share density and complexity',()=>{
+test('default codebase matches model defaults while Monolith retains its complexity',()=>{
  const p=config(),environment=defaultEnvironment(),s=presetScenario('Default');
  const cp=scenarioConfig({environment,size:200,people:10},s);
  for(const settings of [p,environment,cp]){
@@ -39,6 +39,10 @@ test('default model and Monolith preset share density and complexity',()=>{
   assert.equal(settings.code_complexity,.4);
   assert.equal(settings.confidence_decay,.025);
  }
+ apply('Codebase',s,builtInPresets.Codebase.Monolith);
+ const monolith=scenarioConfig({environment,size:200,people:10},s);
+ assert.equal(monolith.requirements_complexity,.5);
+ assert.equal(monolith.code_complexity,.5);
 });
 
 test('defaults to strict release, fixed scope, action-dependent decay and build risk transfer',()=>{
