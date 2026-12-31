@@ -26,6 +26,11 @@ for(const trigger of ['progress','time']){
   for(const channel of [0,1,3,4]){
    const milestones=events.filter(e=>e.channel===channel);
    assert.ok(milestones.length>1);
+   if(trigger==='progress'&&(channel===Channel.ExistingWhat||channel===Channel.ExistingHow)){
+    assert.ok(milestones[0].milestone>=p.examination_interval);
+   } else {
+    assert.equal(milestones[0].milestone,0);
+   }
    for(const [i,e] of milestones.entries()){
     assert.ok(i===0||e.milestone>milestones[i-1].milestone);
     near(e.milestone/p.examination_interval,Math.round(e.milestone/p.examination_interval));
@@ -86,7 +91,7 @@ test('scheduled snapshot preserves each channel milestone and resumes independen
  simulate(p,42,{budget:5000,checkpoints:Array.from({length:100},(_,i)=>i+1),
   onCheckpoint:(_,s)=>{
    const milestones=Object.values(s.detectionSchedule);
-   if(!resumed&&milestones.some(n=>n>0)&&milestones.some(n=>n===0))resumed=s;
+   if(!resumed&&milestones.some(n=>n>1)&&milestones.some(n=>n===1))resumed=s;
   }});
  assert.ok(resumed);
  let restored;

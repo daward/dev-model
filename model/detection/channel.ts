@@ -46,7 +46,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   private progress?: DetectionProgress;
   readonly id: Channel;
   private readonly configuration: DetectionChannelConfig;
-  private nextMilestone = 0;
+  private nextMilestone: number;
   private scheduledSessions = 0;
   private readonly rate: number;
   private readonly dailyDecay: number;
@@ -103,6 +103,8 @@ export class DetectionChannel implements ChannelContract, Investment {
       this.implementationRandom = new Random(seedOf(seed, 1000037, implementation));
     }
     this.id = id;
+    // Progress-based reviews of existing work start at the first nonzero milestone.
+    this.nextMilestone = this.schedule.trigger === 'progress' && isExisting(id) ? 1 : 0;
     this.rate = -Math.log1p(-Math.min(1 - Number.EPSILON, effectiveness))
         * DETECTION_REFERENCE_SIZE;
     this.dailyDecay = this.share * dailyDecay;
@@ -343,7 +345,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     check(!hasSnapshot || (restored !== undefined &&
         Number.isSafeInteger(restored) && restored >= 0),
         'scheduled examination snapshot requires policy state');
-    this.nextMilestone = restored ?? 0;
+    this.nextMilestone = Math.max(this.nextMilestone, restored ?? 0);
   }
 
   snapshotSchedule(): number | undefined {
