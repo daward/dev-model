@@ -459,7 +459,11 @@ export class DetectionChannel implements ChannelContract, Investment {
     if (!execution || !(this.ratePerEffort > 0)) return -Infinity;
     const requiredForRelease = execution.readyForRelease();
     if (!requiredForRelease && this.scope <= 1e-9) return -Infinity;
-    const value = this.valueOfAdditionalPerson({duration: this.assignmentEffort(), people: 0});
+    let value = this.valueOfAdditionalPerson({duration: this.assignmentEffort(), people: 0});
+    if (!requiredForRelease && !this.progress && this.schedule.trigger !== 'economic') {
+      const project = execution.state.resolutionContext();
+      if (this.duePeriod(project)) value += project.understoodScope / this.configuration.buildingRate;
+    }
     if (!requiredForRelease && this.needsImplementationDiscovery &&
         this.configuration.implementationDiscoveryWeight > 0 && value <= 0) return 0;
     return value;
@@ -548,9 +552,7 @@ export class DetectionChannel implements ChannelContract, Investment {
       expectedDiscoveries: expected(people + 1) - expected(people),
       releaseSavings: savings(people + 1) - (people > 0 ? savings(people) : 0),
       cost: duration,
-      valuePerDiscovery: requiredForRelease ? 0 : this.valuePerDiscovery({
-        project: state.resolutionContext(), startingSession: people === 0,
-      }),
+      valuePerDiscovery: requiredForRelease ? 0 : this.valuePerDiscovery(state.resolutionContext()),
       requiredForRelease,
     });
   }
@@ -569,11 +571,8 @@ export class DetectionChannel implements ChannelContract, Investment {
         : expectedDiscoveries * valuePerDiscovery + releaseSavings - this.configuration.priority * cost;
   }
 
-  /** Expected savings from discovery now rather than later. Scheduling favors
-   * starting a session, not adding participants to an already committed session. */
-  private valuePerDiscovery({
-    project, startingSession,
-  }: {project: ResolutionContext; startingSession: boolean}): number {
+  /** Expected savings from discovery now rather than later. */
+  private valuePerDiscovery(project: ResolutionContext): number {
     const {questionFactory} = this.execution!;
     const {understoodScope} = project;
     const scopeLater = isExisting(this.id) || this.configuration.riskTransfersOnBuild
@@ -581,10 +580,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     const early = questionFactory.estimateQuestion({source: this.id, size: this.scope}).remainingExpenditure(project);
     const late = questionFactory.estimateQuestion({source: this.id, size: scopeLater}).remainingExpenditure(project);
     const detectingNow = Math.min(early.now, early.later);
-    const saved = Math.max(0, this.costOfWaiting({project, waiting: late.later}) - detectingNow);
-    const scheduled = startingSession && this.duePeriod(project)
-        ? understoodScope / this.configuration.buildingRate : 0;
-    return saved + scheduled;
+    return Math.max(0, this.costOfWaiting({project, waiting: late.later}) - detectingNow);
   }
 
   private costOfWaiting(

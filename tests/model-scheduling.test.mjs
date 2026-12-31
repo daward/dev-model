@@ -45,10 +45,10 @@ test('schedule pressure favors starting a session but leaves additional particip
  const base=config({...simple,R:1,T0:100,reviewRequired:false,thetaI:1,thetaF:10,fD:.25,kD:.9});
  const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1,0,0,0],
   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
- const quote=(configuration,next)=>{
+ const quote=(configuration,next,confidenceDeficit=1)=>{
   const resolved=resolveConfiguration(configuration);
   const channel=new DetectionChannel({id:Channel.FutureWhat,configuration:resolved.detection.channels[Channel.FutureWhat],
-    initial:{scope:50,confidenceDeficit:1}});
+    initial:{scope:50,confidenceDeficit}});
   channel.attachExecution({
     state:{resolutionContext:()=>({exposedWork:50,understoodScope:100}),remainingWork:50,identifiedWork:50},
     questionFactory:{estimateQuestion:()=>({remainingExpenditure:()=>({now:1,later:1})})},
@@ -64,7 +64,10 @@ test('schedule pressure favors starting a session but leaves additional particip
  const waiting=quote(due,4);
  const ready=quote(due,2);
  assert.deepEqual(waiting,ordinary);
- assert.ok(ready.value>ordinary.value);
+ near(ready.value-ordinary.value,100/base.kB);
+ const noDiscoveries=quote(base,undefined,0),scheduledNoDiscoveries=quote(due,2,0);
+ near(scheduledNoDiscoveries.value-noDiscoveries.value,100/base.kB);
+ assert.equal(scheduledNoDiscoveries.additionalValue,noDiscoveries.additionalValue);
  assert.equal(ready.duration,ordinary.duration);
  assert.equal(ready.additionalValue,ordinary.additionalValue);
  // When implementation and review are complete, the schedule must not
