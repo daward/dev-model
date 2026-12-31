@@ -171,3 +171,32 @@ test('sufficient actionable work or severe consequences retain full research; fe
   assert.ok(Math.abs(channels[Channel.ExistingHow].confidenceDeficit-.1125)<1e-9);
   for(const id of [Channel.ExistingWhat,Channel.FutureWhat,Channel.FutureHow])assert.equal(channels[id].confidenceDeficit,0);
 });
+
+
+test('mandatory resolution values overlapping research with implementation without a new priority',()=>{
+  const {resolution,detection}=resolveConfiguration(config({R:10,fR:0,kR:1,thetaR:1}));
+  const channels=createDetectionChannels({configuration:detection});
+  let remaining=90, required=true;
+  const state={openQuestionCount:1,openImplementationCount:9,pendingReviewCount:0,
+    resolutionContext:()=>({exposedWork:100-remaining,understoodScope:100,remainingImplementation:remaining})};
+  const factory=createQuestionFactory({
+    configuration:resolution,planImplementation:()=>()=>[],
+    context:{readContext:state.resolutionContext,fixedScope:true,channels,
+      releasePolicy:{requiresResolution:()=>required},
+      execution:{tracksActualScope:true,state,listeners:[]}}});
+  const [question]=factory.restoreQuestions({snapshots:[{
+    channel:Channel.FutureWhat,resolutionWork:10,severity:0,scopeCorrection:0,
+  }]});
+  assert.equal(question.cost(),10);
+  assert.equal(question.economicValue(),90);
+  state.openQuestionCount=5;
+  assert.equal(question.economicValue(),50);
+  state.pendingReviewCount=5;
+  assert.equal(question.economicValue(),0);
+  state.openQuestionCount=1;state.pendingReviewCount=0;remaining=50;
+  assert.equal(question.economicValue(),50);
+  remaining=0;
+  assert.equal(question.economicValue(),0);
+  remaining=90;required=false;
+  assert.equal(question.economicValue(),-10);
+});

@@ -279,8 +279,27 @@ class Question implements EstimatedQuestion {
   }
 
   economicValue(): number {
-    const {now, later} = this.remainingExpenditure(this.readContext());
-    return later - now + this.cost() - this.configuration.priority * this.cost();
+    const state = this.readContext();
+    const {now, later} = this.remainingExpenditure(state);
+    return later - now + this.overlapValue(state) +
+        this.cost() - this.configuration.priority * this.cost();
+  }
+
+  /** Estimate paid capacity saved by researching a required answer alongside
+   * implementation rather than after it. Other questions and pending reviews
+   * could use capacity during release; detection is not forecast here. */
+  private overlapValue({exposedWork, understoodScope, remainingImplementation}: ResolutionContext): number {
+    if (!this.execution || this.assignedPeople.length) return 0;
+    const finalExposure = Math.max(exposedWork, understoodScope);
+    if (!this.releasePolicy.requiresResolution({
+      need: this, context: {exposedWork: finalExposure, understoodScope: finalExposure},
+    })) return 0;
+    const {openQuestionCount, pendingReviewCount} = this.execution.state;
+    const otherWork = Math.max(0, openQuestionCount - 1) + pendingReviewCount;
+    const potentialIdlePeople = Math.max(0, this.configuration.capacity - 1 - otherWork);
+    const remainingEffort = Math.max(0, remainingImplementation ?? understoodScope - exposedWork) /
+        this.configuration.buildingRate;
+    return Math.min(remainingEffort, this.cost() * potentialIdlePeople);
   }
 
   get assignedPeople(): readonly number[] {
