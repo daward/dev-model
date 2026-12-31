@@ -110,7 +110,7 @@ export const defaults: Readonly<Config> = Object.freeze({
   thetaI: 1,
   thetaF: 1,
   thetaR: .25,
-  density: .025,
+  density: .1,
   scope_change_magnitude: 1,
   decision_policy: 'legacy',
   world_model: 'fixed_scope',
