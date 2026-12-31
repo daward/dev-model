@@ -1,14 +1,14 @@
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs';
-import {simulate} from '../dist/model.js';
-import {presetScenario,scenarioConfig,defaultEnvironment} from './report-configuration.mjs';
+import {simulate,defaults} from '../dist/model.js';
+import {newScenario,scenarioConfig,defaultEnvironment} from './report-configuration.mjs';
 import {pairedDifference} from './paired-statistics.mjs';
 
-const people=10, limit=50, size=200, decay=.025, trainingSeed=226000, validationSeed=227000, trainingN=24, validationN=64;
+const people=10, limit=50, size=200, decay=defaults.confidence_decay, trainingSeed=226000, validationSeed=227000, trainingN=24, validationN=64;
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const quant=(a,p)=>a.length?[...a].sort((x,y)=>x-y)[Math.floor((a.length-1)*p)]:null;
 let simulations=0;
-function run({size=200,decay=.025,rate=.25,cost,trigger='economic',interval,seed,n}){
- const s=presetScenario('Batching comparison','Economic Agile','Senior');
+function run({size=200,decay=defaults.confidence_decay,rate=defaults.kD,cost,trigger='economic',interval,seed,n}){
+ const s=newScenario('Batching comparison');
  s.environment.confidence_decay=decay;
  s.capabilities.channels=s.capabilities.channels.map(c=>({...c,cost,rate}));
  s.strategy={...s.strategy,thetaI:1,thetaF:1,examination_trigger:trigger,examination_interval:interval};
@@ -44,7 +44,7 @@ function run({size=200,decay=.025,rate=.25,cost,trigger='economic',interval,seed
 // Each step changes a single examination capability; implementation, resolution,
 // environment and release criteria are unchanged, including between trigger families.
 const families={progress:[100,50,25,10,5,2.5,1],time:[40,20,10,5,2,1,.5]};
-const steps=[{cost:4,rate:.25},{cost:1,rate:.25},{cost:.25,rate:.25},{cost:.25,rate:.5},{cost:.015625,rate:.5}];
+const steps=[{cost:4,rate:defaults.kD},{cost:1,rate:defaults.kD},{cost:.25,rate:defaults.kD},{cost:.25,rate:Math.min(1,2*defaults.kD)},{cost:.015625,rate:Math.min(1,2*defaults.kD)}];
 const stages=steps.map((step,index)=>{
  const byFamily={};
  for(const [trigger,intervals] of Object.entries(families)){
