@@ -548,7 +548,9 @@ export class DetectionChannel implements ChannelContract, Investment {
       expectedDiscoveries: expected(people + 1) - expected(people),
       releaseSavings: savings(people + 1) - (people > 0 ? savings(people) : 0),
       cost: duration,
-      valuePerDiscovery: requiredForRelease ? 0 : this.valuePerDiscovery(state.resolutionContext()),
+      valuePerDiscovery: requiredForRelease ? 0 : this.valuePerDiscovery({
+        project: state.resolutionContext(), startingSession: people === 0,
+      }),
       requiredForRelease,
     });
   }
@@ -567,8 +569,11 @@ export class DetectionChannel implements ChannelContract, Investment {
         : expectedDiscoveries * valuePerDiscovery + releaseSavings - this.configuration.priority * cost;
   }
 
-  /** Expected savings from discovery now rather than later, plus any scheduled preference. */
-  private valuePerDiscovery(project: ResolutionContext): number {
+  /** Expected savings from discovery now rather than later. Scheduling favors
+   * starting a session, not adding participants to an already committed session. */
+  private valuePerDiscovery({
+    project, startingSession,
+  }: {project: ResolutionContext; startingSession: boolean}): number {
     const {questionFactory} = this.execution!;
     const {understoodScope} = project;
     const scopeLater = isExisting(this.id) || this.configuration.riskTransfersOnBuild
@@ -577,7 +582,8 @@ export class DetectionChannel implements ChannelContract, Investment {
     const late = questionFactory.estimateQuestion({source: this.id, size: scopeLater}).remainingExpenditure(project);
     const detectingNow = Math.min(early.now, early.later);
     const saved = Math.max(0, this.costOfWaiting({project, waiting: late.later}) - detectingNow);
-    const scheduled = this.duePeriod(project) ? understoodScope / this.configuration.buildingRate : 0;
+    const scheduled = startingSession && this.duePeriod(project)
+        ? understoodScope / this.configuration.buildingRate : 0;
     return saved + scheduled;
   }
 

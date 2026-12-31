@@ -41,7 +41,7 @@ for(const trigger of ['progress','time']){
  });
 }
 
-test('schedule pressure changes valuation without changing ordinary release scoring',()=>{
+test('schedule pressure favors starting a session but leaves additional participants and release scoring unchanged',()=>{
  const base=config({...simple,R:1,T0:100,reviewRequired:false,thetaI:1,thetaF:10,fD:.25,kD:.9});
  const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1,0,0,0],
   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
@@ -55,7 +55,9 @@ test('schedule pressure changes valuation without changing ordinary release scor
     releasePolicy:{releaseSavings:()=>0},readyForRelease:()=>false,codeReview:resolved.codeReview,
   });
   if(next!==undefined)channel.restoreSchedule({next,hasSnapshot:true});
-  return {value:channel.economicValue(),duration:channel.assignmentEffort()};
+  const value=channel.economicValue(),duration=channel.assignmentEffort();
+  channel.assign({person:0});
+  return {value,duration,additionalValue:channel.marginalEconomicValue()};
  };
  const due={...base,examination_trigger:'progress',examination_interval:25};
  const ordinary=quote(base);
@@ -64,6 +66,7 @@ test('schedule pressure changes valuation without changing ordinary release scor
  assert.deepEqual(waiting,ordinary);
  assert.ok(ready.value>ordinary.value);
  assert.equal(ready.duration,ordinary.duration);
+ assert.equal(ready.additionalValue,ordinary.additionalValue);
  // When implementation and review are complete, the schedule must not
  // change the remaining mandatory confidence work.
  const release={...snapshot,acceptedWork:100,totalBuiltUnits:100,nextBuildUnit:101,
