@@ -47,6 +47,19 @@ test('discovered question research work is sampled once independently of severit
  near(factory.estimateQuestion({source:0,size:100}).cost(),5.25);
 });
 
+test('optional release resolution omits both research and corrective work from postponed expenditure',()=>{
+ const context={exposedWork:40,understoodScope:100};
+ const question=release_rule=>createNeedFactory(config({
+  ...simple,T0:100,requirements_complexity:.4,code_complexity:.4,
+  kB:1,kR:1,fR:.25,thetaR:1,release_rule,
+ }),0).restoreQuestions({snapshots:[{channel:3,resolutionWork:10,scopeCorrection:0,severity:.1}]})[0];
+ const strict=question('strict').remainingExpenditure(context);
+ const permissive=question('permissive').remainingExpenditure(context);
+ near(strict.now,permissive.now);
+ near(strict.later,60+10.25+4);
+ near(permissive.later,60);
+});
+
 test('one scope magnitude scales expected absolute scope changes in every channel',()=>{for(const j of [0,1,2,3,4]){const normal=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:1})).resolution,source: j}),large=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:2})).resolution,source: j}),zero=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:0})).resolution,source: j});near(large.expectedAbsoluteScopeCorrection,normal.expectedAbsoluteScopeCorrection*2);near(zero.expectedAbsoluteScopeCorrection,0);near(large.consequenceProbability,normal.consequenceProbability);}});
 
 test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.release?.implementationEffort,first.day*p.R);near(r.release?.panicEffort,r.expenditure.total-r.release?.implementationEffort);near(r.release?.panicPercentage,100*(r.expenditure.total-r.release?.implementationEffort)/(p.T0/p.kB));assert.ok(r.release?.panicDays>=0);});

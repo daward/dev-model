@@ -413,12 +413,13 @@ class Question implements EstimatedQuestion {
     const {exposedWork, understoodScope} = context;
     const finalExposure = Math.max(exposedWork, understoodScope);
     const releaseContext = {exposedWork: finalExposure, understoodScope};
-    const costAtRelease = this.releasePolicy.requiresResolution({need: this, context: releaseContext})
-        ? this.cost() : 0;
+    const required = this.releasePolicy.requiresResolution({need: this, context: releaseContext});
+    const remainingImplementation = (finalExposure - exposedWork) / this.configuration.buildingRate;
     return {
       now: this.cost() + this.remainingBuildCost(context),
-      later: costAtRelease + (finalExposure - exposedWork) / this.configuration.buildingRate
-          + this.remainingBuildCost(releaseContext),
+      later: required
+          ? this.cost() + remainingImplementation + this.remainingBuildCost(releaseContext)
+          : remainingImplementation,
     };
   }
 
