@@ -20,7 +20,7 @@ const fromHash=()=>{const n=Number(location.hash.slice(1));return Number.isInteg
 function go(n){n=Math.max(0,Math.min(titles.length-1,n));if(n!==page)location.hash=String(n+1);}
 const complete=r=>r.completed===r.attempted;
 const value=r=>complete(r)?r.adjusted:null;
-const selected=(s,f)=>s.byFamily[f].selected;
+const selected=(s,f)=>s.byFamily[f].validation.find(r=>r.interval===s.byFamily[f].selectedInterval);
 const valid=(s,f)=>s.byFamily[f].train;
 const bestObserved=(s,f)=>valid(s,f).filter(complete).reduce((a,b)=>!a||b.adjusted<a.adjusted?b:a,null);
 const interval=(s,f)=>scheduleLabel(s.byFamily[f].selectedInterval,f);

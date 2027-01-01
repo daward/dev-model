@@ -34,6 +34,11 @@
       "modelVersion": "0.31.0",
       "sourceCommit": "c949bbc16b7a181e6efdfa196e7599d7499780ef",
       "engineHash": "09332d2bb6156cfd7e6de1c8bf93f13a3b0c5eaf57311363091f885eddce3912"
+    },
+    "economics-of-batching": {
+      "modelVersion": "0.31.2",
+      "sourceCommit": "159aa2bc57eb8672036155f68b5ccd3b76a9e616",
+      "engineHash": "f9aa889b96f7d742373057de753dccb85b341953d150d2920485207495c3a9b3"
     }
   },
   "files": {
@@ -43,6 +48,6 @@
     "illusion-of-progress.json": "350ea8e65991227fc61f257aee62b54fcea872487d2f04a02cea72eec6dc8ca0",
     "economics-of-listening.json": "ad1208e5a71ac0fdb24859eabafc1ba53635d27324d43434c97dda102ee3d1ef",
     "when-waterfall-wins.json": "14afc19c4de612dccb86ba6767b72e822bb46aeb570785d74ed2b138e9b1039f",
-    "economics-of-batching.json": "21268685090dc6e0242bb0061f6c11fc2cdb94603e6bed16a4615a0767f9ffd8"
+    "economics-of-batching.json": "afbaafdfd8795c1ddccd2ca3f9cc64e5ee24cda9594a4704400a26c03a0e201b"
   }
 }
