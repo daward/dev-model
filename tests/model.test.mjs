@@ -60,6 +60,24 @@ test('optional release resolution omits both research and corrective work from p
  near(permissive.later,60);
 });
 
+test('permissive release makes nonrequired questions unavailable when implementation is complete',()=>{
+ let remainingImplementation=1;
+ const make=({release_rule,severity})=>createNeedFactory(config({
+  ...simple,T0:100,requirements_complexity:.4,code_complexity:.4,kB:1,kR:1,fR:.25,thetaR:1,release_rule,
+ }),0,{resolutionContext:()=>({exposedWork:100-remainingImplementation,understoodScope:100,remainingImplementation})})
+  .restoreQuestions({snapshots:[{channel:3,resolutionWork:10,scopeCorrection:0,severity}]})[0];
+ const optional=make({release_rule:'permissive',severity:0});
+ const necessary=make({release_rule:'permissive',severity:1});
+ const strict=make({release_rule:'strict',severity:0});
+ assert.equal(optional.availability(),'optional');
+ remainingImplementation=0;
+ assert.equal(optional.availability(),'unavailable');
+ assert.equal(necessary.availability(),'optional');
+ assert.equal(strict.availability(),'optional');
+ remainingImplementation=1;
+ assert.equal(optional.availability(),'optional');
+});
+
 test('one scope magnitude scales expected absolute scope changes in every channel',()=>{for(const j of [0,1,2,3,4]){const normal=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:1})).resolution,source: j}),large=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:2})).resolution,source: j}),zero=questionStatistics({configuration: resolveConfiguration(config({scope_change_magnitude:0})).resolution,source: j});near(large.expectedAbsoluteScopeCorrection,normal.expectedAbsoluteScopeCorrection*2);near(zero.expectedAbsoluteScopeCorrection,0);near(large.consequenceProbability,normal.consequenceProbability);}});
 
 test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.release?.implementationEffort,first.day*p.R);near(r.release?.panicEffort,r.expenditure.total-r.release?.implementationEffort);near(r.release?.panicPercentage,100*(r.expenditure.total-r.release?.implementationEffort)/(p.T0/p.kB));assert.ok(r.release?.panicDays>=0);});

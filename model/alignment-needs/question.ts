@@ -279,6 +279,11 @@ class Question implements EstimatedQuestion {
   }
 
   availability(): InvestmentAvailability {
+    const context = this.readContext();
+    if ((context.remainingImplementation ?? context.understoodScope - context.exposedWork) <= 1e-9 &&
+        !this.releasePolicy.requiresResolution({need: this, context})) {
+      return 'unavailable';
+    }
     return 'optional';
   }
 
