@@ -42,7 +42,7 @@ export function compactResult(name,data){
    // The tail and detailed trajectories were exploratory/debug telemetry.
    // Retain numerical outcomes for matched-seed comparisons and audit counts.
    for(const r of d.results){
-    if(['Waterfall','Agile','Economic Agile','CA'].includes(r.name))r.runs=r.runs.map(x=>pick(x,[...outcome,'panic','effort','qa']));
+    if(['Waterfall','Agile','Economic Agile','CA','Expensive all'].includes(r.name))r.runs=r.runs.map(x=>pick(x,[...outcome,'panic','effort','qa','days','first','ci','cf','open']));
     else delete r.runs;
    }
    break;
