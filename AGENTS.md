@@ -95,6 +95,7 @@ Paths in the check column are relative to `tests/`. These are starting points, n
 ## Website and reports
 
 - Preserve shared styling: one base rule for shared components, consistent site width and gutters, no page-local overrides for shared components. Keep responsive layout changes meaningful.
+- When regenerating report evidence, preserve previously approved narrative, slide order, wording and chart designs. Change only what the new evidence or explicitly requested corrections require; ask before substantial editorial or visual redesigns. Flag conclusions the new evidence no longer supports rather than silently rewriting the argument.
 - Reports should begin with a familiar question, advance the argument on each slide, and end with what was learned. Use clear chart titles, labeled axes and units, consistent colors, and honest comparable scales. Omit redundant hero figures, legends and text.
 - New report experiments inherit current model defaults for every parameter not deliberately varied or selected as a named scenario under comparison. Derive baseline detection effectiveness, baseline decay and complexity from defaults rather than hard-coding their former values. Keep old evidence and reproduction inputs unchanged until a report is regenerated.
 - Make report evidence reproducible: distinguish baseline and supplemental runs, label model version and source, and keep downloads and reproduction paths aligned with the evidence actually shown. Do not regenerate evidence for copy or layout changes. Do not alter baselines or weaken claims to pass a check.
