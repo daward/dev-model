@@ -16,22 +16,22 @@
       "engineHash": "a51a07bb5625c654a01f9e84f0d4a301f029cf175523062c2222722cad0f5181"
     },
     "illusion-of-progress": {
-      "modelVersion": "0.30.0",
-      "sourceCommit": "cfb37ebf48dca47a02e492a49c0d3990096ff535",
-      "engineHash": "a8b363516b389b99a1758a31c46193cc3e4d6563fa78ea330685eca7e4e92864"
+      "modelVersion": "0.31.0",
+      "sourceCommit": "07aeb948a0ca09958bc20d3985b61610e1cf8375",
+      "engineHash": "09332d2bb6156cfd7e6de1c8bf93f13a3b0c5eaf57311363091f885eddce3912"
     },
     "economics-of-listening": {
-      "modelVersion": "0.30.0",
-      "sourceCommit": "bb82985e4a8f93f396ea35ff5f56b45f065e939b",
-      "engineHash": "a8b363516b389b99a1758a31c46193cc3e4d6563fa78ea330685eca7e4e92864"
+      "modelVersion": "0.31.0",
+      "sourceCommit": "07aeb948a0ca09958bc20d3985b61610e1cf8375",
+      "engineHash": "09332d2bb6156cfd7e6de1c8bf93f13a3b0c5eaf57311363091f885eddce3912"
     }
   },
   "files": {
     "default-experiment.json": "559f8e50f79e8543cf362969f80511527e5bb780f2c8569e37df778125708567",
     "release-panic.json": "98a14b3de8d52020b76a530b2b6917d988826e8e1ca3fba79be72209a54660cb",
     "release-panic-audit.json": "e8ce5430ea80d74287a8867f3b44281c30a360cf958b9a90548bc0a0d71f66af",
-    "illusion-of-progress.json": "5a08b9b7a7c8e4dd6712759c27b59cefa4d85e65ced589f570de9007bdc8e61a",
-    "economics-of-listening.json": "2f28cf18a245c786d90b6dd1c70b9ae6f568548bde653257b925415b7fc2c9c8",
+    "illusion-of-progress.json": "350ea8e65991227fc61f257aee62b54fcea872487d2f04a02cea72eec6dc8ca0",
+    "economics-of-listening.json": "ad1208e5a71ac0fdb24859eabafc1ba53635d27324d43434c97dda102ee3d1ef",
     "when-waterfall-wins.json": "14afc19c4de612dccb86ba6767b72e822bb46aeb570785d74ed2b138e9b1039f",
     "economics-of-batching.json": "21268685090dc6e0242bb0061f6c11fc2cdb94603e6bed16a4615a0767f9ffd8"
   }
