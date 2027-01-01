@@ -547,12 +547,17 @@ export class DetectionChannel implements ChannelContract, Investment {
     const expected = (count: number) => this.forecastDetection({
       confidenceDeficit: this.deficit, duration, people: count, includeDecay: false,
     }).expectedDiscoveries;
+    // Earliest possible implementation completion, holding current exposure
+    // fixed for this estimate. Compare optional detection at the same time.
+    const {capacity, buildingRate} = this.configuration;
+    const horizon = requiredForRelease ? 0
+        : Math.max(0, state.remainingWork / (capacity * buildingRate) - duration);
     const savings = (count: number) => releasePolicy.releaseSavings({
-      channel: this.id, duration, people: count,
+      channel: this.id, duration, people: count, horizon,
     });
     return this.investmentValue({
       expectedDiscoveries: expected(people + 1) - expected(people),
-      releaseSavings: savings(people + 1) - (people > 0 ? savings(people) : 0),
+      releaseSavings: savings(people + 1) - (people > 0 || !requiredForRelease ? savings(people) : 0),
       cost: duration,
       valuePerDiscovery: requiredForRelease ? 0 : this.valuePerDiscovery(state.resolutionContext()),
       requiredForRelease,

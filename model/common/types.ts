@@ -377,7 +377,7 @@ export interface QuestionSnapshot {
 }
 
 export interface DetectionReleaseRule {
-  releaseSavings(options: {channel: Channel; duration: number; people: number}): number;
+  releaseSavings(options: {channel: Channel; duration: number; people: number; horizon?: number}): number;
 }
 
 /** Whether a discovered need must be resolved before release. */

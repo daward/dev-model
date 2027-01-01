@@ -149,7 +149,9 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
   }
 
   /** Savings from a session with fixed duration and a proposed number of people. */
-  releaseSavings({channel, duration, people}: {channel: Channel; duration: number; people: number}): number {
+  releaseSavings({channel, duration, people, horizon = 0}: {
+    channel: Channel; duration: number; people: number; horizon?: number;
+  }): number {
     const {target, deficits, decay, effort: before} = this.releaseState();
     const {channels} = this.detectionState;
     const after = channelRecord(id => {
@@ -161,7 +163,10 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
       }
       return decay[id] ? detection.confidenceDeficitAfterDays({confidenceDeficit: deficits[id], days: duration}) : deficits[id];
     });
-    const remaining = this.releaseDetectionEffort({deficits: after, target});
+    const atHorizon = horizon > 0 ? channelRecord(id => decay[id]
+        ? channels[id].confidenceDeficitAfterDays({confidenceDeficit: after[id], days: horizon})
+        : after[id]) : after;
+    const remaining = this.releaseDetectionEffort({deficits: atHorizon, target});
     return Number.isFinite(before) && Number.isFinite(remaining) ? before - remaining : 0;
   }
 

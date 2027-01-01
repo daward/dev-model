@@ -36,14 +36,15 @@ type QuestionFactory = Pick<
   NeedFactory, 'discoverQuestion' | 'estimateQuestion' | 'restoreQuestions' | 'questionStatistics'
 >;
 
-/**
- * Resolution addresses the affected area; invalidation affects only
- * the consequential fraction of that area.
- */
-function affectedWork({size, complexity, severity = 1}: {size: number; complexity: number; severity?: number}): number {
+/** Maximum research work scales sublinearly with the area concerned. */
+function maximumResearchWork({size, complexity}: {size: number; complexity: number}): number {
   const available = Math.max(0, size);
-  const affected = Math.min(available, complexityAdjustedSize(available, complexity));
-  return Math.min(available, affected * severity);
+  return Math.min(available, complexityAdjustedSize(available, complexity));
+}
+
+/** The consequential fraction of exposed implementation grows with exposure. */
+function invalidatedWork({size, complexity, severity}: {size: number; complexity: number; severity: number}): number {
+  return Math.max(0, size) * complexity * severity;
 }
 
 /** Discover, estimate and restore questions using the same resolution rules. */
@@ -121,7 +122,7 @@ export function createQuestionFactory(
           const correction = fixedScope
               ? 0 : scopeCorrection;
           const scope = Math.max(0, actual.scope + correction);
-          const validWork = actual.validWork - affectedWork(
+          const validWork = actual.validWork - invalidatedWork(
               {size: actual.validWork, complexity, severity});
           size = Math.max(0, scope - validWork);
         }
@@ -131,7 +132,7 @@ export function createQuestionFactory(
         channel: source,
         severity,
         scopeCorrection,
-        resolutionWork: rng.uniform(0, affectedWork({size, complexity})),
+        resolutionWork: rng.uniform(0, maximumResearchWork({size, complexity})),
         ...(!isExisting(channel) ? {futureExposure: {
           exposedWork, remainingWork: Math.max(0, understoodScope - exposedWork),
         }} : {}),
@@ -145,7 +146,7 @@ export function createQuestionFactory(
         scopeCorrection: 0,
         // Hypothetical questions are not yet actionable commitments.
         urgency: 0,
-        resolutionWork: 0.5 * affectedWork(
+        resolutionWork: 0.5 * maximumResearchWork(
             {size, complexity: channels[channelOf(source)].questionComplexity}),
       });
     },
@@ -227,7 +228,7 @@ class Question implements EstimatedQuestion {
     const {severity} = this.data;
     const event: QuestionIdentifiedEvent = {
       investment: this, kind: 'question', question: this.data,
-      invalidationAt: work => affectedWork({size: work, complexity, severity}),
+      invalidationAt: work => invalidatedWork({size: work, complexity, severity}),
       requiredForRelease: () => this.releasePolicy.requiresResolution({need: this, context: this.readContext()}),
     };
     for (const listener of this.listeners) {
@@ -431,7 +432,7 @@ class Question implements EstimatedQuestion {
   resolve(context: ResolutionContext): Resolution {
     const {exposedWork, understoodScope} = context;
     const {scopeCorrection, severity} = this.data;
-    const loss = affectedWork({size: exposedWork, complexity: this.complexity, severity});
+    const loss = invalidatedWork({size: exposedWork, complexity: this.complexity, severity});
     const scope = Math.max(0, understoodScope + scopeCorrection);
     const currentRemaining = context.remainingImplementation ??
         Math.max(0, understoodScope - exposedWork);
