@@ -220,16 +220,17 @@ test('release audit uses question density independently of release confidence', 
 });
 
 test('build transfers deficit without creation; only enabled decay adds deficit',()=>{
- for(const transfer of [false,true]) for(const dependent of [false,true]){
-  const p=resolveConfiguration(config({R:10,confidence_decay:.025,risk_transfer_on_build:transfer,action_dependent_decay:dependent}));
+ for(const transfer of [false,true]) for(const dependent of [false,true])
+ for(const decay of [0,.025]) for(const remaining of [80,2,0]){
+  const p=resolveConfiguration(config({R:10,confidence_decay:decay,risk_transfer_on_build:transfer,action_dependent_decay:dependent}));
   const channels=createDetectionChannels({configuration:p.detection,initial:{scope:100,acceptedWork:20,actualScope:100,fixedScope:true,snapshot:{hiddenNeeds:[.2,.8,0,.3,.5]}}});
-  const state={fixedScope:true,actualRemaining:80,resolutionContext:()=>({exposedWork:20,understoodScope:100})};
+  const state={fixedScope:true,actualRemaining:remaining,resolutionContext:()=>({exposedWork:20,understoodScope:100})};
   const ordered=Object.values(channels);
   const sum=()=>ordered.reduce((s,c)=>s+c.confidenceDeficit,0);
   ordered.forEach(c=>{c.attachExecution({state});c.updateEconomicValue(0);});
   const before=sum();
   ordered.forEach(c=>c.onWorking({kind:'implementation',effort:.25,amount:2}));
-  const fraction=transfer?2/80:0, a=.025/2*.25/10;
+  const fraction=transfer?(remaining?Math.min(1,2/remaining):1):0, a=decay/2*.25/10;
   const extra=dependent?Math.max(0,a+Math.exp(-.8)*Math.expm1(-a)):0;
   near(sum(),before+extra);
   near(channels[Channel.ExistingWhat].confidenceDeficit,.2+.8*fraction+extra);
@@ -237,6 +238,6 @@ test('build transfers deficit without creation; only enabled decay adds deficit'
   near(channels[Channel.ExistingHow].confidenceDeficit,.3+.5*fraction);
   near(channels[Channel.FutureHow].confidenceDeficit,.5*(1-fraction));
   ordered.forEach(c=>c.updateEconomicValue(1/32));
-  near(sum(),before+extra+4*.025/2/32);
+  near(sum(),before+extra+4*decay/2/32);
  }
 });

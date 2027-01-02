@@ -172,3 +172,29 @@ test('fixed scope: near-perfect detection does not correct scope without resolvi
  near(r.implementation.actual.remainingWork,20-understood);
  near(r.audit.combined.repair,20-understood);
 });
+
+test('fixed scope: resolved corrections leave the reservation ledger and excess accepted work remains waste',()=>{
+ const p=config({T0:10,I0:15,initial_understood_scope:15,R:1,reviewRequired:false,
+  release_rule:'strict',confidence_decay:0,density:0,CG:.5,fR:.0625,kR:1,thetaR:1});
+ const snapshot={acceptedWork:15,understoodScope:15,hiddenNeeds:[0,0,0,0,0],
+  expenditure:0,elapsedDays:0,knownNeeds:[
+   {channel:0,scopeCorrection:-3,severity:0,resolutionWork:0},
+   {channel:1,scopeCorrection:-2,severity:0,resolutionWork:0}]};
+ let midway;
+ const result=simulate(p,42,{snapshot,trace:true,budget:10,checkpoints:[.03125,.0625,.09375,.125,.15625],
+  onCheckpoint:(_,s)=>{
+   near(s.understoodScope+s.knownNeeds.reduce((sum,q)=>sum+q.scopeCorrection,0),p.T0);
+   near(s.acceptedWork,15);
+   if(s.knownNeeds.length===1)midway=s;
+  }});
+ assert.ok(midway);
+ assert.ok(midway.understoodScope<p.I0);
+ const resumed=simulate(p,42,{snapshot:JSON.parse(JSON.stringify(midway)),budget:10,trace:true});
+ for(const r of [result,resumed]){
+  near(r.implementation.understoodScope,10);
+  near(r.implementation.actual.scope,10);
+  near(r.implementation.actual.unnecessaryWork,5);
+  near(r.expenditure.building,0);
+  assert.equal(r.alignmentNeeds.openQuestions,0);
+ }
+});

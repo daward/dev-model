@@ -109,5 +109,14 @@ test('fractional feedback preserves old acquisition coefficients and migrates sa
   assert.equal(migrated.capabilities.kDB,fraction);
   assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(migrated))),migrated);
  }
+ const saturated=legacyFeedbackEffectiveness(1000);
+ assert.equal(saturated,1-Number.EPSILON);
+ assert.ok(Number.isFinite(resolveConfiguration(config({kDB:saturated})).codeReview.discoveryRate));
+ const extreme=newScenario('extreme legacy');
+ delete extreme.feedbackEffectivenessScale;
+ extreme.capabilities.kDB=1000;
+ const migrated=migrateScenario(extreme);
+ assert.equal(migrated.capabilities.kDB,saturated);
+ assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(migrated))),migrated);
  assert.throws(()=>resolveConfiguration(config({kDB:1})),/feedback effectiveness/);
 });

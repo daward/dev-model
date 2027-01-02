@@ -153,3 +153,24 @@ test('fixed seeded implementation need sizes are independent of overall complexi
  assert.equal(a.reviews?.batches,b.reviews?.batches);
  assert.notDeepEqual(sizes(a),sizes(simulate(p,43,{trace:true})));
 });
+
+test('explicit zero feedback restores no deficit through either feedback route',()=>{
+ for(const reviewRequired of [false,true]){
+  const p=config({T0:4,R:2,CI0:.5,CF0:1,CG:.1,density:0,confidence_decay:0,
+   action_dependent_decay:false,risk_transfer_on_build:false,initial_understood_scope:4,
+   reviewRequired,betaB:1,kDB:0,thetaI:1000,thetaF:1000,thetaR:1,fD:.125,build_variability:0});
+  const run=kDB=>simulate({...p,kDB},42,{trace:true,budget:100});
+  const action=reviewRequired?'code_review':'incidental';
+  for(const [effectiveness,result] of [[0,run(0)],[.5,run(.5)]]){
+   const events=result.events.filter(e=>e.action===action);
+   assert.ok(events.length>0);
+   assert.ok(result.events[0].existingHowConfidence<1);
+   const restored=events.some(e=>e.existingHowConfidence>result.events[result.events.indexOf(e)-1].existingHowConfidence+1e-9);
+   assert.equal(restored,effectiveness>0);
+   if(!effectiveness)for(const event of events){
+    near(event.existingHowConfidence,result.events[result.events.indexOf(event)-1].existingHowConfidence);
+    assert.equal(event.found,0);
+   }
+  }
+ }
+});

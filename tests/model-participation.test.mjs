@@ -215,3 +215,51 @@ test('scope reduction cancels excess needs and reviews the partial work of its a
   assert.ok(Math.abs(result.people.reduce((sum,p)=>sum+Object.values(p.effort).reduce((a,b)=>a+b,0),0)-
     result.expenditure.total)<1e-8);
 });
+
+test('paid capacity balances on completion, budget censoring and resumed review',()=>{
+ const p=config({T0:12,I0:2,R:2,initial_understood_scope:12,CI0:1,CF0:1,
+  confidence_decay:0,density:0,reviewRequired:true,betaB:1,kDB:0,
+  fD:.125,fDB:.25,tDB:.125,build_variability:0});
+ const intervalCost=p.R/32;
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+ const paid=person=>Object.values(person.effort).reduce((sum,value)=>sum+value,0);
+ const check=(result,snapshot)=>{
+  const priorEffort=snapshot?.expenditure??0, priorDay=snapshot?.elapsedDays??0;
+  const {total,building,resolution,existingDetection,futureDetection,idle}=result.expenditure;
+  const segment=total-priorEffort;
+  near(segment,(result.days-priorDay)*p.R);
+  near(segment,building+resolution+existingDetection+futureDetection+(result.reviews?.effort??0)+idle);
+  for(const person of result.people){
+   const prior=snapshot?.people?.find(x=>x.id===person.id);
+   near(paid(person)-(prior?paid(prior):0),result.days-priorDay);
+  }
+  assert.ok(Math.abs(result.days*32-Math.round(result.days*32))<1e-8);
+ };
+ let midway;
+ const normal=simulate(p,42,{trace:true,budget:100,
+  checkpoints:Array.from({length:1600},(_,i)=>(i+1)*intervalCost),
+  onCheckpoint:(_,s)=>{
+   if(!midway&&s.pendingReviews?.some(r=>r.assignee!==undefined&&(r.spent??0)>0)&&s.remainingImplementation>2)midway=s;
+  }});
+ assert.ok(midway);
+ check(normal);
+ assert.ok(normal.people.some(person=>person.history.some((entry,i)=>i>0&&
+  entry.kind!==person.history[i-1].kind&&[entry.kind,person.history[i-1].kind].includes('codeReview'))));
+ near(normal.events[0].acceptedWork,p.I0);
+ assert.ok(normal.events.filter(e=>e.action==='code_review').every(e=>e.author!==e.reviewer));
+ const resume=JSON.parse(JSON.stringify(midway));
+ const resumed=simulate(p,42,{snapshot:resume,trace:true,budget:100});
+ check(resumed,resume);
+ near(resumed.events[0].acceptedWork,resume.acceptedWork);
+ for(const snapshot of [undefined,resume]){
+  const budget=(snapshot?.expenditure??0)+3.5*intervalCost;
+  let partial;
+  assert.throws(()=>simulate(p,42,{snapshot,trace:true,budget,onPartial:(result,reason)=>{
+   assert.equal(reason,'resource limit');partial=result;
+  }}),/resource limit/);
+  assert.ok(partial);
+  check(partial,snapshot);
+  near(partial.expenditure.total,(snapshot?.expenditure??0)+3*intervalCost);
+  assert.ok(partial.expenditure.total<budget);
+ }
+});
