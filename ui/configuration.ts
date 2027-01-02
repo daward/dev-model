@@ -14,9 +14,11 @@ function pick<K extends keyof Config>(source:Config, keys:readonly K[]):Pick<Con
 const channels=(ic:number,fc:number,ir:number,fr:number)=>[{cost:ic,rate:ir},{cost:fc,rate:fr},{cost:ic,rate:ir},{cost:fc,rate:fr}];
 export const defaultEnvironment=():Environment=>pick(defaults,environmentKeys);
 export const defaultStrategy=():Strategy=>({...pick(defaults,strategyKeys),thetaR:1});
-export const defaultCapabilities=():Capabilities=>({...pick(defaults,capabilityKeys),reviewRequired:true,tDB:0,fDB:.25,kDB:5,channels:channels(4,4,defaults.kD,defaults.kD)});
+export const defaultCapabilities=():Capabilities=>({...pick(defaults,capabilityKeys),reviewRequired:true,tDB:0,fDB:.25,kDB:5,channels:channels(defaults.fD,defaults.fD,defaults.kD,defaults.kD)});
 export const strategies:Record<string,Partial<Strategy>>={Waterfall:{thetaI:1,thetaF:.1,thetaR:.25},Agile:{thetaI:1,thetaF:1,thetaR:.1},'Agile (original)':{thetaI:.25,thetaF:1,thetaR:.25},Balanced:{thetaI:1,thetaF:1,thetaR:1},TSP:{thetaI:1,thetaF:1/8,thetaR:1/10}};
-export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional:{},'Waterfall':{channels:channels(16,4,.25,.25)},'Agile':{channels:channels(.25,4,.5,.25)},CA:{channels:channels(.25,.25,.5,.5),fR:.05,kR:2}};
+// Half-duration detection has the same exponential confidence-deficit restoration rate.
+const agileDuration=defaults.fD/2,agileEffectiveness=1-Math.sqrt(1-defaults.kD);
+export const capabilityPresets:Record<string,Partial<Capabilities>>={Traditional:{},'Waterfall':{channels:channels(16,4,.25,.25)},'Agile':{channels:channels(agileDuration,agileDuration,agileEffectiveness,agileEffectiveness)},CA:{channels:channels(.25,.25,.5,.5),fR:.05,kR:2}};
 // Empirically informed process reference points, not universal methodology configurations.
 export function applyStrategyPreset(s:Scenario,preset:string):void {
  s.strategy={...defaultStrategy(),...strategies[preset]};

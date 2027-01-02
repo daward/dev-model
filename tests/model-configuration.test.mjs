@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate} from '../dist/model.js';
+import {config,defaults,simulate} from '../dist/model.js';
 import {defaultEnvironment,defaultScenarios,scenarioConfig,migrateScenario,migrateEnvironment,newScenario,applyStrategyPreset} from '../dist/ui/configuration.js';
 import {sensitivityToPriority,priorityToSensitivity} from '../dist/ui/configuration.js';
 import {categories,builtInPresets,values,apply,matchingPreset,presetScenario} from '../dist/ui/presets.js';
 import {simple} from './model-fixtures.mjs';
 
-test('neutral era presets and shared environment',()=>{const environment=defaultEnvironment(),scenarios=defaultScenarios();const j={environment,scenarios,size:100,people:5,runs:1,seed:42,checkpoint:10,branches:0};for(const s of scenarios){const p=scenarioConfig(j,s);assert.equal(p.thetaI,1);assert.equal(p.thetaF,1);assert.equal(p.thetaR,1);assert.equal(p.T0,100);assert.equal(p.R,5);assert.equal(p.density,environment.density);assert.equal(p.reviewRequired,true);assert.equal(p.channels.length,4);}const [w,a,c]=scenarios.map(s=>scenarioConfig(j,s));assert.deepEqual(w.channels.map(x=>x.cost),[16,4,16,4]);assert.equal(w.confidence_decay,environment.confidence_decay);assert.equal(a.confidence_decay,w.confidence_decay);assert.equal(c.confidence_decay,w.confidence_decay);assert.deepEqual(a.channels.map(x=>x.rate),[100,50,100,50]);assert.deepEqual(c.channels.map(x=>x.cost),[.25,.25,.25,.25]);assert.equal(c.kR,2);});
+test('neutral era presets and shared environment',()=>{const environment=defaultEnvironment(),scenarios=defaultScenarios();const j={environment,scenarios,size:100,people:5,runs:1,seed:42,checkpoint:10,branches:0};for(const s of scenarios){const p=scenarioConfig(j,s);assert.equal(p.thetaI,1);assert.equal(p.thetaF,1);assert.equal(p.thetaR,1);assert.equal(p.T0,100);assert.equal(p.R,5);assert.equal(p.density,environment.density);assert.equal(p.reviewRequired,true);assert.equal(p.channels.length,4);}const [w,a,c]=scenarios.map(s=>scenarioConfig(j,s));assert.deepEqual(w.channels.map(x=>x.cost),[16,4,16,4]);assert.equal(w.confidence_decay,environment.confidence_decay);assert.equal(a.confidence_decay,w.confidence_decay);assert.equal(c.confidence_decay,w.confidence_decay);assert.deepEqual(a.channels.map(x=>x.cost),Array(4).fill(defaults.fD/2));assert.deepEqual(a.channels.map(x=>x.rate),Array(4).fill(1-Math.sqrt(1-defaults.kD)));assert.deepEqual(c.channels.map(x=>x.cost),[.25,.25,.25,.25]);assert.equal(c.kR,2);});
 
 test('legacy migration and round trip',()=>{const s=migrateScenario({name:'legacy',overrides:{CG:.5,density:.9,story_size:99,kD:100,thetaI:.25}});const env=migrateEnvironment({CG:.85,density:.04});const p=scenarioConfig({environment:env,size:200,people:10},s);assert.equal(p.CG,.85);assert.equal(p.density,.04);assert.ok(!('story_size' in p));assert.deepEqual(p.channels.map(x=>x.rate),[100,100,100,100]);assert.equal(p.thetaI,.25);const original=newScenario('CA','Balanced','CA');assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(original))),original);assert.deepEqual(JSON.parse(JSON.stringify(migrateEnvironment(JSON.parse(JSON.stringify(env))))),JSON.parse(JSON.stringify(env)));});
 
@@ -70,4 +70,20 @@ test('obsolete ticket size cannot change simulation or configuration',()=>{
  const p=config({...simple,requirements_complexity:.5});
  assert.deepEqual(config({...p,story_size:100}),p);
  assert.deepEqual(simulate(config({...p,story_size:1}),42),simulate(config({...p,story_size:100}),42));
+});
+
+test('scheduled Agile defaults to shorter detection with unchanged per-day effectiveness',()=>{
+ const waterfall=presetScenario('Waterfall','Waterfall'),agile=presetScenario('Agile','Agile');
+ const longAgile=presetScenario('Agile','Agile','Senior');
+ const {channels:long}=waterfall.capabilities;
+ const {channels:previous,...other}=longAgile.capabilities;
+ const {channels:short,...agileOther}=agile.capabilities;
+ assert.deepEqual(agileOther,other);
+ assert.deepEqual(previous,long);
+ for(let i=0;i<long.length;i++){
+  assert.equal(short[i].cost,long[i].cost/2);
+  assert.ok(Math.abs((1-short[i].rate)**2-(1-long[i].rate))<1e-12);
+ }
+ assert.equal(matchingPreset('Capabilities',agile,defaultEnvironment(),builtInPresets),'Senior (short detection)');
+ assert.deepEqual(presetScenario('CA','Economic Agile','Continuously aligned').capabilities.channels,Array(4).fill({cost:.25,rate:.5}));
 });

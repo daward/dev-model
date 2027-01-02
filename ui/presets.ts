@@ -1,4 +1,4 @@
-import {defaultEnvironment,defaultCapabilities,defaultStrategy,newScenario,applyStrategyPreset,channelNames,type Scenario,type Environment,type Strategy,type ScenarioEnvironment,type ProcessOverrides,type Capabilities} from './configuration.js';
+import {defaultEnvironment,defaultCapabilities,capabilityPresets,defaultStrategy,newScenario,applyStrategyPreset,channelNames,type Scenario,type Environment,type Strategy,type ScenarioEnvironment,type ProcessOverrides,type Capabilities} from './configuration.js';
 export const categories=['Environment','Codebase','Process','Capabilities'] as const;
 export type Category=typeof categories[number];
 type Env=Pick<ScenarioEnvironment,'confidence_decay'|'scope_change_magnitude'>;
@@ -28,8 +28,9 @@ const base=defaultEnvironment();
 const normal=values('Environment',newScenario('Normal'),base);
 function process(name:string):Process{const s=newScenario(name);applyStrategyPreset(s,name);return values('Process',s,base);}
 function scheduledProcess(name:string,trigger:'progress'|'time',interval:number):Process{const p=process(name);p.strategy.examination_trigger=trigger;p.strategy.examination_interval=interval;return p;}
-function capability(kind:'Junior'|'Senior'|'Continuously aligned'):Capability{
+function capability(kind:'Junior'|'Senior'|'Senior (short detection)'|'Continuously aligned'):Capability{
  const c=defaultCapabilities();if(kind==='Junior'){Object.assign(c,{kB:.75,kR:.75,kDB:3,betaB:.03});c.channels=c.channels.map(x=>({...x,rate:.175}));}
+ if(kind==='Senior (short detection)')Object.assign(c,clone(capabilityPresets.Agile));
  if(kind==='Continuously aligned'){Object.assign(c,{kR:2,fR:.05});c.channels=c.channels.map(()=>({cost:.25,rate:.5}));}
  const {reviewRequired,fDB,tDB,...team}=c;return {team,build_variability:0};
 }
@@ -37,9 +38,9 @@ export const builtInPresets:PresetLibrary={
  Environment:{Stable:{...normal,confidence_decay:.005,scope_change_magnitude:.5},Normal:normal,Chaotic:{...normal,confidence_decay:.1,scope_change_magnitude:2}},
  Codebase:{Default:{requirements_complexity:base.requirements_complexity,code_complexity:base.code_complexity,density:base.density},'Intricate monolith':{requirements_complexity:.8,code_complexity:1,density:base.density},Monolith:{requirements_complexity:.5,code_complexity:.5,density:base.density},'Microservice ecosystem':{requirements_complexity:.65,code_complexity:.5,density:base.density},'Microservice product':{requirements_complexity:.25,code_complexity:.25,density:base.density}},
  Process:{Agile:scheduledProcess('Agile','time',10),'Agile (10-day cycle)':scheduledProcess('Agile','time',10),'Economic Agile':process('Agile'),Waterfall:scheduledProcess('Waterfall','progress',25),'Waterfall (25% progress)':scheduledProcess('Waterfall','progress',25),'Economic Waterfall':process('Waterfall'),TSP:process('TSP')},
- Capabilities:{Junior:capability('Junior'),Senior:capability('Senior'),'Continuously aligned':capability('Continuously aligned')}
+ Capabilities:{Junior:capability('Junior'),Senior:capability('Senior'),'Senior (short detection)':capability('Senior (short detection)'),'Continuously aligned':capability('Continuously aligned')}
 };
-export function presetScenario(name:string,processName='Agile',capabilityName='Senior'):Scenario{
+export function presetScenario(name:string,processName='Agile',capabilityName=processName==='Agile'||processName==='Agile (10-day cycle)'?'Senior (short detection)':'Senior'):Scenario{
  const s=newScenario(name);
  apply('Environment',s,builtInPresets.Environment.Normal);apply('Codebase',s,builtInPresets.Codebase.Default);
  apply('Process',s,builtInPresets.Process[processName]);apply('Capabilities',s,builtInPresets.Capabilities[capabilityName]);return s;
