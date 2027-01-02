@@ -14,7 +14,7 @@ import type {
 export function auditDelivery(
   {
     configuration: {fixedScope, actualScope, buildingRate},
-    state: {acceptedWork, understoodScope, confidenceDeficits, knownNeeds},
+    state: {acceptedWork, understoodScope, expectedUndiscoveredQuestions, knownNeeds},
     factory,
     seed,
   }: {
@@ -26,7 +26,7 @@ export function auditDelivery(
     state: {
       acceptedWork: number;
       understoodScope: number;
-      confidenceDeficits: Readonly<ChannelValues<number>>;
+      expectedUndiscoveredQuestions: Readonly<ChannelValues<number>>;
       knownNeeds: readonly AlignmentNeed[];
     };
     factory: Pick<NeedFactory, 'discoverQuestion' | 'questionStatistics'>;
@@ -36,10 +36,10 @@ export function auditDelivery(
   const auditSeed = seedOf(seed, 104729, 987654321);
   const discoveryRandom = new Random(seedOf(auditSeed, 4, 2));
   const consequenceRandom = new Random(seedOf(auditSeed, 4, 3));
-  // The model estimates latent needs by sampling from the confidence deficit.
+  // Sample latent questions from the density-adjusted expectation.
   const latentNeeds: AlignmentNeed[] = [];
   for (const channel of detectionChannels) {
-    for (let k = discoveryRandom.poisson(confidenceDeficits[channel]); k > 0; k--) {
+    for (let k = discoveryRandom.poisson(expectedUndiscoveredQuestions[channel]); k > 0; k--) {
       latentNeeds.push(factory.discoverQuestion({
         source: channel,
         rng: consequenceRandom,

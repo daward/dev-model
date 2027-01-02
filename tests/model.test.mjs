@@ -83,7 +83,7 @@ test('one scope magnitude scales expected absolute scope changes in every channe
 test('release panic measures all expenditure after first implementation completion',()=>{const p=config({...simple,T0:10,confidence_decay:0});const r=simulate(p,1,{trace:true});const first=r.events.find(e=>e.acceptedWork+(e.pendingWork??0)>=e.understoodScope-1e-9);assert.ok(first);near(r.release?.implementationEffort,first.day*p.R);near(r.release?.panicEffort,r.expenditure.total-r.release?.implementationEffort);near(r.release?.panicPercentage,100*(r.expenditure.total-r.release?.implementationEffort)/(p.T0/p.kB));assert.ok(r.release?.panicDays>=0);});
 
 test('actual scope remains fixed across discovery and resolution',()=>{
- const p=config({...simple,T0:104,CI0:1,CF0:.08,scope_change_magnitude:1,density:0,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
+ const p=config({...simple,T0:104,CI0:1,CF0:.08,scope_change_magnitude:1,density:1,confidence_decay:0,thetaI:1,thetaF:1,thetaR:.1,world_model:'actual_scope',release_rule:'strict',reviewRequired:false});
  const snapshot={acceptedWork:100,understoodScope:100,hiddenNeeds:[0,1.5,0,0,1.5],expenditure:0,knownNeeds:[],totalBuiltUnits:0,nextBuildUnit:1};
  const r=simulate(p,42,{snapshot,trace:true,budget:10000});
  assert.equal(r.implementation.actual?.initialScope,104);

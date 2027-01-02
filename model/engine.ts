@@ -87,8 +87,6 @@ class Simulation {
       actualScope: configuration.project.actualScope,
       buildingRate: configuration.implementation.buildingRate,
     });
-    // The confidence deficit (-log(confidence)) also serves as the Poisson
-    // expectation for discoveries. It is not a count of actual needs.
     const initialAccepted = snapshot?.acceptedWork ?? configuration.project.initialAcceptedWork;
     const initialScope = snapshot?.understoodScope ?? configuration.project.actualScope;
     const initialPending = (snapshot?.unsubmittedWork ?? 0) +
@@ -282,7 +280,7 @@ class Simulation {
             acceptedWork: this.project.acceptedWork,
             understoodScope: this.project.understoodScope,
             knownNeeds: this.questionFactory.restoreQuestions({snapshots: this.project.questionSnapshots()}),
-            confidenceDeficits: this.project.confidenceDeficits,
+            expectedUndiscoveredQuestions: this.project.expectedUndiscoveredQuestions,
           },
           factory: this.questionFactory,
           seed: this.seed,

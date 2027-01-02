@@ -155,8 +155,8 @@ test('urgency changes during a restored resolution and only unperformed research
   near(paid,2.25);
   near(events.at(-1).details.cost,2.25);
   near(events.at(-1).details.skippedResearch,8);
-  near(channels[Channel.ExistingWhat].confidenceDeficit,.025/2*4);
-  near(channels[Channel.FutureWhat].confidenceDeficit,.025/2*4);
+  near(channels[Channel.ExistingWhat].confidenceDeficit,.1/2*4);
+  near(channels[Channel.FutureWhat].confidenceDeficit,.1/2*4);
   near(channels[Channel.ExistingHow].confidenceDeficit,0);
   near(channels[Channel.FutureHow].confidenceDeficit,0);
 });
@@ -186,7 +186,7 @@ test('sufficient actionable work or severe consequences retain full research; fe
   question.assign({person:0});
   const context={spend:()=>{},defer:action=>action(),remove:()=>{},log:()=>{}};
   for(let i=0;i<40;i++)question.execute({context,effort:1/32});
-  assert.ok(Math.abs(channels[Channel.ExistingHow].confidenceDeficit-.1125)<1e-9);
+  assert.ok(Math.abs(channels[Channel.ExistingHow].confidenceDeficit-.45)<1e-9);
   for(const id of [Channel.ExistingWhat,Channel.FutureWhat,Channel.FutureHow])assert.equal(channels[id].confidenceDeficit,0);
 });
 

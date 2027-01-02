@@ -8,7 +8,7 @@ import {complexityAdjustedSize} from '../dist/model/common/utils.js';
 import {DetectionChannel} from '../dist/model/detection/index.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
-const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:0,confidence_decay:0}};
+const base={size:20,people:5,runs:2,seed:42,environment:{CG:.7,density:1,CI0:1,CF0:1,confidence_decay:0}};
 const scenario={name:'CA',capability:'CA',review_latency:1};
 test('matched seeds, reproducible engine configuration and link',()=>{const a=invoke('run_experiment',{...base,scenarios:[scenario,{...scenario,name:'control'}]});assert.equal(a.truncated,false);assert.deepEqual(a.results[0].rows,a.results[1].rows);assert.equal(a.results[0].completed,2);assert.equal(a.results[0].rows[0].days,simulate(a.results[0].config,42).days);assert.deepEqual(JSON.parse(decodeURIComponent(new URL(a.playground_url).hash.slice(1))),JSON.parse(JSON.stringify(a.job)));});
 test('sweep and constrained ranking',()=>{const q={...base,scenario,axes:[{parameter:'existing_priority',values:[.5,1]},{parameter:'people',values:[3,5]}]};const g=invoke('sweep_parameters',q);assert.equal(g.results.length,4);assert.ok(g.results.every(r=>r.completed===2));const o=invoke('optimize_strategy',{...q,objective:'days'});assert.equal(o.ranking.length,4);assert.ok(o.ranking[0].mean<=o.ranking[3].mean);assert.equal(invoke('optimize_strategy',{...q,objective:'days',max_mean_days:1}).best,null);});
@@ -21,7 +21,7 @@ test('configuration mapping covers playground keys',()=>{
  const c=a.job.scenarios[0];assert.equal(c.capabilities.fDB,2);assert.equal(c.capabilities.kDB,8);assert.equal(c.capabilities.reviewRequired,false);assert.equal(c.capabilities.fR,1);assert.equal(c.capabilities.kR,3);assert.equal(c.capabilities.betaB,.2);assert.equal(c.strategy.decision_policy,'net_value');assert.equal(c.capabilities.channels[2].rate,30);assert.equal(a.job.environment.scope_change_magnitude,2);assert.equal(a.job.environment.I0,2);
 });
 test('environment sweep and best link preserve selected values',()=>{
- const q={...base,scenario,axes:[{parameter:'density',values:[0,.001]},{parameter:'size',values:[20,30]}]};const g=invoke('sweep_parameters',q);assert.equal(g.results.length,4);for(const r of g.results){assert.equal(r.config.density,r.parameters.density);assert.equal(r.config.T0,r.parameters.size);}
+ const q={...base,scenario,axes:[{parameter:'density',values:[0,2]},{parameter:'size',values:[20,30]}]};const g=invoke('sweep_parameters',q);assert.equal(g.results.length,4);for(const r of g.results){assert.equal(r.config.density,r.parameters.density);assert.equal(r.config.T0,r.parameters.size);}
  const o=invoke('optimize_strategy',{...q,objective:'days'});assert.ok(o.best);const j=JSON.parse(decodeURIComponent(new URL(o.best.playground_url).hash.slice(1)));assert.equal(j.environment.density,o.best.parameters.density);assert.equal(j.size,o.best.parameters.size);
 });
 test('bounded forecast branches return checkpoint distributions',()=>{

@@ -23,7 +23,7 @@ function forecastConfig(
   }
   const discovered = sum(knownNeeds.map(({scopeCorrection}) => scopeCorrection));
   const undiscovered = sum([Channel.ExistingWhat, Channel.FutureWhat].map(channel => confidenceDeficits[channel]
-    * expectedScopeCorrection(channel)));
+    * configuration.detection.channels[channel].density * expectedScopeCorrection(channel)));
   const gap = discovered < 0
     ? Math.min(discovered, discovered + undiscovered)
     : Math.max(discovered, discovered + undiscovered);

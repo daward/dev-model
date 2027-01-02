@@ -21,9 +21,9 @@ export interface Config {
   I0: number;
   /** Optional starting team estimate; T0 is the fixed true scope in fixed_scope mode. */
   initial_understood_scope?: number;
-  /** Initial existing-work confidence; null derives it from the initial confidence-deficit density. */
+  /** Initial existing-work confidence; null derives it from scope and a fixed initial confidence-deficit coefficient. */
   CI0: number | null;
-  /** Initial future-work confidence; null derives it from the initial confidence-deficit density. */
+  /** Initial future-work confidence; null derives it from scope and a fixed initial confidence-deficit coefficient. */
   CF0: number | null;
   /** Required release confidence for existing and future work. */
   CG: number;
@@ -70,7 +70,7 @@ export interface Config {
   thetaFH?: number;
   /** Resolution sensitivity (inverse priority). */
   thetaR: number;
-  /** Initial confidence deficit (-log confidence) per implementation unit. */
+  /** Expected undiscovered questions per unit of confidence deficit (-log confidence). */
   density: number;
   /** Multiplier of the historical scope-correction distribution. */
   scope_change_magnitude: number;
@@ -111,7 +111,7 @@ export const defaults: Readonly<Config> = Object.freeze({
   thetaI: 1,
   thetaF: 1,
   thetaR: .25,
-  density: .1,
+  density: 1,
   scope_change_magnitude: 1,
   decision_policy: 'legacy',
   world_model: 'fixed_scope',

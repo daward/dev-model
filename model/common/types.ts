@@ -44,6 +44,7 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
   };
   /** Negative log confidence by detection channel. */
   readonly confidenceDeficits: ChannelValues<number>;
+  readonly expectedUndiscoveredQuestions: ChannelValues<number>;
   readonly actualScope: number;
   readonly understoodScope: number;
   readonly completedWork: number;

@@ -320,6 +320,9 @@ export function createProject({
     get confidenceDeficits() {
       return channelRecord(channel => channels[channel].confidenceDeficit);
     },
+    get expectedUndiscoveredQuestions() {
+      return channelRecord(channel => channels[channel].expectedUndiscoveredQuestions);
+    },
     get actualScope() {
       return actualScope;
     },
@@ -359,7 +362,8 @@ export function createProject({
       }): void {
       // Preserve the historical prior: future-what contributes expected scope correction.
       const futureWhat = channels[Channel.FutureWhat].confidenceDeficit;
-      const expectedCorrection = futureWhat * questions.questionStatistics(Channel.FutureWhat).expectedScopeCorrection;
+      const expectedCorrection = channels[Channel.FutureWhat].expectedUndiscoveredQuestions *
+          questions.questionStatistics(Channel.FutureWhat).expectedScopeCorrection;
       const scopeKnown = channels[Channel.ExistingWhat].confidenceDeficit + futureWhat <= 1e-12;
       const scope = explicitScope ?? Math.max(
           this.acceptedWork, actualScope - expectedCorrection);

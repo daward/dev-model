@@ -5,6 +5,14 @@ import type {DetectionConfig} from './types.js';
 /** Existing calibration reference: 200 work units at complexity 0.5. */
 export const DETECTION_REFERENCE_SIZE = Math.sqrt(200);
 
+/** Historical initial negative log confidence per unit of relevant work.
+ * Independent of how many questions that deficit contains. Not calibrated. */
+export const INITIAL_DEFICIT_PER_WORK_UNIT = 0.1;
+
+/** Confidence lost per unit of unresearched work in provisional resolution.
+ * Preserve the historical baseline independently of question density. */
+export const UNRESEARCHED_DEFICIT_PER_WORK_UNIT = 0.1;
+
 /** Translate saved pre-fraction configurations without changing their rate. */
 export function legacyDetectionEffectiveness(rate: number): number {
   return -Math.expm1(-rate / DETECTION_REFERENCE_SIZE);

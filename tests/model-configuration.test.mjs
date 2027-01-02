@@ -34,7 +34,7 @@ test('default codebase matches model defaults while Monolith retains its complex
  const p=config(),environment=defaultEnvironment(),s=presetScenario('Default');
  const cp=scenarioConfig({environment,size:200,people:10},s);
  for(const settings of [p,environment,cp]){
-  assert.equal(settings.density,.1);
+  assert.equal(settings.density,1);
   assert.equal(settings.requirements_complexity,.4);
   assert.equal(settings.code_complexity,.4);
   assert.equal(settings.confidence_decay,.025);

@@ -3,7 +3,7 @@ import {channelRecord, isExisting} from '../common/channels.js';
 import {check, complexityAdjustedSize} from '../common/utils.js';
 import {PoissonProcess, Random, seedOf} from '../common/random.js';
 import type {DetectionChannelConfig, DetectionConfig, DetectionScheduleConfig} from './types.js';
-import {DETECTION_REFERENCE_SIZE} from './configuration.js';
+import {DETECTION_REFERENCE_SIZE, INITIAL_DEFICIT_PER_WORK_UNIT, UNRESEARCHED_DEFICIT_PER_WORK_UNIT} from './configuration.js';
 import {reviewDiscoveryProbability} from './code-review.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionReleaseRule, InvestmentWorkEvent, QuestionResolvedEvent, ImplementationExecutedEvent, Snapshot} from '../common/types.js';
@@ -54,7 +54,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   private companion?: DetectionChannel;
   // What and how share the initial confidence deficit and subsequent decay.
   private readonly share = 0.5;
-  /** Negative log confidence; also used as the discovery-process mean. */
+  /** Negative log confidence, independent of the concentration of unknown questions. */
   private deficit: number;
   private readonly questionDiscovery: QuestionDiscovery;
   private readonly feedbackDiscovery?: QuestionDiscovery;
@@ -163,9 +163,12 @@ export class DetectionChannel implements ChannelContract, Investment {
 
   /** Discover existing uncertainty through implementation or review feedback. */
   discoverFeedback({probability, project}: {probability: number; project: InvestmentContext}): number {
-    const expected = this.deficit * probability;
-    this.deficit -= expected;
-    return this.discoverQuestions({expected, source: DiscoverySource.Feedback, project});
+    const restored = this.deficit * probability;
+    this.deficit -= restored;
+    return this.discoverQuestions({
+      expected: restored * this.configuration.density,
+      source: DiscoverySource.Feedback, project,
+    });
   }
 
   /** Feedback while building, without a paid review investment. */
@@ -192,7 +195,7 @@ export class DetectionChannel implements ChannelContract, Investment {
 
   private initialDeficit({confidence, scope}: {confidence: number | null; scope: number}): number {
     return confidence === null
-        ? this.share * (this.configuration.density * scope)
+        ? this.share * (INITIAL_DEFICIT_PER_WORK_UNIT * scope)
         : this.share * -Math.log(confidence);
   }
 
@@ -202,6 +205,10 @@ export class DetectionChannel implements ChannelContract, Investment {
 
   get confidenceDeficit(): number {
     return this.deficit;
+  }
+
+  get expectedUndiscoveredQuestions(): number {
+    return this.deficit * this.configuration.density;
   }
 
   get confidence(): number {
@@ -254,7 +261,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     const remainingConfidenceDeficit = confidenceDeficit * (1 - probability) + decay / rate * probability;
     return {
       remainingConfidenceDeficit,
-      expectedDiscoveries: Math.max(0, confidenceDeficit + decay * duration - remainingConfidenceDeficit),
+      expectedDiscoveries: this.configuration.density * Math.max(0, confidenceDeficit + decay * duration - remainingConfidenceDeficit),
     };
   }
 
@@ -309,7 +316,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     if (event.kind !== 'question') return;
     // A provisional decision leaves part of its affected area without research.
     // This adds to the confidence gap independently of environmental decay.
-    this.deficit += this.share * this.configuration.density * (event.unresearchedWork?.[this.id] ?? 0);
+    this.deficit += this.share * UNRESEARCHED_DEFICIT_PER_WORK_UNIT * (event.unresearchedWork?.[this.id] ?? 0);
     if (event.scopeCorrection > 0 && !this.execution!.state.fixedScope) {
       this.addScope(event.scopeCorrection);
     }
@@ -622,7 +629,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   }
 
   private addScope(scope: number): void {
-    this.deficit += this.share * this.configuration.density * scope;
+    this.deficit += this.share * INITIAL_DEFICIT_PER_WORK_UNIT * scope;
   }
 
   /** Low future confidence contributes to existing-work confidence decay. */

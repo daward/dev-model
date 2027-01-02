@@ -7,7 +7,7 @@ import {resolveConfiguration} from '../dist/model/config.js';
 
 test('economic detection default is unchanged and explicit economic is identical',()=>{
  for(const decision_policy of ['legacy','net_value']){
-  const p=config({...simple,T0:30,density:.025,CI0:.5,CF0:.5,thetaI:1,thetaF:1,decision_policy});
+  const p=config({...simple,T0:30,density:1,CI0:.5,CF0:.5,thetaI:1,thetaF:1,decision_policy});
   assert.deepEqual(simulate(p,43,{trace:true}),simulate({...p,examination_trigger:'economic'},43,{trace:true}));
  }
 });

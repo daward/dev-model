@@ -11,6 +11,7 @@ export interface DetectionChannelConfig {
   readonly questionComplexity: number;
   readonly initialConfidence: number | null;
   readonly dailyDecay: number;
+  /** Expected undiscovered questions per unit of confidence deficit. */
   readonly density: number;
   readonly capacity: number;
   readonly incidentalRate?: number;

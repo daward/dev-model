@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config} from '../dist/model.js';
+import {config,simulate} from '../dist/model.js';
 import {Channel} from '../dist/model/common/types.js';
 import {resolveConfiguration} from '../dist/model/config.js';
 import {DetectionChannel, createDetectionChannels} from '../dist/model/detection/index.js';
@@ -169,4 +169,52 @@ test('configuration rejects invalid domains and freezes every resolved domain', 
   assert.equal(resolved.detection.channels[Channel.FutureWhat].duration,input.fD);
   for(const domain of [resolved,...Object.values(resolved),resolved.detection.channels,ch,ch.schedule])
     assert.ok(Object.isFrozen(domain));
+});
+
+test('question density scales discoveries without changing confidence', () => {
+  const observations = [0, 1, 2].map(density => {
+    const p = resolveConfiguration(config({density, confidence_decay:0.025}));
+    const channel = new DetectionChannel({
+      id:Channel.ExistingHow, configuration:p.detection.channels[Channel.ExistingHow],
+      initial:{scope:200}, seed:42,
+    });
+    const initial = channel.confidenceDeficit;
+    const forecast = channel.forecastDetection({
+      confidenceDeficit:initial, duration:4, people:1, scope:200,
+    });
+    const expectedLatent = channel.expectedUndiscoveredQuestions;
+    let feedbackCount = 0;
+    const state = {discoveryContext:()=>({exposedWork:200,understoodScope:200})};
+    channel.attachExecution({state,questionFactory:{discoverQuestion:()=>({})}});
+    const feedback = channel.discoverFeedback({probability:0.5,project:{add:()=>feedbackCount++}});
+    assert.equal(feedbackCount,feedback);
+    assert.equal(channel.confidenceDeficit,initial/2);
+    channel.onExecuted({event:{kind:'question',unresearchedWork:{[Channel.ExistingHow]:4}}});
+    near(channel.confidenceDeficit,initial/2+0.2);
+    return {initial,forecast,expectedLatent,feedback};
+  });
+  const [empty,normal,dense] = observations;
+  for (const result of observations) {
+    near(result.initial,10);
+    near(result.forecast.remainingConfidenceDeficit,normal.forecast.remainingConfidenceDeficit);
+  }
+  near(empty.forecast.expectedDiscoveries,0);
+  near(dense.forecast.expectedDiscoveries,2*normal.forecast.expectedDiscoveries);
+  near(empty.expectedLatent,0);
+  near(normal.expectedLatent,10);
+  near(dense.expectedLatent,20);
+  assert.equal(empty.feedback,0);
+  assert.ok(normal.feedback>0 && dense.feedback>normal.feedback);
+});
+
+test('release audit uses question density independently of release confidence', () => {
+  const snapshot={acceptedWork:100,understoodScope:100,hiddenNeeds:[.3,.3,0,.3,.3],
+    expenditure:0,knownNeeds:[],elapsedDays:0};
+  const run=density=>simulate(config({T0:100,R:1,CG:.5,density,confidence_decay:0,
+    reviewRequired:false}),42,{snapshot,budget:1});
+  const empty=run(0),normal=run(1),dense=run(10);
+  assert.deepEqual(empty.confidence,normal.confidence);
+  assert.deepEqual(normal.confidence,dense.confidence);
+  assert.equal(empty.audit.latentQuestions,0);
+  assert.ok(normal.audit.latentQuestions>0 && dense.audit.latentQuestions>normal.audit.latentQuestions);
 });
