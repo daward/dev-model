@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate} from '../dist/model.js';
+import {config,simulate,legacyFeedbackEffectiveness} from '../dist/model.js';
 import {near,simple,createNeedFactory} from './model-fixtures.mjs';
 import {resolveConfiguration} from '../dist/model/config.js';
 import {createDetectionChannels,reviewCost} from '../dist/model/detection/index.js';
@@ -36,7 +36,7 @@ test('pending review latency delays acceptance and consumes paid idle capacity',
  assert.ok(Number.isFinite(b.forecasts[0].meanDays));
 });
 
-test('code review changes existing how only, absent decay',()=>{const r=simulate(config({...simple,betaB:1,kDB:5,tDB:1}),1,{trace:true});for(const [i,e] of r.events.entries())if(e.action==='code_review'){const prev=r.events[i-1];near(e.existingWhatConfidence,prev.existingWhatConfidence);near(e.futureWhatConfidence,prev.futureWhatConfidence);near(e.futureHowConfidence,prev.futureHowConfidence);assert.ok(e.existingHowConfidence>prev.existingHowConfidence);}});
+test('code review changes existing how only, absent decay',()=>{const r=simulate(config({...simple,betaB:1,kDB:legacyFeedbackEffectiveness(5),tDB:1}),1,{trace:true});for(const [i,e] of r.events.entries())if(e.action==='code_review'){const prev=r.events[i-1];near(e.existingWhatConfidence,prev.existingWhatConfidence);near(e.futureWhatConfidence,prev.futureWhatConfidence);near(e.futureHowConfidence,prev.futureHowConfidence);assert.ok(e.existingHowConfidence>prev.existingHowConfidence);}});
 
 test('review expense scales with actual batch size and both complexities, within empirical relative bounds',()=>{
  const p=config({fDB:.1,kB:2,requirements_complexity:0,code_complexity:0});
@@ -56,7 +56,7 @@ test('reviews follow each completed implementation need, at its actual extent',(
 
 test('isolated code review discovers feedback consistently in both scope models',()=>{
  const p=config({...simple,T0:40,R:2,CG:.005,tDB:0,thetaI:1000,thetaF:1000,
-  kDB:100,betaB:1,thetaR:1000,requirements_complexity:.5,code_complexity:.5});
+  kDB:legacyFeedbackEffectiveness(100),betaB:1,thetaR:1000,requirements_complexity:.5,code_complexity:.5});
  const snapshot={acceptedWork:0,understoodScope:40,hiddenNeeds:[0,0,0,4,0],
   expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:40,nextBuildUnit:41,
   pendingReviews:[{workUnits:40,readyDay:0,feedbackOpportunities:40,author:0}]};

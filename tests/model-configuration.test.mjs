@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,defaults,simulate} from '../dist/model.js';
+import {config,defaults,simulate,legacyFeedbackEffectiveness} from '../dist/model.js';
+import {resolveConfiguration} from "../dist/model/config.js";
+import {reviewDiscoveryProbability} from "../dist/model/detection/code-review.js";
 import {defaultEnvironment,defaultScenarios,scenarioConfig,migrateScenario,migrateEnvironment,newScenario,applyStrategyPreset} from '../dist/ui/configuration.js';
 import {sensitivityToPriority,priorityToSensitivity} from '../dist/ui/configuration.js';
 import {categories,builtInPresets,values,apply,matchingPreset,presetScenario} from '../dist/ui/presets.js';
@@ -22,9 +24,9 @@ test('legacy coupling maps to both complexity controls',()=>{
  assert.ok(!('rI' in env)&&!('valuation_basis' in env)&&!('logical_coupling' in env));
 });
 
-test('TSP process preset preserves team effectiveness and shared environment',()=>{const environment=defaultEnvironment();environment.CG=.8;environment.release_rule='strict';const s=newScenario('test'),other=newScenario('other');s.capabilities.kB=3.5;s.capabilities.kR=.7;s.capabilities.kDB=9;s.capabilities.betaB=.12;s.capabilities.channels.forEach((c,i)=>c.rate=i+1);const before=structuredClone(s.capabilities);applyStrategyPreset(s,'TSP');const j={environment,size:200,people:10};const p=scenarioConfig(j,s);assert.deepEqual([p.thetaI,p.thetaF,p.thetaR],[1,.125,.1]);assert.deepEqual([p.CG,p.release_rule],[.9,'strict']);assert.deepEqual([p.reviewRequired,p.tDB,p.fDB,p.fR],[true,0,.155,.5]);assert.deepEqual(p.channels.map(c=>c.cost),[1,2,1,2]);assert.deepEqual(p.channels.map(c=>c.rate),[1,2,3,4]);for(const k of ['kB','kR','kDB','betaB'])assert.equal(p[k],before[k]);assert.equal(p.density,environment.density);assert.deepEqual([environment.CG,environment.release_rule],[.8,'strict']);assert.equal(scenarioConfig(j,other).CG,.8);assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(s))),s);assert.equal(scenarioConfig(j,newScenario('TSP','TSP')).fDB,.155);});
+test('TSP process preset preserves team effectiveness and shared environment',()=>{const environment=defaultEnvironment();environment.CG=.8;environment.release_rule='strict';const s=newScenario('test'),other=newScenario('other');s.capabilities.kB=3.5;s.capabilities.kR=.7;s.capabilities.kDB=legacyFeedbackEffectiveness(9);s.capabilities.betaB=.12;s.capabilities.channels.forEach((c,i)=>c.rate=i+1);const before=structuredClone(s.capabilities);applyStrategyPreset(s,'TSP');const j={environment,size:200,people:10};const p=scenarioConfig(j,s);assert.deepEqual([p.thetaI,p.thetaF,p.thetaR],[1,.125,.1]);assert.deepEqual([p.CG,p.release_rule],[.9,'strict']);assert.deepEqual([p.reviewRequired,p.tDB,p.fDB,p.fR],[true,0,.155,.5]);assert.deepEqual(p.channels.map(c=>c.cost),[1,2,1,2]);assert.deepEqual(p.channels.map(c=>c.rate),[1,2,3,4]);for(const k of ['kB','kR','kDB','betaB'])assert.equal(p[k],before[k]);assert.equal(p.density,environment.density);assert.deepEqual([environment.CG,environment.release_rule],[.8,'strict']);assert.equal(scenarioConfig(j,other).CG,.8);assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(s))),s);assert.equal(scenarioConfig(j,newScenario('TSP','TSP')).fDB,.155);});
 
-test('empirical Agile process preset preserves team capabilities',()=>{const environment=defaultEnvironment();environment.CG=.8;const s=newScenario('test');s.capabilities.kB=3;s.capabilities.kR=.7;s.capabilities.kDB=9;s.capabilities.betaB=.12;s.capabilities.channels.forEach((c,i)=>c.rate=i+1);applyStrategyPreset(s,'Agile');const p=scenarioConfig({environment,size:200,people:10},s);assert.deepEqual([p.thetaI,p.thetaF,p.thetaR],[1,1,.1]);assert.deepEqual([p.CG,p.release_rule],[.9,'strict']);assert.deepEqual([p.reviewRequired,p.tDB,p.fDB,p.fR],[true,0,.081,1]);assert.deepEqual(p.channels.map(c=>c.cost),[1,4,1,4]);assert.deepEqual(p.channels.map(c=>c.rate),[1,2,3,4]);assert.deepEqual([p.kB,p.kR,p.kDB,p.betaB],[3,.7,9,.12]);assert.equal(environment.CG,.8);assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(s))),s);});
+test('empirical Agile process preset preserves team capabilities',()=>{const environment=defaultEnvironment();environment.CG=.8;const s=newScenario('test');s.capabilities.kB=3;s.capabilities.kR=.7;s.capabilities.kDB=legacyFeedbackEffectiveness(9);s.capabilities.betaB=.12;s.capabilities.channels.forEach((c,i)=>c.rate=i+1);applyStrategyPreset(s,'Agile');const p=scenarioConfig({environment,size:200,people:10},s);assert.deepEqual([p.thetaI,p.thetaF,p.thetaR],[1,1,.1]);assert.deepEqual([p.CG,p.release_rule],[.9,'strict']);assert.deepEqual([p.reviewRequired,p.tDB,p.fDB,p.fR],[true,0,.081,1]);assert.deepEqual(p.channels.map(c=>c.cost),[1,4,1,4]);assert.deepEqual(p.channels.map(c=>c.rate),[1,2,3,4]);assert.deepEqual([p.kB,p.kR,p.kDB,p.betaB],[3,.7,legacyFeedbackEffectiveness(9),.12]);assert.equal(environment.CG,.8);assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(s))),s);});
 
 test('four independent playground preset categories round trip and do not change other categories',()=>{const e=defaultEnvironment(),s=presetScenario('test');for(const k of categories){const before=Object.fromEntries(categories.map(c=>[c,values(c,s,e)]));const [name,p]=Object.entries(builtInPresets[k])[0];apply(k,s,p);assert.equal(matchingPreset(k,s,e,builtInPresets),name);for(const c of categories.filter(x=>x!==k))assert.deepEqual(values(c,s,e),before[c]);}const restored=migrateScenario(JSON.parse(JSON.stringify(s)));assert.deepEqual(scenarioConfig({environment:e,size:200,people:10},restored),scenarioConfig({environment:e,size:200,people:10},s));});
 
@@ -86,4 +88,26 @@ test('scheduled Agile defaults to half-duration, half-effectiveness detection',(
  }
  assert.equal(matchingPreset('Capabilities',agile,defaultEnvironment(),builtInPresets),'Senior (short detection)');
  assert.deepEqual(presetScenario('CA','Economic Agile','Continuously aligned').capabilities.channels,Array(4).fill({cost:.25,rate:.5}));
+});
+
+test('fractional feedback preserves old acquisition coefficients and migrates saved scenarios once',()=>{
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+ assert.deepEqual([defaults.thetaI,defaults.thetaF,defaults.thetaR],[1,1,1]);
+ const fallback=resolveConfiguration(config());
+ near(fallback.codeReview.discoveryRate,5);
+ assert.equal(fallback.detection.channels[3].incidentalRate,undefined);
+ for(const old of [0,.5,3,5,100]){
+  const fraction=legacyFeedbackEffectiveness(old);
+  const p=resolveConfiguration(config({kDB:fraction,kB:1,code_complexity:.5}));
+  near(p.codeReview.discoveryRate,old);
+  near(p.detection.channels[3].incidentalRate,old);
+  near(reviewDiscoveryProbability({configuration:p.codeReview,exposedWork:200,opportunities:1}),fraction);
+  const saved=newScenario('legacy');
+  delete saved.feedbackEffectivenessScale;
+  saved.capabilities.kDB=old;
+  const migrated=migrateScenario(saved);
+  assert.equal(migrated.capabilities.kDB,fraction);
+  assert.deepEqual(migrateScenario(JSON.parse(JSON.stringify(migrated))),migrated);
+ }
+ assert.throws(()=>resolveConfiguration(config({kDB:1})),/feedback effectiveness/);
 });

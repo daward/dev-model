@@ -14,6 +14,7 @@ export interface DetectionChannelConfig {
   /** Expected undiscovered questions per unit of confidence deficit. */
   readonly density: number;
   readonly capacity: number;
+  /** Derived acquisition coefficient if explicit fractional feedback effectiveness was supplied. */
   readonly incidentalRate?: number;
   readonly incidentalScale: number;
   readonly riskTransfersOnBuild: boolean;
@@ -30,6 +31,7 @@ export interface DetectionConfig {
 export interface CodeReviewConfig {
   readonly required: boolean;
   readonly minimumCost: number;
+  /** Derived acquisition coefficient from fractional feedback effectiveness. */
   readonly discoveryRate: number;
   readonly latency: number;
   readonly capacity: number;

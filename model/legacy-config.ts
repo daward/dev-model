@@ -47,7 +47,7 @@ export interface Config {
   tDB?: number;
   /** Minimum reviewer effort per submitted batch (person-days). */
   fDB?: number;
-  /** Independent confidence acquisition effectiveness for learning by doing. */
+  /** Reference fraction of existing-how deficit restored per feedback opportunity, in [0, 1). */
   kDB?: number;
   /** Detection session duration, in working days. */
   fD: number;
@@ -110,7 +110,7 @@ export const defaults: Readonly<Config> = Object.freeze({
   confidence_decay: .025,
   thetaI: 1,
   thetaF: 1,
-  thetaR: .25,
+  thetaR: 1,
   density: 1,
   scope_change_magnitude: 1,
   decision_policy: 'legacy',

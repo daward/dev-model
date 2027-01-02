@@ -5,7 +5,7 @@ import {hasFixedScope} from './legacy-config.js';
 import type {Config} from './legacy-config.js';
 import type {ProjectConfig} from './project.js';
 import type {ImplementationConfig, ResolutionConfig} from './alignment-needs/index.js';
-import {validateDetectionConfiguration, validateReviewConfiguration} from './detection/index.js';
+import {validateDetectionConfiguration, validateReviewConfiguration, feedbackAcquisitionRate, DEFAULT_FEEDBACK_EFFECTIVENESS} from './detection/index.js';
 import type {
   CodeReviewConfig,
   DetectionConfig,
@@ -71,7 +71,7 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
   const codeReview = {
     required: reviewRequired ?? false,
     minimumCost: fDB ?? 0.25,
-    discoveryRate: kDB ?? 5,
+    discoveryRate: feedbackAcquisitionRate(kDB ?? DEFAULT_FEEDBACK_EFFECTIVENESS),
     latency: tDB ?? 0,
     capacity: project.capacity,
     buildingRate: implementation.buildingRate,
@@ -114,7 +114,7 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
       dailyDecay,
       density,
       capacity: project.capacity,
-      incidentalRate: kDB,
+      incidentalRate: kDB === undefined ? undefined : feedbackAcquisitionRate(kDB),
       incidentalScale: incidentalScale ?? 1,
       riskTransfersOnBuild: risk_transfer_on_build ?? false,
       actionDependentDecay: channel === Channel.ExistingWhat && (action_dependent_decay ?? false),
@@ -170,7 +170,9 @@ export function validateConfiguration({
   check(confidence(CI0) && confidence(CF0), 'invalid initial confidence');
   check(Number.isFinite(density) && density >= 0 && Number.isFinite(fR) && fR >= 0 && Number.isFinite(thetaR) && thetaR > 0, 'invalid resolution or density settings');
   check(Number.isFinite(betaB) && fraction(betaB) && nonnegative(incidentalScale), 'invalid feedback settings');
-  check(nonnegative(fDB) && nonnegative(kDB) && nonnegative(tDB), 'invalid review settings');
+  check(nonnegative(fDB) && nonnegative(tDB), 'invalid review settings');
+  check(kDB === undefined || Number.isFinite(kDB) && kDB >= 0 && kDB < 1,
+      'feedback effectiveness must be in [0, 1)');
   check([reviewRequired, action_dependent_decay, risk_transfer_on_build].every(
       value => value === undefined || typeof value === 'boolean'), 'invalid boolean configuration');
   check(incidentalMode === undefined || incidentalMode === 'either' || incidentalMode === 'existing',

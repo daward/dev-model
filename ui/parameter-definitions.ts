@@ -19,7 +19,7 @@ export const researchParameterDefinitions = [
     "name": "code_review_effectiveness",
     "symbol": "kDB",
     "label": "Code review effectiveness",
-    "description": "Confidence acquisition effectiveness, not reviewer throughput."
+    "description": "Fraction (0–1, excluding 1) of existing-how confidence deficit restored by one feedback opportunity at reference size 200, complexity 0.5 and building effectiveness 1. Not reviewer throughput."
   },
   {
     "legacy": "review_cost",

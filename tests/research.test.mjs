@@ -3,7 +3,7 @@ import {resolveConfiguration} from '../dist/model/config.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {invoke,tools} from '../research/tools.mjs';
-import {simulate,config} from '../dist/model.js';
+import {simulate,config,legacyFeedbackEffectiveness} from '../dist/model.js';
 import {complexityAdjustedSize} from '../dist/model/common/utils.js';
 import {DetectionChannel} from '../dist/model/detection/index.js';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
@@ -18,7 +18,7 @@ test('MCP stdio end to end',async()=>{const c=new Client({name:'research-test',v
 
 test('configuration mapping covers playground keys',()=>{
  const a=invoke('create_playground_link',{...base,environment:{...base.environment,I0:2,CI0:.8,CF0:.7,scope_change_magnitude:2},scenarios:[{...scenario,review_required:false,review_cost:2,review_rate:8,resolution_cost:1,resolution_rate:3,building_confidence:.2,decision_policy:'net_value',channels:[{cost:2,rate:20},{},{cost:3,rate:30},{}]}]});
- const c=a.job.scenarios[0];assert.equal(c.capabilities.fDB,2);assert.equal(c.capabilities.kDB,8);assert.equal(c.capabilities.reviewRequired,false);assert.equal(c.capabilities.fR,1);assert.equal(c.capabilities.kR,3);assert.equal(c.capabilities.betaB,.2);assert.equal(c.strategy.decision_policy,'net_value');assert.equal(c.capabilities.channels[2].rate,30);assert.equal(a.job.environment.scope_change_magnitude,2);assert.equal(a.job.environment.I0,2);
+ const c=a.job.scenarios[0];assert.equal(c.capabilities.fDB,2);assert.equal(c.capabilities.kDB,legacyFeedbackEffectiveness(8));assert.equal(c.capabilities.reviewRequired,false);assert.equal(c.capabilities.fR,1);assert.equal(c.capabilities.kR,3);assert.equal(c.capabilities.betaB,.2);assert.equal(c.strategy.decision_policy,'net_value');assert.equal(c.capabilities.channels[2].rate,30);assert.equal(a.job.environment.scope_change_magnitude,2);assert.equal(a.job.environment.I0,2);
 });
 test('environment sweep and best link preserve selected values',()=>{
  const q={...base,scenario,axes:[{parameter:'density',values:[0,2]},{parameter:'size',values:[20,30]}]};const g=invoke('sweep_parameters',q);assert.equal(g.results.length,4);for(const r of g.results){assert.equal(r.config.density,r.parameters.density);assert.equal(r.config.T0,r.parameters.size);}
@@ -112,10 +112,10 @@ test('failed runs retain activity checkpoints',()=>{
 
 test('UI-aligned MCP vocabulary maps identically to deprecated aliases',()=>{
  const old={name:'same',building_rate:2,building_confidence:.1,review_rate:7,review_cost:2,review_latency:1,resolution_rate:3,resolution_cost:.4,existing_cost:.5,future_cost:.6,existing_rate:60,future_rate:70,existing_priority:2};
- const modern={name:'same',building_effectiveness:2,learning_by_doing_probability:.1,code_review_effectiveness:7,reviewer_effort_per_batch:2,review_waiting_time:1,resolution_effectiveness:3,resolution_fixed_cost:.4,existing_examination_fixed_cost:.5,future_examination_fixed_cost:.6,existing_examination_effectiveness:60,future_examination_effectiveness:70,existing_priority:2};
+ const modern={name:'same',building_effectiveness:2,learning_by_doing_probability:.1,code_review_effectiveness:legacyFeedbackEffectiveness(7),reviewer_effort_per_batch:2,review_waiting_time:1,resolution_effectiveness:3,resolution_fixed_cost:.4,existing_examination_fixed_cost:.5,future_examination_fixed_cost:.6,existing_examination_effectiveness:60,future_examination_effectiveness:70,existing_priority:2};
  const q={...base,runs:1,scenarios:[old,modern]};
  const [a,b]=invoke('run_experiment',q).results;assert.deepEqual(a.config,b.config);assert.deepEqual(a.rows,b.rows);
- assert.equal(b.config.kB,2);assert.equal(b.config.betaB,.1);assert.equal(b.config.kDB,7);assert.equal(b.config.fDB,2);assert.equal(b.config.tDB,1);assert.equal(b.config.kR,3);assert.equal(b.config.fR,.4);assert.equal(b.config.thetaI,.5);
+ assert.equal(b.config.kB,2);assert.equal(b.config.betaB,.1);assert.equal(b.config.kDB,legacyFeedbackEffectiveness(7));assert.equal(b.config.fDB,2);assert.equal(b.config.tDB,1);assert.equal(b.config.kR,3);assert.equal(b.config.fR,.4);assert.equal(b.config.thetaI,.5);
  assert.deepEqual(b.config.channels.map(c=>[c.cost,c.rate]),[[.5,60],[.6,70],[.5,60],[.6,70]]);
  assert.throws(()=>invoke('run_experiment',{...q,scenarios:[{...modern,building_rate:3}]}),/Conflicting values/);
  const grid=invoke('sweep_parameters',{...base,runs:1,scenario:old,axes:[{parameter:'building_effectiveness',values:[1,2]}]});

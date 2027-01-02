@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate} from '../dist/model.js';
+import {config,simulate,legacyFeedbackEffectiveness} from '../dist/model.js';
 import {resolveConfiguration} from '../dist/model/config.js';
 import {legacyDetectionEffectiveness} from '../dist/model/detection/index.js';
 import {migrateEnvironment} from '../dist/ui/configuration.js';
@@ -124,7 +124,7 @@ test('future detection commits a fixed duration and detects against actual scope
 });
 
 test('release sizing uses physical scope consistently and avoids cycling just below the threshold',()=>{
- const p=config({T0:400,R:10,reviewRequired:true,tDB:0,fDB:.25,kDB:5,thetaI:1,thetaF:.1,thetaR:.25,channels:Array.from({length:4},()=>({cost:.25,rate:legacyDetectionEffectiveness(50)})),examination_trigger:'progress',examination_interval:25,world_model:'actual_scope'});
+ const p=config({T0:400,R:10,reviewRequired:true,tDB:0,fDB:.25,kDB:legacyFeedbackEffectiveness(5),thetaI:1,thetaF:.1,thetaR:.25,channels:Array.from({length:4},()=>({cost:.25,rate:legacyDetectionEffectiveness(50)})),examination_trigger:'progress',examination_interval:25,world_model:'actual_scope'});
  const r=simulate(p,94007,{budget:20000});
  assert.ok(r.confidence.existing>=p.CG-1e-8&&r.confidence.future>=p.CG-1e-8);
  assert.ok(r.expenditure.total<5000,'acceptance solver should not cycle through confidence thresholds');

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,simulate} from '../dist/model.js';
+import {config,simulate,legacyFeedbackEffectiveness} from '../dist/model.js';
 import {InvestmentQueue} from '../dist/model/investment-queue.js';
 import {Person} from '../dist/model/person.js';
 import {activityTrace, bucketActivity} from '../dist/ui/activity.js';
@@ -97,7 +97,7 @@ test('individual waiting preference increases only while unassigned and resets o
 });
 
 test('quarter-hour execution retains people, concurrent detection, independent review and partial work', () => {
-  const p = config({R:5,T0:60,reviewRequired:true,tDB:2,fDB:1,kDB:5,confidence_decay:.01});
+  const p = config({R:5,T0:60,reviewRequired:true,tDB:2,fDB:1,kDB:legacyFeedbackEffectiveness(5),confidence_decay:.01});
   let concurrent = 0, question = false, review = false, detection = false;
   let resume, maxActive=0;
   const result = simulate(p,42,{
@@ -184,7 +184,7 @@ test('the final partial day reports the capacity actually available',()=>{
 });
 
 test('scope reduction cancels excess needs and reviews the partial work of its author',()=>{
-  const p=config({T0:12,R:2,reviewRequired:true,tDB:0,fDB:.125,kDB:1,betaB:1,
+  const p=config({T0:12,R:2,reviewRequired:true,tDB:0,fDB:.125,kDB:legacyFeedbackEffectiveness(1),betaB:1,
     CI0:1,CF0:1,kD:.9,fD:.125,confidence_decay:0,build_variability:0,thetaR:.01,fR:0});
   let snapshot;
   simulate(p,42,{budget:1000,checkpoints:Array.from({length:300},(_,i)=>(i+1)/16),

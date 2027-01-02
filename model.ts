@@ -7,7 +7,7 @@ import type {ForecastOptions, Options, Snapshot} from './model/common/types.js';
 
 export {config, defaults} from './model/config.js';
 export type {Config, Policy, ExaminationTrigger} from './model/config.js';
-export {legacyDetectionEffectiveness} from './model/detection/index.js';
+export {legacyDetectionEffectiveness, legacyFeedbackEffectiveness, DEFAULT_FEEDBACK_EFFECTIVENESS} from './model/detection/index.js';
 export {Channel, DiscoverySource} from './model/common/types.js';
 export type {
   Forecast,

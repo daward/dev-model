@@ -1,6 +1,6 @@
 import {parameterLabels,priorityDefinitions,complexityLabels} from './parameter-definitions.js';
 import {activities,activityColors,bucketActivity,activeActivityRuns} from './activity.js';
-import { defaults, legacyDetectionEffectiveness, type Config } from '../model.js';
+import { defaults, legacyDetectionEffectiveness, legacyFeedbackEffectiveness, type Config } from '../model.js';
 import type { Run } from './worker.js';
 import { completionCDF,summarizeFinish,forecastEvolution } from './forecast-charts.js';
 import { sensitivityToPriority, priorityToSensitivity, defaultEnvironment, defaultScenarios, newScenario, strategies, applyStrategyPreset, capabilityPresets, defaultCapabilities, migrateScenario, migrateEnvironment, channelNames, type Job, type Scenario, type Environment } from './configuration.js';
@@ -14,7 +14,7 @@ function refreshResultContext(){const node=$('result-context');if(!lastJob)retur
 type NumericField=[string,string,number,number];
 const environmentFields:NumericField[]=[['CG','Required release confidence',.01,.999],['build_variability','Building variability',0,.99],['density','Questions per unit of confidence deficit',0,10],['requirements_complexity',complexityLabels.requirements_complexity,0,1],['code_complexity',complexityLabels.code_complexity,0,1],['confidence_decay','Confidence decay rate (per day, 10 people)',0,1],['I0','Initial accepted investment',0,1000]];
 const strategyFields:NumericField[]=[...priorityDefinitions.slice(3).map((d):NumericField=>[d.symbol,d.label,.01,100]),['thetaR',priorityDefinitions[2].label,.01,100]];
-const capabilityFields:NumericField[]=[['fR',parameterLabels.fR,0,100],['kR',parameterLabels.kR,.01,100],['kB',parameterLabels.kB,.01,100],['betaB',parameterLabels.betaB,0,1],['kDB',parameterLabels.kDB,0,1000],['fDB',parameterLabels.fDB,.000001,100],['tDB',parameterLabels.tDB,0,1000]];
+const capabilityFields:NumericField[]=[['fR',parameterLabels.fR,0,100],['kR',parameterLabels.kR,.01,100],['kB',parameterLabels.kB,.01,100],['betaB',parameterLabels.betaB,0,1],['kDB',parameterLabels.kDB,0,1-Number.EPSILON],['fDB',parameterLabels.fDB,.000001,100],['tDB',parameterLabels.tDB,0,1000]];
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
 function numberField(target:object,[key,label,min,max]:NumericField,nullable=false){
  const l=el('label','',label),input=document.createElement('input'),data=target as Record<string,unknown>;
@@ -23,9 +23,9 @@ function numberField(target:object,[key,label,min,max]:NumericField,nullable=fal
 function renderEnvironment(){
  $('environment-advanced').replaceChildren(numberField(environment,['I0','Initial accepted investment',0,1000]),numberField(environment,['CI0','Initial existing confidence',.000001,1],true),numberField(environment,['CF0','Initial future confidence',.000001,1],true));
 }
-const storageKey='ca-custom-presets-v1';
+const storageKey='ca-custom-presets-v2';
 let customPresets:Partial<PresetLibrary>={};
-try{customPresets=JSON.parse(localStorage.getItem(storageKey)??'{}');for(const v of Object.values(customPresets.Capabilities??{}))v.team.channels=v.team.channels.map(c=>({...c,rate:c.rate>1?legacyDetectionEffectiveness(c.rate):c.rate}));for(const [name,v] of Object.entries(customPresets.Environment??{})){customPresets.Environment![name]={confidence_decay:v.confidence_decay,scope_change_magnitude:v.scope_change_magnitude??1};}}catch{}
+try{const current=localStorage.getItem(storageKey);customPresets=JSON.parse(current??localStorage.getItem('ca-custom-presets-v1')??'{}');for(const v of Object.values(customPresets.Capabilities??{})){v.team.channels=v.team.channels.map(c=>({...c,rate:c.rate>1?legacyDetectionEffectiveness(c.rate):c.rate}));if(current===null&&v.team.kDB!==undefined)v.team.kDB=legacyFeedbackEffectiveness(v.team.kDB);}for(const [name,v] of Object.entries(customPresets.Environment??{})){customPresets.Environment![name]={confidence_decay:v.confidence_decay,scope_change_magnitude:v.scope_change_magnitude??1};}if(current===null)localStorage.setItem(storageKey,JSON.stringify(customPresets));}catch{}
 function library():PresetLibrary{return Object.fromEntries(categories.map(k=>[k,{...builtInPresets[k],...customPresets[k]}])) as PresetLibrary;}
 function selectField(target:object,key:string,label:string,options:string[]){const l=el('label','',label),input=document.createElement('select'),data=target as Record<string,unknown>;for(const v of options){const o=document.createElement('option');o.value=v;o.textContent=v.replaceAll('_',' ');input.append(o)}input.value=String(data[key]);input.onchange=()=>data[key]=input.value;l.append(input);return l}
 function examinationPolicyFields(strategy:Scenario['strategy']):HTMLElement[]{

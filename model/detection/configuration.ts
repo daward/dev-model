@@ -18,6 +18,22 @@ export function legacyDetectionEffectiveness(rate: number): number {
   return -Math.expm1(-rate / DETECTION_REFERENCE_SIZE);
 }
 
+/** Convert a historical feedback coefficient to the fractional reference scale.
+ * Very large rates round to one, so retain the largest practical finite rate. */
+export function legacyFeedbackEffectiveness(rate: number): number {
+  check(Number.isFinite(rate) && rate >= 0, 'invalid legacy feedback rate');
+  return Math.min(1 - Number.EPSILON, legacyDetectionEffectiveness(rate));
+}
+
+/** Convert a reference fraction to the internal acquisition rate. */
+export function feedbackAcquisitionRate(effectiveness: number): number {
+  check(Number.isFinite(effectiveness) && effectiveness >= 0 && effectiveness < 1,
+      'feedback effectiveness must be in [0, 1)');
+  return -Math.log1p(-effectiveness) * DETECTION_REFERENCE_SIZE;
+}
+
+export const DEFAULT_FEEDBACK_EFFECTIVENESS = legacyFeedbackEffectiveness(5);
+
 /** Validate the resolved settings before constructing detection channels. */
 export function validateDetectionConfiguration({channels}: DetectionConfig): void {
   for (const id of detectionChannels) {
