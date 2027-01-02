@@ -15,7 +15,6 @@ import {
   DetectionReport,
   CodeReview,
   ReviewReport,
-  validateReviewConfiguration,
 } from './detection/index.js';
 import type {DetectionExecution, ReviewExecution} from './detection/index.js';
 import {ReleasePolicy, ReleaseReport, auditDelivery} from './release/index.js';
@@ -217,7 +216,6 @@ class Simulation {
     }
     this.queue.restoreAssignments({people: this.people, day: this.project.elapsedDays});
     for (const person of this.people) person.update(this.project.elapsedDays);
-    validateReviewConfiguration(configuration.codeReview);
     if (snapshot && !snapshot.implementation && this.project.unsubmittedWork > 1e-9) {
       throw Error('Snapshot must include active implementation need');
     }

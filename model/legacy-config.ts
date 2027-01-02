@@ -5,7 +5,8 @@ export type ExaminationPolicyState = DetectionPolicyState;
 export type Policy = 'legacy' | 'net_value';
 /** Historical field names are retained for existing saved scenarios and reports. */
 export interface Config {
-  /** Order: existing what, future what, existing how, future how. */
+  /** Dense prefix in order: existing what, future what, existing how, future how.
+   * Omitted trailing channels inherit the global settings. */
   channels?: {
     cost?: number;
     rate?: number;

@@ -1,6 +1,6 @@
-# Model v0.26.0 — current mathematical specification
+# Model v0.26.0 — historical mathematical specification
 
-The canonical implementation is the TypeScript [model engine](../model/engine.ts). This specification identifies the mathematical core and the amendments that govern the released model; later amendments supersede earlier rules where they differ.
+This document records v0.26 behavior, not the current development model. See [Model v0.31](MODEL-v31.md) for the current development specification. Links to implementation paths below describe the historical version and may no longer exist in later revisions.
 
 | Subject | Governing specification |
 | --- | --- |

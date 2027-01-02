@@ -83,7 +83,7 @@ test('waiting changes acceptance of the same loss-making optional assignment', (
   assert.equal(select([item]),undefined);
   assert.equal(select([item],.75),item);
 });
-test('required obligations outrank replenishing optional work and optional work ranks by return per effort', () => {
+test('required and release obligations outrank optional work and optional work ranks by return per effort', () => {
   const required=candidate('required',-5,1);
   assert.equal(select([candidate('optional',100,1),required]),required);
   const fast=candidate('optional',2,1);
@@ -91,16 +91,74 @@ test('required obligations outrank replenishing optional work and optional work 
   const releaseQuestion={...candidate('optional',-2,1),releaseValue:()=>-2};
   assert.equal(select([candidate('optional',100,1),candidate('required',100,1),releaseQuestion],0,true),releaseQuestion);
 });
+test('finite release and required obligations are serviced despite replenishing profitable optional work', () => {
+  for (const release of [false, true]) {
+    const queue = new InvestmentQueue();
+    const person = new Person({id:0,trace:false});
+    const obligations = Array.from({length:4}, () => release
+      ? {...candidate('optional',-2,1),releaseValue:()=>-2}
+      : candidate('required',-5,1));
+    for (const obligation of obligations) queue.add(obligation);
+    let optional = candidate('optional',100,1);
+    queue.add(optional);
+    for (let day=0;day<obligations.length;day++) {
+      assert.equal(queue.assignAvailable({people:[person],day,release,allowOrdinary:true}),1);
+      const assigned = person.investment;
+      assert.ok(obligations.includes(assigned));
+      assert.notEqual(assigned,optional);
+      assigned.assignedPeople.length=0;
+      queue.remove(assigned);
+      person.update(day+1);
+      queue.remove(optional);
+      optional=candidate('optional',100+day,1);
+      queue.add(optional);
+    }
+    assert.equal(queue.assignAvailable({people:[person],day:4,release,allowOrdinary:true}),1);
+    assert.equal(person.investment,optional);
+  }
+});
+
+test('positive marginal assignments outrank waiting and compete at the same return per effort as new optional work', () => {
+  for(const freshValue of [undefined, .1, 1]) {
+    const queue=new InvestmentQueue();
+    const staffed=candidate('optional',10,2);
+    staffed.canAssign=function(person) {return !this.assignedPeople.includes(person)&&this.assignedPeople.length<2;};
+    staffed.marginalEconomicValue=()=>.5;
+    const owner=new Person({id:0,trace:false});
+    owner.assign({investment:staffed,day:0});
+    const free=new Person({id:1,trace:false});
+    free.recordIdle(2);
+    const waiting=candidate('optional',-.1,.1);
+    queue.add(waiting);
+    queue.add(staffed);
+    const fresh=candidate('optional',freshValue,1);
+    if(freshValue!==undefined) queue.add(fresh);
+    assert.equal(queue.assignAvailable({people:[owner,free],day:2,release:false,allowOrdinary:true}),1);
+    assert.equal(free.investment,freshValue===1?fresh:staffed);
+    assert.equal(owner.investment,staffed);
+  }
+});
+
 test('scheduled priority does not add fictitious economic value or override required work', () => {
   const scheduled=candidate('scheduled',-4,2);
   const required=candidate('required',-10,2);
   assert.equal(select([scheduled,required]),required);
   assert.equal(select([candidate('optional',100,1),scheduled]),scheduled);
   near(scheduled.economicValue(),-4);
+  const staffed=candidate('optional',100,1);
+  staffed.assignedPeople.push(99);
+  staffed.canAssign=()=>true;
+  staffed.marginalEconomicValue=()=>100;
+  const due=candidate('scheduled',-4,2);
+  assert.equal(select([staffed,due]),due);
 });
 test('configuration rejects invalid domains and freezes every resolved domain', () => {
   for(const invalid of [{fD:0},{kD:0},{kD:1},{release_rule:'typo'},{thetaR:-1},{betaB:2},{fR:-1},
-    {channels:[{cost:0}]},{channels:[{rate:1}]},{CI0:0}]) {
+    {channels:[{cost:0}]},{channels:[{rate:1}]},{CI0:0},
+    {channels:Array(1)},{channels:[{},,{}]},{channels:[null]},{channels:[[],{}]},
+    {channels:[{unknown:1}]},{channels:[new Date()]},{channels:[{},{},{},{},{}]},
+    {tG:undefined},{tG:0},{initial_understood_scope:10,I0:20},
+    {world_model:'legacy',T0:10,I0:20},{R:1,reviewRequired:true},{reviewRequired:true,fDB:0}]) {
     assert.throws(()=>resolveConfiguration(config(invalid)));
   }
   const input=config({channels:[{cost:2,rate:.2}],examination_trigger:'time',examination_interval:10});
@@ -108,6 +166,7 @@ test('configuration rejects invalid domains and freezes every resolved domain', 
   input.channels[0].cost=99;
   const ch=resolved.detection.channels[Channel.ExistingWhat];
   assert.equal(ch.duration,2);
+  assert.equal(resolved.detection.channels[Channel.FutureWhat].duration,input.fD);
   for(const domain of [resolved,...Object.values(resolved),resolved.detection.channels,ch,ch.schedule])
     assert.ok(Object.isFrozen(domain));
 });

@@ -41,7 +41,7 @@ The shared environment contains release confidence, initial conditions, uncertai
 
 ## Model
 
-Start with the [current v0.26 specification](docs/MODEL-v26.md). The following documents describe earlier mathematical foundations and amendments.
+Start with the [development model v0.31 specification](docs/MODEL-v31.md). Published reports may still use earlier revisions identified in their evidence manifest. The following documents describe earlier mathematical foundations and amendments.
 
 - [v0.24 economic timing amendment](docs/ECONOMIC-TIMING-REPEATED.md), [v0.23 fixed-scope amendment](docs/FIXED-SCOPE.md) and [v0.22 mathematical core](docs/MODEL-v22.md)
 

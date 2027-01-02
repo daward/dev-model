@@ -1,5 +1,5 @@
 import {check} from './common/utils.js';
-import type {Investment, InvestmentAvailability} from './common/types.js';
+import type {Investment} from './common/types.js';
 import type {Person} from './person.js';
 
 /** Rank investments without knowing what they do. */
@@ -74,6 +74,8 @@ export class InvestmentQueue {
       {investment: Investment; rank: number; value: number} | undefined {
     const availability = investment.availability();
     if (availability === 'unavailable') return undefined;
+    // A mandate starts a session, not an obligation to add every free person.
+    // Additional staffing competes by marginal net return.
     if (investment.assignedPeople.length) {
       if (release && !allowOrdinary) return undefined;
       const value = investment.marginalEconomicValue?.() ?? -Infinity;
@@ -106,10 +108,6 @@ export class InvestmentQueue {
     return {investment, rank: 6, value};
   }
 
-  immediate(): Investment | undefined {
-    return this.bestAvailable({availability: 'immediate'});
-  }
-
   nextAvailability(): {day: number; waitEvent: string} | undefined {
     let next: {day: number; waitEvent: string} | undefined;
     for (const investment of this.investments) {
@@ -121,54 +119,4 @@ export class InvestmentQueue {
     return next;
   }
 
-  /** Honor immediate mandates, then required, scheduled, profitable and fallback work. */
-  best(allowOptional = true): Investment | undefined {
-    return this.immediate() ??
-        this.bestAvailable({availability: 'required'}) ??
-        this.bestAvailable({availability: 'scheduled'}) ??
-        (allowOptional ? this.bestAvailable({availability: 'optional', minimumValue: 0}) : undefined) ??
-        this.bestAvailable({availability: 'fallback'});
-  }
-
-  /** Select required release work using the investments’ own release values. */
-  bestForRelease(): Investment | undefined {
-    let firstEligible: Investment | undefined;
-    let selected: Investment | undefined;
-    let highest = -Infinity;
-    for (const investment of this.investments) {
-      const value = investment.releaseValue?.();
-      if (value === undefined) {
-        continue;
-      }
-      firstEligible ??= investment;
-      const score = this.returnPerEffort({investment, value});
-      if (score > highest) {
-        selected = investment;
-        highest = score;
-      }
-    }
-    return selected ?? firstEligible;
-  }
-
-  private bestAvailable(
-    {availability, minimumValue = -Infinity}: {
-      availability: InvestmentAvailability;
-      minimumValue?: number;
-    },
-  ): Investment | undefined {
-    let selected: Investment | undefined;
-    let highest = -Infinity;
-    for (const investment of this.investments) {
-      if (investment.availability() !== availability) {
-        continue;
-      }
-      const value = investment.economicValue();
-      const score = this.returnPerEffort({investment, value});
-      if (value > minimumValue && score > highest) {
-        selected = investment;
-        highest = score;
-      }
-    }
-    return selected;
-  }
 }

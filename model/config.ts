@@ -5,7 +5,7 @@ import {hasFixedScope} from './legacy-config.js';
 import type {Config} from './legacy-config.js';
 import type {ProjectConfig} from './project.js';
 import type {ImplementationConfig, ResolutionConfig} from './alignment-needs/index.js';
-import {validateDetectionConfiguration} from './detection/index.js';
+import {validateDetectionConfiguration, validateReviewConfiguration} from './detection/index.js';
 import type {
   CodeReviewConfig,
   DetectionConfig,
@@ -125,6 +125,7 @@ export function resolveConfiguration(configuration: Config): ModelConfiguration 
   });
   const detection = Object.freeze({channels: Object.freeze(channels)});
   validateDetectionConfiguration(detection);
+  validateReviewConfiguration(codeReview);
   return Object.freeze({
     project: Object.freeze(project),
     implementation: Object.freeze(implementation),
@@ -162,7 +163,10 @@ export function validateConfiguration({
     value === undefined || Number.isFinite(value) && value > 0 && value < 1;
   check(release_rule === 'strict' || release_rule === 'permissive', 'invalid release rule');
   check(Number.isFinite(T0) && T0 >= 0 && Number.isFinite(I0) && I0 >= 0 && nonnegative(initial_understood_scope), 'invalid scope');
-  check(tG === null || positive(tG), 'invalid target delivery time');
+  check(tG === null || Number.isFinite(tG) && tG > 0, 'invalid target delivery time');
+  check(hasFixedScope({world_model})
+      ? initial_understood_scope === undefined || initial_understood_scope >= I0
+      : I0 <= T0, 'initial accepted work exceeds understood scope');
   check(confidence(CI0) && confidence(CF0), 'invalid initial confidence');
   check(Number.isFinite(density) && density >= 0 && Number.isFinite(fR) && fR >= 0 && Number.isFinite(thetaR) && thetaR > 0, 'invalid resolution or density settings');
   check(Number.isFinite(betaB) && fraction(betaB) && nonnegative(incidentalScale), 'invalid feedback settings');
@@ -174,8 +178,14 @@ export function validateConfiguration({
   check([thetaIW, thetaFW, thetaIH, thetaFH].every(positive), 'invalid channel priority');
   check(Number.isFinite(fD) && [fD, fDI, fDF].every(positive), 'invalid detection duration');
   check(Number.isFinite(kD) && [kD, kDI, kDF].every(effectiveness), 'invalid detection effectiveness');
+  // A dense partial prefix is supported for historical configurations; omitted
+  // trailing channels inherit global settings. Holes/nulls are ambiguous.
   check(channels === undefined || Array.isArray(channels) && channels.length <= 4 &&
-      channels.every(channel => channel && positive(channel.cost) && effectiveness(channel.rate)),
+      Array.from(channels).every(channel => channel !== null &&
+          typeof channel === 'object' &&
+          (Object.getPrototypeOf(channel) === Object.prototype || Object.getPrototypeOf(channel) === null) &&
+          Object.keys(channel).every(key => key === 'cost' || key === 'rate') &&
+          positive(channel.cost) && effectiveness(channel.rate)),
       'invalid channel settings');
   check(
       world_model === undefined || world_model === 'legacy' || hasFixedScope({world_model}),
