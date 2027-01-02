@@ -34,16 +34,18 @@ export function effectiveConfidenceDecay(
 }
 
 /** Translate the saved configuration once, before it enters the model. */
-export function resolveConfiguration({
-  T0, I0, initial_understood_scope, R, world_model,
-  kB, build_variability, requirements_complexity, code_complexity,
-  CI0, CF0, density, confidence_decay, action_dependent_decay, risk_transfer_on_build,
-  fR, kR, thetaR, scope_change_magnitude,
-  reviewRequired, fDB, kDB, tDB, betaB,
-  thetaIW, thetaI, thetaFW, thetaF, thetaIH, thetaFH,
-  channels: channelSettings, examination_trigger, examination_interval,
-  fDI, fDF, fD, kDI, kDF, kD, incidentalScale, release_rule, CG, decision_policy,
-}: Config): ModelConfiguration {
+export function resolveConfiguration(configuration: Config): ModelConfiguration {
+  validateConfiguration(configuration);
+  const {
+    T0, I0, initial_understood_scope, R, world_model,
+    kB, build_variability, requirements_complexity, code_complexity,
+    CI0, CF0, density, confidence_decay, action_dependent_decay, risk_transfer_on_build,
+    fR, kR, thetaR, scope_change_magnitude,
+    reviewRequired, fDB, kDB, tDB, betaB,
+    thetaIW, thetaI, thetaFW, thetaF, thetaIH, thetaFH,
+    channels: channelSettings, examination_trigger, examination_interval,
+    fDI, fDF, fD, kDI, kDF, kD, incidentalScale, release_rule, CG, decision_policy,
+  } = configuration;
   const project = {
     actualScope: T0,
     initialAcceptedWork: I0,
@@ -90,14 +92,14 @@ export function resolveConfiguration({
     [Channel.ExistingHow]: existingHow,
     [Channel.FutureHow]: futureHow,
   };
-  const schedule: DetectionScheduleConfig = {
+  const schedule: DetectionScheduleConfig = Object.freeze({
     trigger: examination_trigger ?? 'economic',
     interval: examination_interval,
-  };
+  });
   const channels = channelRecord(channel => {
     const existing = isExisting(channel);
     const what = channel === Channel.ExistingWhat || channel === Channel.FutureWhat;
-    return {
+    return Object.freeze({
       schedule,
       duration: settings[channel]?.cost
           ?? (existing ? fDI : fDF) ?? fD,
@@ -119,32 +121,62 @@ export function resolveConfiguration({
       reviewRequired: codeReview.required,
       reviewOpportunitiesPerWork: codeReview.feedbackProbability,
       buildingRate: implementation.buildingRate,
-    };
+    });
   });
-  const detection = {channels};
+  const detection = Object.freeze({channels: Object.freeze(channels)});
   validateDetectionConfiguration(detection);
-  return {
-    project,
-    implementation,
+  return Object.freeze({
+    project: Object.freeze(project),
+    implementation: Object.freeze(implementation),
     detection,
-    resolution,
-    codeReview,
-    release: {
+    resolution: Object.freeze(resolution),
+    codeReview: Object.freeze(codeReview),
+    release: Object.freeze({
       strict: release_rule === 'strict',
       confidenceTarget: CG,
       legacyDecision: decision_policy === 'legacy',
       buildingRate: implementation.buildingRate,
       resolutionPriority: resolution.priority,
-    },
-  };
+    }),
+  });
 }
 
 /** Validate model inputs before constructing a simulation. */
 export function validateConfiguration({
   world_model, decision_policy, scope_change_magnitude, confidence_decay,
   R, kB, kR, thetaI, thetaF, CG, build_variability,
-  requirements_complexity, code_complexity,
+  requirements_complexity, code_complexity, T0, I0, initial_understood_scope, tG,
+  CI0, CF0, density, betaB, fR, thetaR, release_rule, incidentalScale,
+  fDB, kDB, tDB, channels, fD, fDI, fDF, kD, kDI, kDF, thetaIW, thetaFW, thetaIH, thetaFH,
+  reviewRequired, action_dependent_decay, risk_transfer_on_build, incidentalMode,
 }: Config): void {
+  const nonnegative = (value: number | undefined) =>
+    value === undefined || Number.isFinite(value) && value >= 0;
+  const positive = (value: number | undefined) =>
+    value === undefined || Number.isFinite(value) && value > 0;
+  const fraction = (value: number | undefined) =>
+    value === undefined || Number.isFinite(value) && value >= 0 && value <= 1;
+  const confidence = (value: number | null) =>
+    value === null || Number.isFinite(value) && value > 0 && value <= 1;
+  const effectiveness = (value: number | undefined) =>
+    value === undefined || Number.isFinite(value) && value > 0 && value < 1;
+  check(release_rule === 'strict' || release_rule === 'permissive', 'invalid release rule');
+  check(Number.isFinite(T0) && T0 >= 0 && Number.isFinite(I0) && I0 >= 0 && nonnegative(initial_understood_scope), 'invalid scope');
+  check(tG === null || positive(tG), 'invalid target delivery time');
+  check(confidence(CI0) && confidence(CF0), 'invalid initial confidence');
+  check(Number.isFinite(density) && density >= 0 && Number.isFinite(fR) && fR >= 0 && Number.isFinite(thetaR) && thetaR > 0, 'invalid resolution or density settings');
+  check(Number.isFinite(betaB) && fraction(betaB) && nonnegative(incidentalScale), 'invalid feedback settings');
+  check(nonnegative(fDB) && nonnegative(kDB) && nonnegative(tDB), 'invalid review settings');
+  check([reviewRequired, action_dependent_decay, risk_transfer_on_build].every(
+      value => value === undefined || typeof value === 'boolean'), 'invalid boolean configuration');
+  check(incidentalMode === undefined || incidentalMode === 'either' || incidentalMode === 'existing',
+      'invalid incidental mode');
+  check([thetaIW, thetaFW, thetaIH, thetaFH].every(positive), 'invalid channel priority');
+  check(Number.isFinite(fD) && [fD, fDI, fDF].every(positive), 'invalid detection duration');
+  check(Number.isFinite(kD) && [kD, kDI, kDF].every(effectiveness), 'invalid detection effectiveness');
+  check(channels === undefined || Array.isArray(channels) && channels.length <= 4 &&
+      channels.every(channel => channel && positive(channel.cost) && effectiveness(channel.rate)),
+      'invalid channel settings');
   check(
       world_model === undefined || world_model === 'legacy' || hasFixedScope({world_model}),
       'invalid world model');

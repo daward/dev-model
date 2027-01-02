@@ -3,7 +3,7 @@ import {channelRecord, isExisting} from '../common/channels.js';
 import {check, complexityAdjustedSize} from '../common/utils.js';
 import {PoissonProcess, Random, seedOf} from '../common/random.js';
 import type {DetectionChannelConfig, DetectionConfig, DetectionScheduleConfig} from './types.js';
-import {DEFAULT_SCHEDULE, DETECTION_REFERENCE_SIZE} from './configuration.js';
+import {DETECTION_REFERENCE_SIZE} from './configuration.js';
 import {reviewDiscoveryProbability} from './code-review.js';
 import type {CodeReviewConfig} from './types.js';
 import type {DetectionReleaseRule, InvestmentWorkEvent, QuestionResolvedEvent, ImplementationExecutedEvent, Snapshot} from '../common/types.js';
@@ -218,7 +218,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   }
 
   /** A session takes at least one simulation interval. */
-  private get duration(): number {
+  private get sessionDuration(): number {
     return Math.max(WORK_INTERVAL, this.configuration.duration);
   }
 
@@ -228,7 +228,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   private detectionRate({scope, people = 1}: {scope: number; people?: number}): number {
     const peak = 4;
     const effectivePeople = people / (1 + (people - 1) ** 2 / (peak ** 2 - 1));
-    return this.rate * effectivePeople / (this.detectionSize(Math.max(0, scope)) * this.duration);
+    return this.rate * effectivePeople / (this.detectionSize(Math.max(0, scope)) * this.sessionDuration);
   }
 
   get ratePerEffort(): number {
@@ -322,7 +322,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   }
 
   private get schedule(): DetectionScheduleConfig {
-    return this.configuration.schedule ?? DEFAULT_SCHEDULE;
+    return this.configuration.schedule;
   }
 
   restoreSchedule({
@@ -404,7 +404,7 @@ export class DetectionChannel implements ChannelContract, Investment {
       return {kind: 'detection', channel: this.id};
     }
     check(this.canAssign(person), 'detection cannot use another person');
-    this.progress ??= {remainingDuration: this.duration, assignees: []};
+    this.progress ??= {remainingDuration: this.sessionDuration, assignees: []};
     (this.progress.assignees ??= []).push(person);
     return {kind: 'detection', channel: this.id};
   }
@@ -418,7 +418,7 @@ export class DetectionChannel implements ChannelContract, Investment {
 
   /** Each additional participant commits to the remaining session duration. */
   assignmentEffort(): number {
-    return this.progress?.remainingDuration ?? this.duration;
+    return this.progress?.remainingDuration ?? this.sessionDuration;
   }
 
   marginalEconomicValue(): number {
@@ -442,10 +442,10 @@ export class DetectionChannel implements ChannelContract, Investment {
       return 'required';
     }
     if (this.assignedPeople.length) return 'optional';
-    if (this.needsImplementationDiscovery && this.configuration.implementationDiscoveryWeight > 0 &&
-        this.economicValue() <= 0) {
+    if (this.needsImplementationDiscovery && this.configuration.implementationDiscoveryWeight > 0) {
       return 'required';
     }
+    if (this.scope > 1e-9 && this.duePeriod(execution.state.resolutionContext())) return 'scheduled';
     return 'optional';
   }
 
@@ -461,14 +461,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     if (!execution || !(this.ratePerEffort > 0)) return -Infinity;
     const requiredForRelease = execution.readyForRelease();
     if (!requiredForRelease && this.scope <= 1e-9) return -Infinity;
-    let value = this.valueOfAdditionalPerson({duration: this.assignmentEffort(), people: 0});
-    if (!requiredForRelease && !this.progress && this.schedule.trigger !== 'economic') {
-      const project = execution.state.resolutionContext();
-      if (this.duePeriod(project)) value += project.understoodScope / this.configuration.buildingRate;
-    }
-    if (!requiredForRelease && this.needsImplementationDiscovery &&
-        this.configuration.implementationDiscoveryWeight > 0 && value <= 0) return 0;
-    return value;
+    return this.valueOfAdditionalPerson({duration: this.assignmentEffort(), people: 0});
   }
 
   execute({context, effort = this.intervalCapacity()}: {context: InvestmentContext; effort?: number}): void {
@@ -542,6 +535,7 @@ export class DetectionChannel implements ChannelContract, Investment {
   /** Compare the incremental benefit of one more participant over the
    * same remaining elapsed duration, including that person's full cost. */
   private valueOfAdditionalPerson({duration, people}: {duration: number; people: number}): number {
+    if (duration <= 1e-9) return 0;
     const {releasePolicy, state} = this.execution!;
     const requiredForRelease = this.execution!.readyForRelease();
     const expected = (count: number) => this.forecastDetection({
@@ -564,7 +558,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     });
   }
 
-  /** Before release, compare net savings; mandatory detection ranks by savings per effort. */
+  /** Return net person-days saved; the queue divides by assignment effort. */
   private investmentValue({
     expectedDiscoveries, releaseSavings, cost, valuePerDiscovery, requiredForRelease,
   }: {
@@ -574,7 +568,7 @@ export class DetectionChannel implements ChannelContract, Investment {
     valuePerDiscovery: number;
     requiredForRelease: boolean;
   }): number {
-    return requiredForRelease ? releaseSavings / cost
+    return requiredForRelease ? releaseSavings - cost
         : expectedDiscoveries * valuePerDiscovery + releaseSavings - this.configuration.priority * cost;
   }
 

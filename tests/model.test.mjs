@@ -52,23 +52,23 @@ test('optional release resolution omits both research and corrective work from p
  const question=release_rule=>createNeedFactory(config({
   ...simple,T0:100,requirements_complexity:.4,code_complexity:.4,
   kB:1,kR:1,fR:.25,thetaR:1,release_rule,
- }),0).restoreQuestions({snapshots:[{channel:3,resolutionWork:10,scopeCorrection:0,severity:.1}]})[0];
+ }),0).restoreQuestions({snapshots:[{channel:3,resolutionWork:20,scopeCorrection:0,severity:.1}]})[0];
  const strict=question('strict').remainingExpenditure(context);
  const permissive=question('permissive').remainingExpenditure(context);
  near(strict.now,permissive.now);
- near(strict.later,60+10.25+4);
+ near(strict.later,60+20.25+9+2);
  near(permissive.later,60);
 });
 
 test('permissive release makes nonrequired questions unavailable when implementation is complete',()=>{
  let remainingImplementation=1;
- const make=({release_rule,severity})=>createNeedFactory(config({
+ const make=({release_rule,severity,resolutionWork})=>createNeedFactory(config({
   ...simple,T0:100,requirements_complexity:.4,code_complexity:.4,kB:1,kR:1,fR:.25,thetaR:1,release_rule,
  }),0,{resolutionContext:()=>({exposedWork:100-remainingImplementation,understoodScope:100,remainingImplementation})})
-  .restoreQuestions({snapshots:[{channel:3,resolutionWork:10,scopeCorrection:0,severity}]})[0];
- const optional=make({release_rule:'permissive',severity:0});
- const necessary=make({release_rule:'permissive',severity:1});
- const strict=make({release_rule:'strict',severity:0});
+  .restoreQuestions({snapshots:[{channel:3,resolutionWork,scopeCorrection:0,severity}]})[0];
+ const optional=make({release_rule:'permissive',severity:0,resolutionWork:20});
+ const necessary=make({release_rule:'permissive',severity:1,resolutionWork:5});
+ const strict=make({release_rule:'strict',severity:0,resolutionWork:20});
  assert.equal(optional.availability(),'optional');
  remainingImplementation=0;
  assert.equal(optional.availability(),'unavailable');

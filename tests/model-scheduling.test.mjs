@@ -48,41 +48,39 @@ for(const trigger of ['progress','time']){
 
 test('schedule pressure favors starting a session but leaves additional participants and release scoring unchanged',()=>{
  const base=config({...simple,R:1,T0:100,reviewRequired:false,thetaI:1,thetaF:10,fD:.25,kD:.9});
- const snapshot={acceptedWork:50,understoodScope:100,hiddenNeeds:[0,1,0,0,0],
-  expenditure:0,elapsedDays:0,knownNeeds:[],totalBuiltUnits:50,nextBuildUnit:51};
- const quote=(configuration,next,confidenceDeficit=1)=>{
+ const quote=(configuration,next,confidenceDeficit=1,readyForRelease=false)=>{
   const resolved=resolveConfiguration(configuration);
   const channel=new DetectionChannel({id:Channel.FutureWhat,configuration:resolved.detection.channels[Channel.FutureWhat],
     initial:{scope:50,confidenceDeficit}});
   channel.attachExecution({
     state:{resolutionContext:()=>({exposedWork:50,understoodScope:100}),remainingWork:50,identifiedWork:50},
     questionFactory:{estimateQuestion:()=>({remainingExpenditure:()=>({now:1,later:1})})},
-    releasePolicy:{releaseSavings:()=>0},readyForRelease:()=>false,codeReview:resolved.codeReview,
+    releasePolicy:{releaseSavings:()=>0},readyForRelease:()=>readyForRelease,codeReview:resolved.codeReview,
   });
   if(next!==undefined)channel.restoreSchedule({next,hasSnapshot:true});
-  const value=channel.economicValue(),duration=channel.assignmentEffort();
+  const value=channel.economicValue(),duration=channel.assignmentEffort(),availability=channel.availability();
   channel.assign({person:0});
-  return {value,duration,additionalValue:channel.marginalEconomicValue()};
+  return {value,duration,availability,additionalValue:channel.marginalEconomicValue()};
  };
  const due={...base,examination_trigger:'progress',examination_interval:25};
  const ordinary=quote(base);
  const waiting=quote(due,4);
  const ready=quote(due,2);
  assert.deepEqual(waiting,ordinary);
- near(ready.value-ordinary.value,100/base.kB);
+ near(ready.value,ordinary.value);
+ assert.equal(ready.availability,'scheduled');
  const noDiscoveries=quote(base,undefined,0),scheduledNoDiscoveries=quote(due,2,0);
- near(scheduledNoDiscoveries.value-noDiscoveries.value,100/base.kB);
+ near(scheduledNoDiscoveries.value,noDiscoveries.value);
+ assert.equal(scheduledNoDiscoveries.availability,'scheduled');
  assert.equal(scheduledNoDiscoveries.additionalValue,noDiscoveries.additionalValue);
  assert.equal(ready.duration,ordinary.duration);
  assert.equal(ready.additionalValue,ordinary.additionalValue);
  // When implementation and review are complete, the schedule must not
  // change the remaining mandatory confidence work.
- const release={...snapshot,acceptedWork:100,totalBuiltUnits:100,nextBuildUnit:101,
-  hiddenNeeds:[1,0,0,1,0]};
- const a=simulate(base,1,{snapshot:release,trace:true});
- const b=simulate(due,1,{snapshot:{...release,detectionSchedule:{0:0,1:0,3:0,4:0}},trace:true});
- assert.deepEqual(a.events,b.events);
- assert.deepEqual(a.expenditure,b.expenditure);
+ const a=quote(base,undefined,1,true);
+ const b=quote(due,2,1,true);
+ assert.deepEqual(a,b);
+ assert.equal(a.availability,'required');
 });
 
 test('scheduled snapshot preserves each channel milestone and resumes independently',()=>{

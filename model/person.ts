@@ -62,7 +62,7 @@ export class Person {
   /** Expended waiting time lowers the preference for remaining unassigned.
    * This is a behavioral preference, not additional paid expenditure. */
   prefersInvestment({value, effort}: {value: number; effort: number}): boolean {
-    return effort > 0 && value > -(effort + this.waiting);
+    return effort > 0 && value > -this.waiting;
   }
 
   update(day: number): void {

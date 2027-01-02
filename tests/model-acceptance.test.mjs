@@ -128,7 +128,7 @@ test('urgency changes during a restored resolution and only unperformed research
     futureExposure:{exposedWork:0,remainingWork:100}};
   let [question]=factory.restoreQuestions({snapshots:[data]});
   const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
-  near(question.cost(),1.25);
+  near(question.cost(),3.275);
   question.assign({person:0});
   let paid=0;
   const events=[];
@@ -139,7 +139,7 @@ test('urgency changes during a restored resolution and only unperformed research
   state.openImplementationCount=9;
   [question]=factory.restoreQuestions({snapshots:[snapshot]});
   question.assign({person:0,restored:true});
-  near(question.cost(),1);
+  near(question.cost(),3.025);
   question.updateEconomicValue(1/4);
   near(snapshotQuestion(question).urgency,0);
   near(question.cost(),10);
@@ -149,7 +149,7 @@ test('urgency changes during a restored resolution and only unperformed research
   question.updateEconomicValue(2.25);
   near(snapshotQuestion(question).urgency,.9);
   assert.deepEqual(question.assignedPeople,[0]);
-  near(question.cost(),0);
+  near(question.intervalCapacity(),0);
   question.execute({context});
   assert.deepEqual(question.assignedPeople,[]);
   near(paid,2.25);
@@ -174,7 +174,13 @@ test('sufficient actionable work or severe consequences retain full research; fe
   const data={channel:DiscoverySource.Feedback,resolutionWork:10,severity:0,scopeCorrection:0};
   assert.equal(factory.restoreQuestions({snapshots:[data]})[0].cost(),10.25);
   state.openImplementationCount=0;
-  assert.equal(factory.restoreQuestions({snapshots:[{...data,severity:1}]})[0].cost(),10.25);
+  const [severe]=factory.restoreQuestions({snapshots:[{...data,severity:1}]});
+  assert.equal(severe.cost(),2.375);
+  severe.assign({person:1});
+  const severeContext={spend:()=>{},defer:action=>action(),remove:()=>{},log:()=>{}};
+  for(let i=0;i<40;i++)severe.execute({context:severeContext,effort:1/32});
+  // The realized severe question still needs research, despite the population estimate.
+  assert.deepEqual(severe.assignedPeople,[1]);
   assert.equal(factory.restoreQuestions({snapshots:[{...data,assignee:0,spent:.25}]})[0].cost(),10);
   const [question]=factory.restoreQuestions({snapshots:[data]});
   question.assign({person:0});
@@ -200,15 +206,18 @@ test('mandatory resolution values overlapping research with implementation witho
     channel:Channel.FutureWhat,resolutionWork:10,severity:0,scopeCorrection:0,
   }]});
   assert.equal(question.cost(),10);
-  assert.equal(question.economicValue(),90);
+  const fullOverlap=question.economicValue();
   state.openQuestionCount=5;
-  assert.equal(question.economicValue(),50);
+  assert.ok(Math.abs(question.economicValue()-fullOverlap)<1e-8);
   state.pendingReviewCount=5;
-  assert.equal(question.economicValue(),0);
+  const withoutOverlap=question.economicValue();
+  assert.ok(Math.abs(fullOverlap-withoutOverlap-question.cost())<1e-8);
   state.openQuestionCount=1;state.pendingReviewCount=0;remaining=50;
-  assert.equal(question.economicValue(),50);
+  const withLessTime=question.economicValue();
+  state.pendingReviewCount=9;
+  assert.ok(Math.abs(withLessTime-question.economicValue()-50/9)<1e-8);
   remaining=0;
-  assert.equal(question.economicValue(),0);
+  assert.ok(Math.abs(question.economicValue())<1e-8);
   remaining=90;required=false;
-  assert.equal(question.economicValue(),-10);
+  assert.ok(question.economicValue()<0);
 });

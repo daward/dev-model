@@ -58,7 +58,13 @@ test('optional work competes with paid idle capacity over the assignment', () =>
   const tie = item('optional', -1, 1);
   for (const investment of [useful, costly, tie, build]) queue.add(investment);
   const people = Array.from({length: 4}, (_, id) => new Person({id, trace: false}));
-  assert.equal(queue.assignAvailable({people, day: 0, release: false, allowOrdinary: true}), 3);
+  assert.equal(queue.assignAvailable({people, day: 0, release: false, allowOrdinary: true}), 1);
+  assert.equal(people[0].investment, build);
+  assert.deepEqual(useful.assignedPeople, []);
+  // Waiting rather than the proposal's own cost justifies negative net value.
+  people[1].recordIdle(.7);
+  people[2].recordIdle(.7);
+  assert.equal(queue.assignAvailable({people, day: .7, release: false, allowOrdinary: true}), 2);
   assert.equal(people[0].investment, build);
   assert.deepEqual(useful.assignedPeople, [1, 2]);
   assert.equal(people[3].investment, undefined);
@@ -79,15 +85,15 @@ test('individual waiting preference increases only while unassigned and resets o
   queue.add(investment);
   const fresh = new Person({id: 0, trace: false});
   const waiting = new Person({id: 1, trace: false});
-  waiting.recordIdle(2);
+  waiting.recordIdle(3);
   const restored = new Person({id: 1, trace: false, snapshot: waiting.snapshot()});
-  assert.equal(queue.assignAvailable({people: [fresh, restored], day: 2, release: false, allowOrdinary: true}), 1);
+  assert.equal(queue.assignAvailable({people: [fresh, restored], day: 3, release: false, allowOrdinary: true}), 1);
   assert.deepEqual(investment.assignedPeople, [1]);
   assert.equal(restored.snapshot().waiting, 0);
-  assert.equal(restored.snapshot().effort.idle, 2);
+  assert.equal(restored.snapshot().effort.idle, 3);
   restored.recordIdle(0.25);
   assert.equal(restored.snapshot().waiting, 0);
-  assert.equal(restored.snapshot().effort.idle, 2.25);
+  assert.equal(restored.snapshot().effort.idle, 3.25);
 });
 
 test('quarter-hour execution retains people, concurrent detection, independent review and partial work', () => {

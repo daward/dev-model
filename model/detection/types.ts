@@ -3,7 +3,7 @@ import type {ChannelValues} from '../common/types.js';
 export type DetectionTrigger = 'economic' | 'progress' | 'time';
 
 export interface DetectionChannelConfig {
-  readonly schedule?: DetectionScheduleConfig;
+  readonly schedule: DetectionScheduleConfig;
   readonly duration: number;
   readonly effectiveness: number;
   readonly implementationDiscoveryWeight: number;

@@ -88,6 +88,10 @@ export function createQuestionFactory(
             releasePolicy,
             complexity: channels[channelOf(snapshot.channel)].questionComplexity,
             execution,
+            expectedSeverity: distribution.meanSeverity(snapshot.channel),
+            expectedScope: fixedScope && channelOf(snapshot.channel) !== Channel.ExistingWhat &&
+                channelOf(snapshot.channel) !== Channel.FutureWhat ?
+                {expectedScopeCorrection: 0, expectedAbsoluteScopeCorrection: 0} : distribution.statistics(snapshot.channel),
           },
         }));
   }
@@ -100,7 +104,7 @@ export function createQuestionFactory(
       {
         source,
         rng,
-        context: {exposedWork, understoodScope, actual, scopeGap},
+        context: {exposedWork, understoodScope, scopeGap},
       }: {
         source: DiscoverySource;
         rng: Random;
@@ -114,19 +118,8 @@ export function createQuestionFactory(
           : boundedScopeCorrection(
               {channel, magnitude: proposedCorrection, gap: scopeGap});
       const complexity = channels[channel].questionComplexity;
-      let size = exposedWork;
-
-      if (channel === Channel.FutureWhat || channel === Channel.FutureHow) {
-        size = understoodScope - exposedWork;
-        if (actual) {
-          const correction = fixedScope
-              ? 0 : scopeCorrection;
-          const scope = Math.max(0, actual.scope + correction);
-          const validWork = actual.validWork - invalidatedWork(
-              {size: actual.validWork, complexity, severity});
-          size = Math.max(0, scope - validWork);
-        }
-      }
+      // Research difficulty is observable and independent of hidden consequences.
+      const size = isExisting(channel) ? exposedWork : Math.max(0, understoodScope - exposedWork);
 
       return question({
         channel: source,
@@ -179,6 +172,8 @@ class Question implements EstimatedQuestion {
   private readonly data: QuestionSnapshot;
   private readonly resolutionCost: number;
   private readonly complexity: number;
+  private readonly expectedSeverity: number;
+  private readonly expectedScope: {expectedScopeCorrection: number; expectedAbsoluteScopeCorrection: number};
   private readonly planImplementation: ImplementationPlanner;
   private readonly readContext: () => ResolutionContext;
   private readonly releasePolicy: ReleaseRule;
@@ -190,7 +185,7 @@ class Question implements EstimatedQuestion {
     {
       configuration,
       data,
-      context: {complexity, planImplementation, readContext, releasePolicy, execution},
+      context: {complexity, planImplementation, readContext, releasePolicy, execution, expectedSeverity, expectedScope},
     }: {
       configuration: ResolutionConfig;
       data: QuestionSnapshot;
@@ -199,6 +194,8 @@ class Question implements EstimatedQuestion {
         readContext: () => ResolutionContext;
         releasePolicy: ReleaseRule;
         complexity: number;
+        expectedSeverity: number;
+        expectedScope: {expectedScopeCorrection: number; expectedAbsoluteScopeCorrection: number};
         execution?: QuestionExecution;
       };
     },
@@ -216,6 +213,8 @@ class Question implements EstimatedQuestion {
     this.resolutionCost =
         setupCost + resolutionWork / resolutionRate;
     this.complexity = complexity;
+    this.expectedSeverity = expectedSeverity;
+    this.expectedScope = expectedScope;
     this.planImplementation = planImplementation;
     this.readContext = readContext;
     this.releasePolicy = releasePolicy;
@@ -252,16 +251,20 @@ class Question implements EstimatedQuestion {
     return Math.max(0, 1 - needs / this.configuration.capacity);
   }
 
-  private get plannedCost(): number {
+  private plannedCost(severity: number): number {
     const {setupCost} = this.configuration;
     // The most severe questions retain their full research even under pressure.
-    const skippedFraction = this.urgency * (1 - this.data.severity);
+    const skippedFraction = this.urgency * (1 - severity);
     const cost = setupCost + (this.resolutionCost - setupCost) * (1 - skippedFraction);
     return Math.min(this.resolutionCost, Math.max(WORK_INTERVAL, cost));
   }
 
   cost(): number {
-    return Math.max(0, this.plannedCost - (this.data.spent ?? 0));
+    return Math.max(0, this.plannedCost(this.expectedSeverity) - (this.data.spent ?? 0));
+  }
+
+  private actualCost(): number {
+    return Math.max(0, this.plannedCost(this.data.severity) - (this.data.spent ?? 0));
   }
 
   /** Attribute the skipped research to the subject of the decision at resolution.
@@ -303,12 +306,15 @@ class Question implements EstimatedQuestion {
     if (!this.releasePolicy.requiresResolution({
       need: this, context: {exposedWork: finalExposure, understoodScope: finalExposure},
     })) return 0;
-    const {openQuestionCount, pendingReviewCount} = this.execution.state;
+    const {openQuestionCount, openImplementationCount, pendingReviewCount} = this.execution.state;
     const otherWork = Math.max(0, openQuestionCount - 1) + pendingReviewCount;
     const potentialIdlePeople = Math.max(0, this.configuration.capacity - 1 - otherWork);
     const remainingEffort = Math.max(0, remainingImplementation ?? understoodScope - exposedWork) /
         this.configuration.buildingRate;
-    return Math.min(remainingEffort, this.cost() * potentialIdlePeople);
+    // At most one person's research can overlap the build. Convert the
+    // remaining build effort to elapsed time at the available build capacity.
+    const buildPeople = Math.max(1, Math.min(openImplementationCount, this.configuration.capacity - 1));
+    return potentialIdlePeople > 0 ? Math.min(remainingEffort / buildPeople, this.cost()) : 0;
   }
 
   get assignedPeople(): readonly number[] {
@@ -337,7 +343,7 @@ class Question implements EstimatedQuestion {
   }
 
   intervalCapacity(): number {
-    return Math.min(WORK_INTERVAL, this.cost());
+    return Math.min(WORK_INTERVAL, this.actualCost());
   }
 
   execute({context, effort = this.intervalCapacity()}: {context: InvestmentContext; effort?: number}): void {
@@ -345,7 +351,7 @@ class Question implements EstimatedQuestion {
     if (!execution) {
       throw new Error('question has no execution dependencies');
     }
-    const cost = Math.min(effort, this.cost());
+    const cost = Math.min(effort, this.actualCost());
     context.spend(cost);
     for (const listener of this.listeners) {
       listener.onWorking?.({investment: this, kind: 'question', effort: cost, channel: this.channel});
@@ -354,7 +360,7 @@ class Question implements EstimatedQuestion {
     for (const listener of this.listeners) {
       listener.onSpent?.({investment: this, kind: 'question', channel: this.channel, effort: cost});
     }
-    if (this.cost() > 1e-9) {
+    if (this.actualCost() > 1e-9) {
       return;
     }
     context.defer(() => {
@@ -429,10 +435,21 @@ class Question implements EstimatedQuestion {
   }
 
   private remainingBuildCost(context: ResolutionContext): number {
-    const {implementationInvalidated, scopeCorrection} = this.resolve(context);
+    const {implementationInvalidated, scopeCorrection} = this.expectedConsequences(context);
     const scope = Math.max(0, context.understoodScope + scopeCorrection);
     return Math.max(0, scope - context.exposedWork + implementationInvalidated)
         / this.configuration.buildingRate;
+  }
+
+  /** Estimate using the population prior; actual consequences are used only
+   * to execute resolution and audit the simulated world. */
+  expectedConsequences({exposedWork}: ResolutionContext) {
+    const {expectedScopeCorrection, expectedAbsoluteScopeCorrection} = this.expectedScope;
+    return {
+      implementationInvalidated: invalidatedWork({size: exposedWork, complexity: this.complexity, severity: this.expectedSeverity}),
+      scopeCorrection: expectedScopeCorrection,
+      absoluteScopeCorrection: expectedAbsoluteScopeCorrection,
+    };
   }
 
   resolve(context: ResolutionContext): Resolution {

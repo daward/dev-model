@@ -110,7 +110,7 @@ export interface Project extends InvestmentListener<QuestionResolvedEvent | Impl
 /** Fifteen working minutes, in the model's existing person-day units. */
 export const WORK_INTERVAL = 1 / 32;
 
-export type InvestmentAvailability = 'immediate' | 'optional' | 'required' | 'fallback' | 'unavailable';
+export type InvestmentAvailability = 'immediate' | 'scheduled' | 'optional' | 'required' | 'fallback' | 'unavailable';
 
 /** An available use of effort, valued in expected person-days saved. */
 export interface Investment {
@@ -217,6 +217,11 @@ export interface AlignmentNeed extends Investment {
   readonly source?: DiscoverySource;
   cost(): number;
   resolve(context: ResolutionContext): Resolution;
+  expectedConsequences?(context: ResolutionContext): {
+    implementationInvalidated: number;
+    scopeCorrection: number;
+    absoluteScopeCorrection: number;
+  };
 }
 
 /** Identified implementation owns its extent and its complexity. */

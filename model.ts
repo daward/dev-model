@@ -1,5 +1,5 @@
 /** Stable public entry point for the Continuous Alignment model. */
-import {resolveConfiguration, validateConfiguration} from './model/config.js';
+import {resolveConfiguration} from './model/config.js';
 import type {Config} from './model/config.js';
 import {questionStatistics} from './model/alignment-needs/index.js';
 import {forecast as projectForecast, simulateWithForecasts} from './model/forecast.js';
@@ -31,7 +31,6 @@ export function forecast(
   snapshot: Snapshot,
   options: ForecastOptions,
 ) {
-  validateConfiguration(configuration);
   const resolved = resolveConfiguration(configuration);
   return projectForecast({
     configuration: resolved,
@@ -45,7 +44,6 @@ export function forecast(
 }
 
 export function simulate(configuration: Config, seed: number, options: Options = {}) {
-  validateConfiguration(configuration);
   const resolved = resolveConfiguration(configuration);
   return simulateWithForecasts({
     configuration: resolved,

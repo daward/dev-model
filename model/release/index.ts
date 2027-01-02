@@ -103,6 +103,9 @@ export class ReleasePolicy implements ReleaseRule, DetectionReleaseRule {
   }
 
   consequenceValue({need, context}: {need: AlignmentNeed; context: ResolutionContext}): number {
+    const expected = need.expectedConsequences?.(context);
+    if (expected) return (expected.implementationInvalidated + expected.absoluteScopeCorrection) /
+        this.configuration.buildingRate;
     const {implementationInvalidated, scopeCorrection} = need.resolve(context);
     return (implementationInvalidated + Math.abs(scopeCorrection))
         / this.configuration.buildingRate;
