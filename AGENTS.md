@@ -29,6 +29,8 @@ Follow the Google TypeScript Style Guide and these project-specific preferences:
 
 ## Model invariants
 
+The normative [parameter specification](docs/PARAMETERS.md) records intended semantics, configurability, calibration limits and known implementation discrepancies. Read the relevant parameter section before changing its meaning, defaults, or economic relationships.
+
 - An alignment need is either an implementation need or a question to resolve. Detection discovers alignment needs; resolving questions can create implementation needs.
 - At discovery, sample research work uniformly from zero to the complexity-adjusted affected area, independently of severity; hypothetical questions use half that maximum. Persist the sampled research work, not a new difficulty parameter. Actual severity still influences how much research is forgone under urgency during execution; the decision maker estimates it using the population mean. Research sizing uses observed scope and exposure, not hidden severity or actual scope. Release requirements and investment estimates use expected consequences; actual consequences are used by the simulated world and delivery audit.
 - Questions can be resolved provisionally under work scarcity. Urgency is `max(0, 1 - outstanding needs / team size)` using open implementation, questions and pending reviews, recalculated on each investment update during resolution and preserved in snapshots. When urgency changes, the required research effort changes; the assigned person remains committed until the question completes. The skipped fraction of research is urgency × (1 − severity); retain setup effort and at least one work interval where the full cost permits. Research forgone is based on actual effort spent, not the latest planned cost. The affected unresearched work adds 0.1 × 0.5 × that work to the subject channel's confidence deficit, independent of environmental decay. Future questions allocate the portion built since discovery to their existing counterpart; review feedback maps to existing-how. This is a provisional-resolution heuristic, not a calibrated decision optimizer or a model of the correctness of a particular guessed answer. The question owns the decision. The queue does not inspect needs.
@@ -64,7 +66,7 @@ Open only the named slice first. Search within that file or directory for the re
 
 ## Model code map
 
-Paths in the check column are relative to `tests/`. These are starting points, not required suites. Historical specifications are for explicit archaeology; actual code is authoritative.
+Paths in the check column are relative to `tests/`. These are starting points, not required suites. Historical specifications are for explicit archaeology; actual code is authoritative for implemented behavior, and [PARAMETERS.md](docs/PARAMETERS.md) for intended parameter semantics.
 
 | Concept | Owner (read first) | Optional focused check |
 | --- | --- | --- |

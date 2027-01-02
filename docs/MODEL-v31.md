@@ -1,5 +1,7 @@
 # Model v0.31.4 — development specification
 
+> Historical implementation description. See [the normative parameter specification](PARAMETERS.md) for current intent. In v0.31.5, question density was separated from confidence deficit; the discovery and latent-question expectations below describe the earlier mechanics.
+
 The canonical implementation is [model.ts](../model.ts) and its domain modules. This describes the development model, not the version underlying previously published reports. Earlier mathematical foundations are documented in [v0.22](MODEL-v22.md), [fixed scope](FIXED-SCOPE.md), and [v0.26](MODEL-v26.md); where their mechanisms differ, the implementation and this specification take precedence.
 
 ## Confidence and detection
